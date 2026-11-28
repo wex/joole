@@ -4,7 +4,8 @@ import { Icon } from './Icon';
 import { toolInfo } from '@app/toolInfo';
 import styles from './Toolbar.module.css';
 
-export type ToolbarTool = 'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity';
+export type ToolbarTool =
+  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate';
 
 export interface ToolbarProps {
   readonly gridSize: number;
@@ -67,6 +68,7 @@ const tools = [
   tool('brush', `${toolInfo('brush').name} (${toolInfo('brush').shortcut})`, 'box', true),
   tool('entity', `${toolInfo('entity').name} (${toolInfo('entity').shortcut})`, 'circleUser', true),
   tool('clip', `${toolInfo('clip').name} (${toolInfo('clip').shortcut})`, 'clip', true),
+  tool('rotate', `${toolInfo('rotate').name} (${toolInfo('rotate').shortcut})`, 'rotateCcw', true),
   tool('vertex', `Vertex/edge (${toolInfo('vertex').shortcut})`, 'move', true),
   tool('face', `${toolInfo('face').name} (${toolInfo('face').shortcut})`, 'scan', true),
   tool('texture', `${toolInfo('texture').name} (${toolInfo('texture').shortcut})`, 'brush', true),

@@ -197,7 +197,7 @@ The Save, Undo and Redo toolbar icons perform the same commands as their shortcu
 
 ### Tool buttons
 
-The next seven buttons select the editing tools:
+The next buttons select the editing tools:
 
 | Button        | Tool        | Shortcut |
 | ------------- | ----------- | -------- |
@@ -205,11 +205,16 @@ The next seven buttons select the editing tools:
 | Box           | Brush       | `B`      |
 | Entity figure | Entity      | `E`      |
 | Scissors      | Clip        | `C`      |
+| Rotate arrow  | Rotate      | `R`      |
 | Move arrows   | Vertex/edge | `V`      |
 | Frame/scan    | Face        | `F`      |
 | Brush         | Texture     | `T`      |
 
-The active tool is filled with the accent color. In the current implementation the Select, Brush, Clip, Vertex/edge and Face buttons are clickable; the Entity and Texture buttons are visible but their click handlers are not wired. Use `E` and `T` for those two tools.
+The active tool is filled with the accent color.
+
+### Rotate (`R`)
+
+The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to 15-degree steps; holding **Alt** while dragging rotates freely. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step. The same rotation is available in the Select tool as the Ctrl+drag gesture.
 
 ### Primitive controls
 

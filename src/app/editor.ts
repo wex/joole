@@ -177,7 +177,8 @@ export type EditorEvent =
   | { readonly type: 'recovery' };
 
 export type EditorListener = (event: EditorEvent) => void;
-export type EditorToolMode = 'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity';
+export type EditorToolMode =
+  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -1206,6 +1207,9 @@ export class EditorApp {
       this.vertexTool.submode = 'vertex';
     }
     this.selectTool.cancel();
+    // The Select/Rotate/Scale modes share the one SelectTool state machine;
+    // it is only active in those modes, so the behavior follows the mode.
+    this.selectTool.behavior = mode === 'rotate' ? 'rotate' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
     this.vertexTool.cancel();

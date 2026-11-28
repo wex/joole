@@ -707,6 +707,7 @@ export function EditorShell(props: EditorShellProps) {
           tolerance: 4,
           shift: event.shiftKey,
           ctrl: event.ctrlKey || event.metaKey,
+          alt: event.altKey,
         };
       }
       const camera = orthoCamera(hit.view);
@@ -724,6 +725,7 @@ export function EditorShell(props: EditorShellProps) {
         tolerance: camera ? (4 * hit.ratio) / camera.zoom : 4,
         shift: event.shiftKey,
         ctrl: event.ctrlKey || event.metaKey,
+        alt: event.altKey,
       };
     };
 
@@ -1152,6 +1154,7 @@ export function EditorShell(props: EditorShellProps) {
           action === 'tool-vertex-edge' ||
           action === 'tool-face' ||
           action === 'tool-texture' ||
+          action === 'tool-rotate' ||
           action === 'tool-entity') &&
         !pointerLocked
       ) {
@@ -1169,7 +1172,9 @@ export function EditorShell(props: EditorShellProps) {
                     ? 'face'
                     : action === 'tool-entity'
                       ? 'entity'
-                      : 'texture',
+                      : action === 'tool-rotate'
+                        ? 'rotate'
+                        : 'texture',
         );
         return;
       }

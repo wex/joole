@@ -51,6 +51,8 @@ export interface ToolPointerEvent {
   readonly tolerance: number;
   readonly shift: boolean;
   readonly ctrl: boolean;
+  /** Alt temporarily disables rotation snapping (T3.3). Optional for backwards compatibility. */
+  readonly alt?: boolean;
 }
 
 export type PreviewSegment = readonly [Vec3, Vec3];
@@ -127,7 +129,17 @@ type Mode =
   | { kind: 'idle' }
   | { kind: 'box'; start: Vec3; view: PickAxis }
   | { kind: 'move'; last: Vec3; view: ToolView; key: string }
-  | { kind: 'rotate'; last: Vec3; center: Vec3; view: ToolView; key: string }
+  | {
+      kind: 'rotate';
+      last: Vec3;
+      center: Vec3;
+      view: ToolView;
+      key: string;
+      /** The accumulated unsnapped drag angle in degrees. */
+      raw: number;
+      /** The angle actually applied so far in degrees. */
+      applied: number;
+    }
   | { kind: 'scale'; anchor: Vec3; start: Vec3; current: Vec3; view: ToolView; key: string };
 
 function planeAxes(view: ToolView): [0 | 1 | 2, 0 | 1 | 2] {
@@ -899,6 +911,15 @@ function compareSelectHits(a: SelectHit, b: SelectHit): number {
  * points/rays and execute the returned commands through the SelectionManager.
  */
 export class SelectTool {
+  /**
+   * The interaction behavior (T3.3): 'select' moves with drags and keeps the
+   * hidden Ctrl-rotate/corner-scale gestures, 'rotate' rotates the selection
+   * with plain drags in the orthographic views, 'scale' manipulates bounding
+   * box handles instead of moving (T3.4). The Select, Rotate and Scale tool
+   * modes share this one state machine so picking, cycling and transforms
+   * cannot diverge.
+   */
+  behavior: 'select' | 'rotate' | 'scale' = 'select';
   private readonly bvh = new BrushBvh();
   private readonly cycler = new OverlapCycler();
   private selected = new Set<Id>();
@@ -1118,8 +1139,8 @@ export class SelectTool {
     this.dragChanged = false;
     const hit = this.hit(event, true);
     const key = `drag-${++this.dragSerial}`;
-    const bounds = boundsOf(this.doc, this.selected);
-    if (bounds && this.nearCorner(event, bounds)) {
+    const bounds = boundsOf(this.doc, this.selected, this.entityLocalBounds);
+    if (this.behavior === 'select' && bounds && this.nearCorner(event, bounds)) {
       const corner = this.nearCorner(event, bounds)!;
       const anchor: Vec3 = [
         corner[0] === bounds.min[0] ? bounds.max[0] : bounds.min[0],
@@ -1155,7 +1176,7 @@ export class SelectTool {
       selectionChanged = true;
     }
     if (this.selected.has(hit)) {
-      if (event.ctrl) {
+      const rotateBox = () => {
         const box = boundsOf(this.doc, this.selected, this.entityLocalBounds);
         this.mode = {
           kind: 'rotate',
@@ -1163,7 +1184,20 @@ export class SelectTool {
           center: box ? centerOf(box) : event.point,
           view: event.view,
           key,
+          raw: 0,
+          applied: 0,
         };
+      };
+      if (this.behavior === 'rotate') {
+        // The Rotate tool rotates with plain drags in the orthographic views
+        // (T3.3); the 3D view selects but offers no manipulator.
+        if (event.view !== '3d') rotateBox();
+      } else if (this.behavior === 'scale') {
+        // The Scale tool manipulates bounding-box handles instead of moving
+        // (T3.4); plain drags on the object do nothing.
+      } else if (event.ctrl) {
+        // The hidden Select-tool gesture shares the rotate implementation.
+        if (event.view !== '3d') rotateBox();
       } else {
         this.mode = { kind: 'move', last: event.point, view: event.view, key };
       }
@@ -1251,11 +1285,22 @@ export class SelectTool {
         event.point[axes[1]]! - c[axes[1]]!,
         event.point[axes[0]]! - c[axes[0]]!,
       );
-      const degrees = ((after - before) * 180) / Math.PI;
-      if (Math.abs(degrees) < 1e-9) {
+      const frame = ((after - before) * 180) / Math.PI;
+      if (Math.abs(frame) < 1e-9) {
         return { commands: [] };
       }
       this.mode.last = event.point;
+      // Qoole-like snapping (T3.3): the raw drag angle accumulates and the
+      // delta of the snapped absolute angle is applied, so small movements
+      // add up instead of snapping back to zero and long drags do not drift.
+      // Alt disables snapping for the event.
+      this.mode.raw += frame;
+      const target = event.alt ? this.mode.raw : Math.round(this.mode.raw / 15) * 15;
+      const degrees = target - this.mode.applied;
+      if (Math.abs(degrees) < 1e-9) {
+        return { commands: [] };
+      }
+      this.mode.applied = target;
       this.dragChanged = true;
       return {
         commands: [

@@ -998,3 +998,173 @@ describe('SelectTool entity hit volumes (T3.1)', () => {
     expect([...(selection ?? [])]).toEqual([entityId]);
   });
 });
+
+describe('SelectTool rotate behavior (T3.3)', () => {
+  function docWithRect(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('rect', [0, 0, 0], [128, 64, 64])),
+    );
+    return doc;
+  }
+
+  function applyCommands(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  /** The xy aabb extents of a [0,0]x[128,64] rectangle rotated by degrees about (64,32). */
+  function rotatedExtents(degrees: number): [number, number] {
+    const rad = (degrees * Math.PI) / 180;
+    const hx = 64 * Math.abs(Math.cos(rad)) + 32 * Math.abs(Math.sin(rad));
+    const hy = 64 * Math.abs(Math.sin(rad)) + 32 * Math.abs(Math.cos(rad));
+    return [2 * hx, 2 * hy];
+  }
+
+  /** A point at the given angle (degrees) and radius from the selection centre (64,32). */
+  function atAngle(degrees: number, radius = 32): [number, number] {
+    const rad = (degrees * Math.PI) / 180;
+    return [64 + radius * Math.cos(rad), 32 + radius * Math.sin(rad)];
+  }
+
+  function selectRect(tool: SelectTool): void {
+    tool.pointer(down(64, 32));
+    tool.pointer(up(64, 32));
+  }
+
+  it('rotate behavior drags rotate immediately and snap to 15 degrees', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    // Drag from angle 0 to angle 20: the applied rotation snaps to 15.
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), up(x1, y1)]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX, expectY] = rotatedExtents(15);
+    const [wrongX] = rotatedExtents(20);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+    expect(box.max[1]! - box.min[1]!).toBeCloseTo(expectY, 1);
+    expect(Math.abs(box.max[0]! - box.min[0]! - wrongX)).toBeGreaterThan(1);
+  });
+
+  it('small drags accumulate raw angle instead of snapping each step to zero', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const events: ToolPointerEvent[] = [down(x0, y0)];
+    // Three moves of 6 degrees each: raw total 18, snapped 15. Per-step
+    // snapping would keep resetting to zero and rotate nothing.
+    for (const angle of [6, 12, 18]) {
+      const [x, y] = atAngle(angle);
+      events.push(move(x, y));
+    }
+    const [xe, ye] = atAngle(18);
+    events.push(up(xe, ye));
+    const commands = runScript(tool, events);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(15);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('Alt disables snapping for the drag', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [
+      down(x0, y0),
+      { ...move(x1, y1), alt: true },
+      { ...up(x1, y1), alt: true },
+    ]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(20);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('one drag merges into one undo step', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(30);
+    const [x2, y2] = atAngle(45);
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), move(x2, y2), up(x2, y2)]);
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.every((command) => command.mergeKey === commands[0]!.mergeKey)).toBe(true);
+  });
+
+  it('rotate behavior does not rotate in the 3D view', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const commands = runScript(tool, [
+      {
+        ...down(0, 0),
+        view: '3d',
+        point: [200, 32, 32] as [number, number, number],
+        direction: [-1, 0, 0] as [number, number, number],
+      },
+      {
+        ...move(0, 0),
+        view: '3d',
+        point: [190, 40, 32] as [number, number, number],
+        direction: [-1, 0, 0] as [number, number, number],
+      },
+      {
+        ...up(0, 0),
+        view: '3d',
+        point: [190, 40, 32] as [number, number, number],
+        direction: [-1, 0, 0] as [number, number, number],
+      },
+    ]);
+    expect(commands).toHaveLength(0);
+  });
+
+  it('the select behavior Ctrl+drag gesture shares the snapping implementation', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [
+      { ...down(x0, y0), ctrl: true },
+      { ...move(x1, y1), ctrl: true },
+      { ...up(x1, y1), ctrl: true },
+    ]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(15);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('rotate behavior drags do not move the selection', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    // A drag straight along +x rotates around the center instead of moving;
+    // a pure move would only translate. Verify the center stays put.
+    const commands = runScript(tool, [down(64, 32), move(112, 32), up(112, 32)]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const cx = (box.min[0]! + box.max[0]!) / 2;
+    const cy = (box.min[1]! + box.max[1]!) / 2;
+    expect(cx).toBeCloseTo(64, 6);
+    expect(cy).toBeCloseTo(32, 6);
+  });
+});

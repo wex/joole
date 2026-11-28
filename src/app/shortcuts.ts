@@ -4,6 +4,7 @@ export type ShortcutAction =
   | 'tool-entity'
   | 'tool-clip'
   | 'tool-vertex-edge'
+  | 'tool-rotate'
   | 'tool-face'
   | 'tool-texture'
   | 'tool-entity'
@@ -73,6 +74,8 @@ export function shortcutAction(input: ShortcutInput): ShortcutAction | null {
       return 'tool-entity';
     case 'c':
       return 'tool-clip';
+    case 'r':
+      return 'tool-rotate';
     case 'v':
       return 'tool-vertex-edge';
     case 'f':

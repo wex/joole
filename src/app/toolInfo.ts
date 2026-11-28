@@ -32,6 +32,13 @@ export const TOOL_INFO: readonly ToolInfo[] = [
     description: 'Click in a view to place the chosen entity class.',
   },
   {
+    id: 'rotate',
+    name: 'Rotate',
+    shortcut: 'R',
+    description:
+      'Drag in a 2D view to rotate the selection in 15-degree steps. Alt rotates freely.',
+  },
+  {
     id: 'clip',
     name: 'Clip',
     shortcut: 'C',
