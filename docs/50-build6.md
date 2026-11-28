@@ -120,7 +120,7 @@ Implementation note: proportional texture scaling under a non-uniform world-axis
 | ----- | ------------------------------------------------------------------ | ---------- |
 | T3.0  | Phase-3 scope and build-6 work order                               | –          |
 | T3.1  | Entity visible hit volumes and 2D/3D selection reachability — done | T3.0       |
-| T3.2  | Non-red entity display colors                                      | T3.0       |
+| T3.2  | Non-red entity display colors — done                               | T3.0       |
 | T3.3  | Dedicated Rotate tool (`R`) with Qoole-like snapping               | T3.1       |
 | T3.4  | Dedicated Scale tool (`X`) with bbox handles and texture scaling   | T3.3       |
 | T3.5  | Numeric texture properties editor and Apply                        | T3.0       |
