@@ -75,6 +75,9 @@ import {
   type SurfaceState,
 } from './surfaceProps';
 import {
+  setTexturePropertiesPatch,
+  readTextureProperties,
+  type TexturePropertyValues,
   allFacesOf,
   applyTexturePatch,
   expandBrushIds,
@@ -1628,6 +1631,46 @@ export class EditorApp {
 
   get faceSelectionCount(): number {
     return this.textureTool.faceSelection.length;
+  }
+
+  /**
+   * The texture properties of the active target face for the numeric editor
+   * (T3.5): the texture tool's focused face when one exists, otherwise the
+   * first target face in stable order. Null when there are no targets.
+   */
+  textureProperties(): TexturePropertyValues | null {
+    const faces = this.textureTargets();
+    if (faces.length === 0) return null;
+    const focus = this.textureFocus();
+    const active =
+      focus?.brush && focus.position > 0
+        ? { brush: focus.brush, face: focus.faces[focus.position - 1]! }
+        : faces[0]!;
+    return readTextureProperties(this.document, active);
+  }
+
+  /**
+   * Applies the complete texture-property set to every target face in one
+   * undoable command (T3.5). Invalid input is rejected without a partial edit.
+   */
+  applyTextureProperties(values: TexturePropertyValues): boolean {
+    const faces = this.textureTargets();
+    if (faces.length === 0) {
+      this.log('info', 'No faces or brushes selected.');
+      return false;
+    }
+    const patch = setTexturePropertiesPatch(this.document, faces, values);
+    if (!patch) {
+      this.log('warning', 'Texture properties need finite numbers and non-zero scales.');
+      return false;
+    }
+    try {
+      this.executeCommand({ label: 'Apply Texture Properties', run: () => patch });
+    } catch (error) {
+      this.log('warning', error instanceof Error ? error.message : String(error));
+      return false;
+    }
+    return true;
   }
 
   get currentTextureName(): string {

@@ -413,6 +413,10 @@ The toolbar Save button saves the current project exactly like `Ctrl+S` / `Cmd+S
 
 ## Brush editing commands
 
+### Numeric texture properties
+
+The **Texture properties** section of the Properties panel edits the five texture transform values — X/Y offset, rotation and X/Y scale — for the current texture targets: the picked faces in the Texture tool, or every face of the selected brushes, expanding groups and brush entities to all their descendant brushes. Editing the fields does not change the document by itself: the **Apply** button copies the complete five-value property set to every target face in one undo step. Texture names, surface flags, contents and values are not affected. Offsets and rotation are quantized to integers, matching what the original qbsp3 compiler reads; scales may be fractional but not zero. When several faces are targeted, the fields initially show the focused or first target face's values.
+
 ### Clipboard and duplication
 
 | Command            | Shortcut                                                                               | Behavior                                                                      |

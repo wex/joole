@@ -123,7 +123,7 @@ Implementation note: proportional texture scaling under a non-uniform world-axis
 | T3.2  | Non-red entity display colors — done                                    | T3.0       |
 | T3.3  | Dedicated Rotate tool (`R`) with Qoole-like snapping — done             | T3.1       |
 | T3.4  | Dedicated Scale tool (`X`) with bbox handles and texture scaling — done | T3.3       |
-| T3.5  | Numeric texture properties editor and Apply                             | T3.0       |
+| T3.5  | Numeric texture properties editor and Apply — done                      | T3.0       |
 | T3.6  | Clip characterization, visual direction feedback and guide              | T3.0       |
 | T3.7  | Fly-mode Space/Ctrl vertical movement                                   | T3.0       |
 | T3.8  | Visible toolbar hotkey badges                                           | T3.3, T3.4 |

@@ -222,3 +222,69 @@ export function justifyTexturePatch(
     return { ...tex, offset };
   });
 }
+
+/** The five absolute texture transform properties edited in the Properties panel (T3.5). */
+export interface TexturePropertyValues {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly rotation: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+}
+
+/**
+ * Validates texture property input: finite numbers with non-zero scales.
+ * Returns the quantized values — integer offsets and rotation in qbsp3's
+ * form — or null when invalid.
+ */
+export function validTextureProperties(
+  values: TexturePropertyValues,
+): TexturePropertyValues | null {
+  const numbers = [values.offsetX, values.offsetY, values.rotation, values.scaleX, values.scaleY];
+  if (numbers.some((n) => !Number.isFinite(n))) return null;
+  if (values.scaleX === 0 || values.scaleY === 0) return null;
+  return {
+    offsetX: Math.round(values.offsetX),
+    offsetY: Math.round(values.offsetY),
+    rotation: Math.round(values.rotation),
+    scaleX: values.scaleX,
+    scaleY: values.scaleY,
+  };
+}
+
+/**
+ * Copies the complete texture-property set to every target face (T3.5).
+ * Texture name, surface flags, contents and value are untouched.
+ */
+export function setTexturePropertiesPatch(
+  doc: Readonly<MapDocument>,
+  faces: readonly FaceRef[],
+  values: TexturePropertyValues,
+): Patch | null {
+  const valid = validTextureProperties(values);
+  if (!valid) return null;
+  return editTexturePatch(doc, faces, (tex) => ({
+    ...tex,
+    offset: [valid.offsetX, valid.offsetY],
+    rotation: valid.rotation,
+    scale: [valid.scaleX, valid.scaleY],
+  }));
+}
+
+/** Reads the texture properties of one face, or null when the reference is invalid. */
+export function readTextureProperties(
+  doc: Readonly<MapDocument>,
+  face: FaceRef,
+): TexturePropertyValues | null {
+  const brush = doc.nodes.get(face.brush);
+  if (brush?.kind !== 'brush') return null;
+  const target = brush.faces[face.face];
+  if (!target) return null;
+  return {
+    offsetX: target.tex.offset[0],
+    offsetY: target.tex.offset[1],
+    rotation: target.tex.rotation,
+    scaleX: target.tex.scale[0],
+    scaleY: target.tex.scale[1],
+  };
+}
