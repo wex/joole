@@ -207,6 +207,14 @@ export function movePerspective(
   if (keys.has('a')) {
     direction = ma(direction, right, -1);
   }
+  // Space/Ctrl move along world Z, independent of the camera pitch (T3.7),
+  // and take part in the same diagonal normalization.
+  if (keys.has(' ')) {
+    direction = ma(direction, [0, 0, 1], 1);
+  }
+  if (keys.has('control')) {
+    direction = ma(direction, [0, 0, 1], -1);
+  }
   if (length(direction) === 0) {
     return camera;
   }
@@ -264,7 +272,7 @@ export class CameraController {
 }
 
 /** The fly-movement keys of pointer-lock mode. */
-export type FlyKey = 'w' | 'a' | 's' | 'd';
+export type FlyKey = 'w' | 'a' | 's' | 'd' | ' ' | 'control';
 
 /**
  * The fly key an event means, or null. In pointer-lock fly mode W, A, S and
@@ -274,5 +282,12 @@ export type FlyKey = 'w' | 'a' | 's' | 'd';
 export function flyKey(key: string, pointerLocked: boolean): FlyKey | null {
   if (!pointerLocked) return null;
   const lower = key.toLowerCase();
-  return lower === 'w' || lower === 'a' || lower === 's' || lower === 'd' ? lower : null;
+  return lower === 'w' ||
+    lower === 'a' ||
+    lower === 's' ||
+    lower === 'd' ||
+    lower === ' ' ||
+    lower === 'control'
+    ? (lower as FlyKey)
+    : null;
 }

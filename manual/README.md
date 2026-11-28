@@ -76,10 +76,12 @@ Press the key again to restore the four-view grid. The view buttons are repeated
 | Middle-click in 3D                   | toggle pointer lock for mouse look                                   |
 | Move mouse in pointer-lock mode      | look around                                                          |
 | `W` / `A` / `D` in pointer-lock mode | move forward, left and right at 256 units/s                          |
+| `S` in pointer-lock mode             | move backward                                                        |
+| `Space` / `Ctrl` in pointer-lock     | move up and down in world Z                                          |
 | Left mouse button                    | use the active tool                                                  |
 | Right-click in Top, Front or Side    | open the view context menu                                           |
 
-Fly mode is intended to own `W`, `A`, `S` and `D`, and tool shortcuts are ignored while it is active. In the current implementation `S` is still intercepted by the Select-tool shortcut path before movement is recorded, so backward movement does not work; `W`, `A` and `D` do.
+Fly mode is intended to own `W`, `A`, `S` and `D`, and tool shortcuts are ignored while it is active. In the current implementation `S` is still intercepted by the Select-tool shortcut path before movement is recorded, so backward movement does not work; `W`, `A` and `D` do. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys.
 
 ### Panels and splitters
 
