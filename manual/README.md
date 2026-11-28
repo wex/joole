@@ -206,6 +206,7 @@ The next buttons select the editing tools:
 | Entity figure | Entity      | `E`      |
 | Scissors      | Clip        | `C`      |
 | Rotate arrow  | Rotate      | `R`      |
+| Scale         | Scale       | `X`      |
 | Move arrows   | Vertex/edge | `V`      |
 | Frame/scan    | Face        | `F`      |
 | Brush         | Texture     | `T`      |
@@ -215,6 +216,12 @@ The active tool is filled with the accent color.
 ### Rotate (`R`)
 
 The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to 15-degree steps; holding **Alt** while dragging rotates freely. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step. The same rotation is available in the Select tool as the Ctrl+drag gesture.
+
+### Scale (`X`)
+
+The Scale tool scales the selection with bounding-box handles in the 2D views. Clicking selects as usual, and dragging empty space box-selects, but dragging the object body does not move it — scaling starts from the handles. The corner handles scale both axes of the view plane from the opposite corner; the edge-centre handles scale one axis from the opposite edge. Handle targets snap to the grid, scaling never crosses the anchor or collapses below one grid step, and one drag is one undo step. Point entities in the selection scale their `origin` positions along; their helper boxes and models do not scale. The 3D view selects but has no scale manipulator.
+
+Textures follow the Texture lock toolbar toggle with a deliberate exception: with Texture lock **on**, scaling leaves the texture parameters unchanged, so the texture keeps its fixed world scale; with the lock **off**, the texture stretches and shrinks with the geometry. This is inverted compared to moving and rotating, where the lock keeps textures stuck to the surface. The same scaling is available in the Select tool as the corner-drag gesture.
 
 ### Primitive controls
 

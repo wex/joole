@@ -178,7 +178,7 @@ export type EditorEvent =
 
 export type EditorListener = (event: EditorEvent) => void;
 export type EditorToolMode =
-  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate';
+  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate' | 'scale';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -914,8 +914,19 @@ export class EditorApp {
   resizeSelectionTo(view: PickAxis, size: readonly [number, number, number]): boolean {
     const world: [number, number, number] = [0, 0, 0];
     sizeAxes(view).forEach((axis, i) => (world[axis] = size[i]!));
-    const command = resizeToCommand(this.document, this.selection, world, (node) =>
-      this.entityVisualBounds(node),
+    const command = resizeToCommand(
+      this.document,
+      this.selection,
+      world,
+      (node) => this.entityVisualBounds(node),
+      // Scaling shares the owner-approved inversion (T3.4): lock ON keeps the
+      // fixed world texture, lock OFF stretches the texture with the geometry.
+      !this.textureLock,
+      (errorTexels) =>
+        this.log(
+          'warning',
+          `Texture lock error ${errorTexels.toFixed(2)} texels exceeds the 0.5-texel limit on a face.`,
+        ),
     );
     if (!command) return false;
     this.executeCommand(command);
@@ -933,6 +944,7 @@ export class EditorApp {
   /** The idle handle dot diameter in CSS px; the hit radius follows it (T15.3). */
   setHandleSize(value: number): void {
     this.handleSizePx = value;
+    this.selectTool.handleSize = value;
   }
 
   /**
@@ -942,6 +954,9 @@ export class EditorApp {
    * tools.
    */
   handleDots(): readonly { point: Vec3; state: 0 | 1 | 2 }[] {
+    if (this.toolMode === 'scale') {
+      return this.selectTool.scaleHandleDots();
+    }
     return this.toolMode === 'vertex' || this.toolMode === 'face'
       ? this.vertexTool.handleDots()
       : [];
@@ -1209,7 +1224,7 @@ export class EditorApp {
     this.selectTool.cancel();
     // The Select/Rotate/Scale modes share the one SelectTool state machine;
     // it is only active in those modes, so the behavior follows the mode.
-    this.selectTool.behavior = mode === 'rotate' ? 'rotate' : 'select';
+    this.selectTool.behavior = mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
     this.vertexTool.cancel();

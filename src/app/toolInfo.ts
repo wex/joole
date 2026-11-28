@@ -39,6 +39,12 @@ export const TOOL_INFO: readonly ToolInfo[] = [
       'Drag in a 2D view to rotate the selection in 15-degree steps. Alt rotates freely.',
   },
   {
+    id: 'scale',
+    name: 'Scale',
+    shortcut: 'X',
+    description: 'Drag the bounding-box handles in a 2D view to scale the selection.',
+  },
+  {
     id: 'clip',
     name: 'Clip',
     shortcut: 'C',

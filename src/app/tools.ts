@@ -140,7 +140,16 @@ type Mode =
       /** The angle actually applied so far in degrees. */
       applied: number;
     }
-  | { kind: 'scale'; anchor: Vec3; start: Vec3; current: Vec3; view: ToolView; key: string };
+  | {
+      kind: 'scale';
+      anchor: Vec3;
+      start: Vec3;
+      current: Vec3;
+      view: ToolView;
+      key: string;
+      /** The world axes this handle scales; the compatibility corner gesture uses both plane axes. */
+      axes: readonly (0 | 1 | 2)[];
+    };
 
 function planeAxes(view: ToolView): [0 | 1 | 2, 0 | 1 | 2] {
   return view === 'xy' ? [0, 1] : view === 'xz' ? [0, 2] : view === 'yz' ? [1, 2] : [0, 1];
@@ -413,6 +422,8 @@ export function resizeToCommand(
   ids: ReadonlySet<Id>,
   size: readonly [number, number, number],
   entityLocalBounds?: EntityLocalBoundsProvider,
+  textureLock?: boolean,
+  onLockWarning?: (errorTexels: number) => void,
 ): Command | null {
   const box = boundsOf(doc, ids, entityLocalBounds);
   if (!box) return null;
@@ -425,6 +436,7 @@ export function resizeToCommand(
     'Resize selection',
     [...ids],
     around(centerOf(box), mat4Scaling(factors)),
+    { textureLock, onLockWarning },
   );
 }
 
@@ -920,6 +932,8 @@ export class SelectTool {
    * cannot diverge.
    */
   behavior: 'select' | 'rotate' | 'scale' = 'select';
+  /** The handle dot diameter in CSS px, shared with the vertex handles (T15.3). */
+  handleSize = 14;
   private readonly bvh = new BrushBvh();
   private readonly cycler = new OverlapCycler();
   private selected = new Set<Id>();
@@ -929,6 +943,10 @@ export class SelectTool {
   private preview: ToolPreview | null = null;
   private dragChanged = false;
   private pendingCycle: { hits: readonly Id[]; selected: Id } | null = null;
+  /** The canonical plane position of the hovered or dragged scale handle (T3.4). */
+  private scaleHover: Vec3 | null = null;
+  private scaleDragHandle: Vec3 | null = null;
+  private scaleDragView: ToolView = 'xy';
 
   private readonly gridSize: () => number;
 
@@ -1000,6 +1018,8 @@ export class SelectTool {
     this.preview = null;
     this.dragChanged = false;
     this.pendingCycle = null;
+    this.scaleDragHandle = null;
+    this.scaleHover = null;
   }
 
   private rebuild(): void {
@@ -1140,6 +1160,27 @@ export class SelectTool {
     const hit = this.hit(event, true);
     const key = `drag-${++this.dragSerial}`;
     const bounds = boundsOf(this.doc, this.selected, this.entityLocalBounds);
+    if (this.behavior === 'scale' && bounds && event.view !== '3d') {
+      const handle = this.pickScaleHandle(event, bounds);
+      if (handle) {
+        this.scaleDragHandle = handle.point;
+        this.scaleDragView = event.view;
+        this.mode = {
+          kind: 'scale',
+          anchor: handle.anchor,
+          start: handle.point,
+          current: handle.point,
+          view: event.view,
+          key,
+          axes: handle.axes,
+        };
+        return {
+          commands: [],
+          editing: new Set(this.selected),
+          handles: this.scaleHandleDots(),
+        };
+      }
+    }
     if (this.behavior === 'select' && bounds && this.nearCorner(event, bounds)) {
       const corner = this.nearCorner(event, bounds)!;
       const anchor: Vec3 = [
@@ -1147,7 +1188,15 @@ export class SelectTool {
         corner[1] === bounds.min[1] ? bounds.max[1] : bounds.min[1],
         corner[2] === bounds.min[2] ? bounds.max[2] : bounds.min[2],
       ];
-      this.mode = { kind: 'scale', anchor, start: corner, current: corner, view: event.view, key };
+      this.mode = {
+        kind: 'scale',
+        anchor,
+        start: corner,
+        current: corner,
+        view: event.view,
+        key,
+        axes: planeAxes(event.view),
+      };
       return { commands: [], editing: new Set(this.selected) };
     }
     if (!hit) {
@@ -1207,6 +1256,117 @@ export class SelectTool {
       ...(selectionChanged ? { selection: this.selected } : {}),
       editing: new Set(this.selected),
     };
+  }
+
+  /**
+   * The canonical scale handles of the selection bounds in one view plane
+   * (T3.4): corners control both plane axes from the opposite corner, edge
+   * centres control one axis from the opposite edge.
+   */
+  private scaleHandles(
+    bounds: Aabb,
+    view: ToolView,
+  ): { point: Vec3; anchor: Vec3; axes: readonly (0 | 1 | 2)[] }[] {
+    if (view === '3d') return [];
+    const [a0, a1] = planeAxes(view);
+    const depth = depthAxis(view);
+    const out: { point: Vec3; anchor: Vec3; axes: readonly (0 | 1 | 2)[] }[] = [];
+    const at = (v0: number, v1: number): Vec3 => {
+      const point: Vec3 = [0, 0, 0];
+      point[a0] = v0;
+      point[a1] = v1;
+      point[depth] = (bounds.min[depth]! + bounds.max[depth]!) / 2;
+      return point;
+    };
+    for (const x of [bounds.min[a0]!, bounds.max[a0]!]) {
+      for (const y of [bounds.min[a1]!, bounds.max[a1]!]) {
+        const anchor = at(
+          x === bounds.min[a0] ? bounds.max[a0]! : bounds.min[a0]!,
+          y === bounds.min[a1] ? bounds.max[a1]! : bounds.min[a1]!,
+        );
+        out.push({ point: at(x, y), anchor, axes: [a0, a1] });
+      }
+    }
+    const mid0 = (bounds.min[a0]! + bounds.max[a0]!) / 2;
+    const mid1 = (bounds.min[a1]! + bounds.max[a1]!) / 2;
+    // Edge centres: dragging scales the axis the edge is perpendicular to.
+    for (const y of [bounds.min[a1]!, bounds.max[a1]!]) {
+      const anchor = at(mid0, y === bounds.min[a1] ? bounds.max[a1]! : bounds.min[a1]!);
+      out.push({ point: at(mid0, y), anchor, axes: [a1] });
+    }
+    for (const x of [bounds.min[a0]!, bounds.max[a0]!]) {
+      const anchor = at(x === bounds.min[a0] ? bounds.max[a0]! : bounds.min[a0]!, mid1);
+      out.push({ point: at(x, mid1), anchor, axes: [a0] });
+    }
+    return out;
+  }
+
+  private pickScaleHandle(
+    event: ToolPointerEvent,
+    bounds: Aabb,
+  ): { point: Vec3; anchor: Vec3; axes: readonly (0 | 1 | 2)[] } | null {
+    const axes = planeAxes(event.view) as readonly [number, number];
+    const radius = (event.tolerance / 4) * (this.handleSize / 2);
+    let best: { point: Vec3; anchor: Vec3; axes: readonly (0 | 1 | 2)[] } | null = null;
+    let bestDistance = Infinity;
+    for (const handle of this.scaleHandles(bounds, event.view)) {
+      const d = Math.hypot(
+        handle.point[axes[0]]! - event.point[axes[0]]!,
+        handle.point[axes[1]]! - event.point[axes[1]]!,
+      );
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = handle;
+      }
+    }
+    return bestDistance <= radius ? best : null;
+  }
+
+  /**
+   * The scale handle dots for the renderer (T3.4): the full 3D bounding-box
+   * corners and edge centres, which project onto the canonical corners and
+   * edge midpoints in every orthographic view. The hovered or dragged handle
+   * is marked by its plane-axes coordinates.
+   */
+  scaleHandleDots(): readonly { point: Vec3; state: 0 | 1 | 2 }[] {
+    if (this.behavior !== 'scale' || this.selected.size === 0) return [];
+    const bounds = boundsOf(this.doc, this.selected, this.entityLocalBounds);
+    if (!bounds) return [];
+    const out: { point: Vec3; state: 0 | 1 | 2 }[] = [];
+    const marked = this.scaleDragHandle ?? this.scaleHover;
+    const markedView = this.scaleDragView;
+    const axes = markedView === '3d' ? null : (planeAxes(markedView) as readonly [number, number]);
+    const push = (point: Vec3) => {
+      let state: 0 | 1 | 2 = 0;
+      if (marked && axes) {
+        const same =
+          Math.abs(point[axes[0]]! - marked[axes[0]]!) < 1e-6 &&
+          Math.abs(point[axes[1]]! - marked[axes[1]]!) < 1e-6;
+        if (same) state = this.scaleDragHandle ? 2 : 1;
+      }
+      out.push({ point, state });
+    };
+    for (const x of [bounds.min[0], bounds.max[0]])
+      for (const y of [bounds.min[1], bounds.max[1]])
+        for (const z of [bounds.min[2], bounds.max[2]]) push([x, y, z]);
+    // The twelve edge centres: two coordinates at their bounds, one at mid.
+    const mid: Vec3 = [
+      (bounds.min[0]! + bounds.max[0]!) / 2,
+      (bounds.min[1]! + bounds.max[1]!) / 2,
+      (bounds.min[2]! + bounds.max[2]!) / 2,
+    ];
+    for (const axis of [0, 1, 2] as const) {
+      const others = ([0, 1, 2] as const).filter((a) => a !== axis);
+      for (const u of [bounds.min[others[0]!]!, bounds.max[others[0]!]!]) {
+        for (const v of [bounds.min[others[1]!]!, bounds.max[others[1]!]!]) {
+          const point = [...mid] as Vec3;
+          point[others[0]!] = u;
+          point[others[1]!] = v;
+          push(point);
+        }
+      }
+    }
+    return out;
   }
 
   private nearCorner(event: ToolPointerEvent, bounds: Aabb): Vec3 | null {
@@ -1323,11 +1483,10 @@ export class SelectTool {
       // scales from the current corner to the target, so float error does
       // not build up over a long drag. The corner can neither cross the
       // anchor nor come closer to it than one grid step.
-      const axes = planeAxes(this.mode.view);
       const grid = this.gridSize();
       const anchor = this.mode.anchor;
       const target: Vec3 = [...this.mode.start] as Vec3;
-      for (const axis of axes) {
+      for (const axis of this.mode.axes) {
         const snapped = snap(event.point[axis]!, grid);
         const sign = this.mode.start[axis]! >= anchor[axis]! ? 1 : -1;
         const minimum = anchor[axis]! + sign * grid;
@@ -1335,7 +1494,7 @@ export class SelectTool {
       }
       const factors: Vec3 = [1, 1, 1];
       let valid = false;
-      for (const axis of axes) {
+      for (const axis of this.mode.axes) {
         const current = this.mode.current[axis]! - anchor[axis]!;
         const next = target[axis]! - anchor[axis]!;
         factors[axis] = Math.abs(current) < 1e-9 ? 1 : next / current;
@@ -1347,12 +1506,21 @@ export class SelectTool {
       this.mode.current = target;
       this.dragChanged = true;
       return {
+        ...(this.behavior === 'scale' ? { handles: this.scaleHandleDots() } : {}),
         commands: [
           createTransformCommand(
             'Scale selection',
             [...this.selected],
             around(anchor, mat4Scaling(factors)),
-            { mergeKey: this.mode.key },
+            {
+              mergeKey: this.mode.key,
+              // The owner-approved inversion (T3.4): with Texture lock ON the
+              // texture keeps its fixed world scale, so the plain transform
+              // runs; with the lock OFF the inverse-transpose solver stretches
+              // the texture with the geometry.
+              textureLock: !this.textureLock(),
+              onLockWarning: this.onLockWarning,
+            },
           ),
         ],
       };
@@ -1362,6 +1530,23 @@ export class SelectTool {
       // drawn in the selection colour.
       this.doc = this.getDocument();
       return { commands: [], hover: this.hit(event) };
+    }
+    if (this.mode.kind === 'idle' && this.behavior === 'scale' && event.view !== '3d') {
+      const bounds = boundsOf(this.doc, this.selected, this.entityLocalBounds);
+      const hover = bounds ? this.pickScaleHandle(event, bounds) : null;
+      const next = hover?.point ?? null;
+      const changed =
+        (next === null) !== (this.scaleHover === null) ||
+        (next !== null &&
+          this.scaleHover !== null &&
+          (Math.abs(next[0]! - this.scaleHover[0]!) > 1e-9 ||
+            Math.abs(next[1]! - this.scaleHover[1]!) > 1e-9 ||
+            Math.abs(next[2]! - this.scaleHover[2]!) > 1e-9));
+      if (changed) {
+        this.scaleHover = next;
+        this.scaleDragView = event.view;
+      }
+      return { commands: [], handles: this.scaleHandleDots() };
     }
     return { commands: [] };
   }
@@ -1380,13 +1565,18 @@ export class SelectTool {
     const changed = this.dragChanged;
     this.pendingCycle = null;
     this.dragChanged = false;
+    this.scaleDragHandle = null;
     if (cycle && !changed) {
       const index = cycle.hits.indexOf(cycle.selected);
       const next = cycle.hits[(index + 1) % cycle.hits.length]!;
       this.selected = new Set([next]);
       return { commands: [], selection: this.selected, editing: new Set(this.selected) };
     }
-    return { commands: [], editing: new Set() };
+    return {
+      commands: [],
+      editing: new Set(),
+      ...(this.behavior === 'scale' ? { handles: this.scaleHandleDots() } : {}),
+    };
   }
 
   private boxSelection(start: Vec3, end: Vec3, view: PickAxis): Set<Id> {

@@ -1168,3 +1168,163 @@ describe('SelectTool rotate behavior (T3.3)', () => {
     expect(cy).toBeCloseTo(32, 6);
   });
 });
+
+describe('SelectTool scale behavior (T3.4)', () => {
+  function docWithBox(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, brush('box', [0, 0, 0], [64, 64, 64])));
+    return doc;
+  }
+
+  function applyCommands(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  function selectBox(tool: SelectTool): void {
+    tool.pointer(down(32, 32));
+    tool.pointer(up(32, 32));
+  }
+
+  it('emits bounding-box handle dots in scale behavior', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const out = tool.pointer(move(200, 200));
+    // 8 corners + 12 edge centres of the bounding box.
+    expect(out.handles).toHaveLength(20);
+  });
+
+  it('corner handles scale both in-plane axes around the opposite corner', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // Drag the corner at (64,64) halfway towards the opposite corner (0,0):
+    // snapped to grid positions, (64,64) -> (32,32) halves both axes.
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('box') as BrushNode).aabb!;
+    expect(box.min[0]).toBeCloseTo(0, 6);
+    expect(box.min[1]).toBeCloseTo(0, 6);
+    expect(box.max[0]).toBeCloseTo(32, 6);
+    expect(box.max[1]).toBeCloseTo(32, 6);
+    // The z axis is not in the xy view plane: unchanged.
+    expect(box.max[2]).toBeCloseTo(64, 6);
+  });
+
+  it('edge handles scale one axis around the opposite edge', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // The right edge centre in the xy view is at (64, 32). Dragging it to
+    // (32, 32) halves x; y stays 64.
+    const commands = runScript(tool, [down(64, 32), move(32, 32), up(32, 32)]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('box') as BrushNode).aabb!;
+    expect(box.max[0]).toBeCloseTo(32, 6);
+    expect(box.min[0]).toBeCloseTo(0, 6);
+    expect(box.max[1]).toBeCloseTo(64, 6);
+  });
+
+  it('prevents scaling across the anchor or below one grid step', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // Dragging the corner past the opposite corner clamps to one grid step.
+    const commands = runScript(tool, [down(64, 64), move(-64, -64), up(-64, -64)]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('box') as BrushNode).aabb!;
+    expect(box.max[0]! - box.min[0]!).toBeGreaterThanOrEqual(8);
+    expect(box.max[0]).toBeCloseTo(8, 6);
+  });
+
+  it('texture lock ON leaves texture parameters unchanged when scaling', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => true,
+    );
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    const next = applyCommands(doc, commands);
+    const scaled = next.nodes.get('box') as BrushNode;
+    for (const face of scaled.faces) {
+      expect([...face.tex.scale]).toEqual([1, 1]);
+    }
+  });
+
+  it('texture lock OFF stretches texture parameters with the geometry', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => false,
+    );
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    const next = applyCommands(doc, commands);
+    const scaled = next.nodes.get('box') as BrushNode;
+    // Halving the brush in x and y stretches the texture: the solved scales
+    // become smaller on faces whose texture axes involve x or y. At least
+    // one face must have a halved scale component.
+    const halved = scaled.faces.some(
+      (face) =>
+        Math.abs(face.tex.scale[0] - 0.5) < 0.05 || Math.abs(face.tex.scale[1] - 0.5) < 0.05,
+    );
+    expect(halved).toBe(true);
+  });
+
+  it('scale behavior drags on the object body do not move it', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // A drag starting in the middle of the brush — not on a handle — must
+    // not produce a move command.
+    const commands = runScript(tool, [down(32, 32), move(96, 96), up(96, 96)]);
+    expect(commands.filter((command) => !command.mergeKey || true)).toHaveLength(0);
+  });
+
+  it('scale drags merge into one undo step', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const commands = runScript(tool, [down(64, 64), move(48, 48), move(32, 32), up(32, 32)]);
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.every((command) => command.mergeKey === commands[0]!.mergeKey)).toBe(true);
+  });
+
+  it('scales point entity origins as positions', () => {
+    let doc = createEmptyDocument();
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, brush('box', [0, 0, 0], [64, 64, 64])));
+    // The entity sits inside the brush so the selection bounds are exactly
+    // the brush box even with the fallback entity box.
+    const { patch, id } = createPointEntityPatch(doc, 'light', [32, 32, 32], doc.worldspawn);
+    doc = applyPatch(doc, patch);
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    tool.setSelection(['box', id]);
+    // Halve x and y from the (64,64) corner towards the anchor (0,0): the
+    // entity origin scales as a position — the entity helper itself does not.
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    const next = applyCommands(doc, commands);
+    const entity = next.nodes.get(id);
+    const origin =
+      entity?.kind === 'entity' ? entity.props.find(([k]) => k === 'origin')?.[1] : null;
+    expect(origin).toBeTruthy();
+    const [ox, oy] = origin!.split(/\s+/).map(Number);
+    expect(ox).toBeCloseTo(16, 4);
+    expect(oy).toBeCloseTo(16, 4);
+  });
+});

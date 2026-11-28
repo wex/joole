@@ -1155,6 +1155,7 @@ export function EditorShell(props: EditorShellProps) {
           action === 'tool-face' ||
           action === 'tool-texture' ||
           action === 'tool-rotate' ||
+          action === 'tool-scale' ||
           action === 'tool-entity') &&
         !pointerLocked
       ) {
@@ -1174,7 +1175,9 @@ export function EditorShell(props: EditorShellProps) {
                       ? 'entity'
                       : action === 'tool-rotate'
                         ? 'rotate'
-                        : 'texture',
+                        : action === 'tool-scale'
+                          ? 'scale'
+                          : 'texture',
         );
         return;
       }
