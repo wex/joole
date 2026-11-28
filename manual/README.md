@@ -155,6 +155,7 @@ The dialog has three tabs. **General** holds the theme, the view and grid option
 | **Show tool overlay**      | Whether the tool overlay is drawn.                                                |
 | **Group CSG results**      | Whether Hollow and CSG Subtract group their fragments automatically.              |
 | **Handle size**            | The size of the vertex, edge and face dots, 7–28 px (14 px by default).           |
+| **Toolbar size**           | The scale of the whole toolbar, 1×–3× (1× by default).                            |
 
 The panel sizes, the collapsed sections, the splitter positions and the arrangement made in the Layout tab are remembered too.
 

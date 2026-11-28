@@ -127,7 +127,7 @@ Implementation note: proportional texture scaling under a non-uniform world-axis
 | T3.6  | Clip characterization, visual direction feedback and guide — done       | T3.0       |
 | T3.7  | Fly-mode Space/Ctrl vertical movement — done                            | T3.0       |
 | T3.8  | Visible toolbar hotkey badges                                           | T3.3, T3.4 |
-| T3.9  | Configurable whole-toolbar size 1×–3×                                   | T3.8       |
+| T3.9  | Configurable whole-toolbar size 1×–3× — done                            | T3.8       |
 | T3.10 | Final integration, documentation sweep and verification                 | T3.1–T3.9  |
 
 Rationale for the order:

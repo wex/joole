@@ -74,6 +74,7 @@ export interface EditorShellProps {
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
     readonly handleSize: number;
+    readonly toolbarScale?: number;
     readonly bottomCollapsed: boolean;
     readonly layout?: unknown;
     readonly layouts?: unknown;
@@ -237,6 +238,7 @@ export function EditorShell(props: EditorShellProps) {
     initialSettings?.groupCsgResults ?? true,
   );
   const [handleSize, setHandleSize] = createSignal(initialSettings?.handleSize ?? 14);
+  const [toolbarScale, setToolbarScale] = createSignal(initialSettings?.toolbarScale ?? 1);
   /** Snapshots every layout-related piece of state, and nothing else. */
   const currentLayoutSnapshot = (): WorkspaceLayoutSnapshot => ({
     ...workspaceLayout(),
@@ -271,6 +273,9 @@ export function EditorShell(props: EditorShellProps) {
       setHandleSize(partial['handleSize']);
       app.setHandleSize(partial['handleSize']);
       renderer.setHandleSize(partial['handleSize']);
+    }
+    if (typeof partial['toolbarScale'] === 'number') {
+      setToolbarScale(partial['toolbarScale']);
     }
     if (typeof partial['gridSize'] === 'number') app.setGridSize(partial['gridSize']);
     if (typeof partial['rightWidth'] === 'number') {
@@ -1430,6 +1435,7 @@ export function EditorShell(props: EditorShellProps) {
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
         gridSize={gridSize()}
+        scale={toolbarScale()}
         theme={theme()}
         onOpenGameFolder={chooseGameFolder}
         onOpenSinglePak={() => pakInput?.click()}
@@ -1927,6 +1933,7 @@ export function EditorShell(props: EditorShellProps) {
             showToolOverlay: showToolOverlay(),
             groupCsgResults: groupCsgResults(),
             handleSize: handleSize(),
+            toolbarScale: toolbarScale(),
           }}
           colors={colors()}
           layout={workspaceLayout()}

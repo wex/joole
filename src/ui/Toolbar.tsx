@@ -9,6 +9,7 @@ export type ToolbarTool =
 
 export interface ToolbarProps {
   readonly gridSize: number;
+  readonly scale: number;
   readonly theme: 'dark' | 'light';
   readonly activeTool: ToolbarTool;
   readonly brushPrimitive: PrimitiveKind;
@@ -112,7 +113,7 @@ export function Toolbar(props: ToolbarProps) {
   const setGridPower = (power: number) => props.onGridSize(2 ** power);
 
   return (
-    <div class={styles.toolbar} ref={(el) => (root = el)}>
+    <div class={styles.toolbar} style={{ zoom: `${props.scale}` }} ref={(el) => (root = el)}>
       <div class={styles.menuHolder}>
         <button
           type="button"

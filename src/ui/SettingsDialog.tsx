@@ -27,6 +27,7 @@ export interface SettingsDialogValues {
   readonly showToolOverlay: boolean;
   readonly groupCsgResults: boolean;
   readonly handleSize: number;
+  readonly toolbarScale: number;
 }
 
 export interface SettingsDialogProps {
@@ -575,6 +576,21 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 data-testid="handle-size-slider"
                 onInput={(event) =>
                   props.onChange({ handleSize: Number(event.currentTarget.value) })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Toolbar size</span>
+              <input
+                type="range"
+                min="1"
+                max="3"
+                step="0.25"
+                value={props.values.toolbarScale}
+                aria-valuetext={`${props.values.toolbarScale}×`}
+                data-testid="toolbar-scale-slider"
+                onInput={(event) =>
+                  props.onChange({ toolbarScale: Number(event.currentTarget.value) })
                 }
               />
             </label>
