@@ -278,7 +278,7 @@ A drag is merged into one undo step even though intermediate positions are appli
 
 **Typing a size:** with brushes selected, point at an orthographic view and press `Enter`. A field opens at the selection's centre with its current size as _width height depth_ of that view — in Front, for example, width is X, height is Z and depth is Y. Type a new size and press `Enter`: the selection is resized around its centre in one undo step. `Escape` cancels. Typed sizes are used exactly and are not snapped to the grid.
 
-Point entities can be picked in the 2D and 3D views by their visible helper box and dragged like brushes; moving them rewrites their `origin` key. Clicking a brush that belongs to a brush entity selects the brush first; repeating the click escalates to the containing brush entity, and dragging that entity moves all its child brushes. Groups and entity containers can also be picked in the **Tree** tab; their properties then appear in the right panel.
+Point entities can be picked in the 2D and 3D views by their visible representation — the md2 wireframe when the model is loaded, otherwise the definition bounding box or the small fallback box — and dragged like brushes; moving them rewrites their `origin` key. Clicking a brush that belongs to a brush entity selects the brush first; repeating the click escalates to the containing brush entity, and dragging that entity moves all its child brushes. Groups and entity containers can also be picked in the **Tree** tab; their properties then appear in the right panel.
 
 ### Brush (`B`)
 

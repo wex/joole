@@ -100,7 +100,7 @@ import {
   type ToolPointerEvent,
   EntityTool,
 } from './tools';
-import type { PickAxis, PrimitiveKind } from '@core/geom/index';
+import type { Aabb, PickAxis, PrimitiveKind } from '@core/geom/index';
 import { formatSize, sizeAxes } from './sizeInput';
 import { entriesFromFileList, entriesFromSinglePak, openGameVfs } from '@platform/index';
 
@@ -259,6 +259,7 @@ export class EditorApp {
         ),
       () => this.groupPick,
       () => this.scopeId,
+      (node) => this.entityVisualBounds(node),
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -895,7 +896,9 @@ export class EditorApp {
    * resizable is selected.
    */
   selectionSizePrompt(view: PickAxis): { center: Vec3; text: string } | null {
-    const box = selectionBounds(this.document, this.selection);
+    const box = selectionBounds(this.document, this.selection, (node) =>
+      this.entityVisualBounds(node),
+    );
     if (!box) return null;
     const center: Vec3 = [
       (box.min[0] + box.max[0]) / 2,
@@ -910,7 +913,9 @@ export class EditorApp {
   resizeSelectionTo(view: PickAxis, size: readonly [number, number, number]): boolean {
     const world: [number, number, number] = [0, 0, 0];
     sizeAxes(view).forEach((axis, i) => (world[axis] = size[i]!));
-    const command = resizeToCommand(this.document, this.selection, world);
+    const command = resizeToCommand(this.document, this.selection, world, (node) =>
+      this.entityVisualBounds(node),
+    );
     if (!command) return false;
     this.executeCommand(command);
     return true;
@@ -918,7 +923,9 @@ export class EditorApp {
 
   /** The bounding box of the selected brushes, or null when nothing is selected (T15.5). */
   selectionBounds(): { min: Vec3; max: Vec3 } | null {
-    const box = selectionBounds(this.document, this.selection);
+    const box = selectionBounds(this.document, this.selection, (node) =>
+      this.entityVisualBounds(node),
+    );
     return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
   }
 
@@ -1844,6 +1851,40 @@ export class EditorApp {
       this.modelWireframes.set(path, null);
       return null;
     }
+  }
+
+  /**
+   * The entity-local visible bounds of a point entity (T3.1): the md2
+   * wireframe bounds when the model is loaded, otherwise the definition
+   * bounding box, otherwise the symmetric 8-unit fallback. Picking, framing,
+   * marquee selection and the renderer's fallback box all share this helper,
+   * so the hit volume always matches the visible representation. Triggering
+   * the lazy model load mirrors entityWireframe.
+   */
+  entityVisualBounds(node: { readonly kind: string; readonly props?: [string, string][] }): Aabb {
+    const classname = node.props?.find(([k]) => k === 'classname')?.[1];
+    if (classname) {
+      const model = CLASS_MODELS[classname];
+      if (model) {
+        const wire = this.modelWireframes.get(model);
+        if (wire) {
+          return {
+            min: [...wire.bounds.min] as Vec3,
+            max: [...wire.bounds.max] as Vec3,
+          };
+        }
+        if (wire === undefined) {
+          void this.loadModel(model).then((loaded) => {
+            if (loaded) this.emit({ type: 'document' });
+          });
+        }
+      }
+      const def = this.entityDefsValue.find((d) => d.className === classname);
+      if (def && def.bbox !== 'brush') {
+        return { min: [...def.bbox.mins] as Vec3, max: [...def.bbox.maxs] as Vec3 };
+      }
+    }
+    return { min: [-8, -8, -8], max: [8, 8, 8] };
   }
 
   /** The wireframe edges of a point entity's model, when one is loaded. */

@@ -169,6 +169,7 @@ const renderer = new Renderer(canvas, {
     return def ? def.color : null;
   },
   entityWireframeOf: (node) => app.entityWireframe(node),
+  entityLocalBoundsOf: (node) => app.entityVisualBounds(node),
 
   colorSource: document.documentElement,
   loadTexture: (name) => app.loadTexture(name),

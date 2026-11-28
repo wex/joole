@@ -138,7 +138,19 @@ function depthAxis(view: ToolView): 0 | 1 | 2 {
   return view === 'xy' ? 2 : view === 'xz' ? 1 : view === 'yz' ? 0 : 2;
 }
 
-function boundsOf(doc: Readonly<MapDocument>, ids: ReadonlySet<Id>): Aabb | null {
+/** Entity-local picking/visible bounds, injected from the app layer (T3.1). */
+export type EntityLocalBoundsProvider = (node: EntityNode) => Aabb;
+
+/** The symmetric fallback box used when no definition or model is known. */
+export const ENTITY_FALLBACK_LOCAL_BOX: Aabb = { min: [-8, -8, -8], max: [8, 8, 8] };
+
+const defaultEntityLocalBounds: EntityLocalBoundsProvider = () => ENTITY_FALLBACK_LOCAL_BOX;
+
+function boundsOf(
+  doc: Readonly<MapDocument>,
+  ids: ReadonlySet<Id>,
+  entityLocalBounds: EntityLocalBoundsProvider = defaultEntityLocalBounds,
+): Aabb | null {
   let out: Aabb | null = null;
   const include = (box: Aabb | null) => {
     if (!box) return;
@@ -170,9 +182,10 @@ function boundsOf(doc: Readonly<MapDocument>, ids: ReadonlySet<Id>): Aabb | null
     if (node.kind === 'entity' && node.id !== doc.worldspawn && node.children.length === 0) {
       const origin = entityOrigin(node);
       if (origin) {
+        const local = entityLocalBounds(node);
         include({
-          min: [origin[0] - 8, origin[1] - 8, origin[2] - 8],
-          max: [origin[0] + 8, origin[1] + 8, origin[2] + 8],
+          min: [origin[0] + local.min[0], origin[1] + local.min[1], origin[2] + local.min[2]],
+          max: [origin[0] + local.max[0], origin[1] + local.max[1], origin[2] + local.max[2]],
         });
       }
     }
@@ -369,8 +382,12 @@ export class BrushTool {
 }
 
 /** The bounding box of the selected brushes, as the resize handles use it. */
-export function selectionBounds(doc: Readonly<MapDocument>, ids: ReadonlySet<Id>): Aabb | null {
-  return boundsOf(doc, ids);
+export function selectionBounds(
+  doc: Readonly<MapDocument>,
+  ids: ReadonlySet<Id>,
+  entityLocalBounds?: EntityLocalBoundsProvider,
+): Aabb | null {
+  return boundsOf(doc, ids, entityLocalBounds);
 }
 
 /**
@@ -383,8 +400,9 @@ export function resizeToCommand(
   doc: Readonly<MapDocument>,
   ids: ReadonlySet<Id>,
   size: readonly [number, number, number],
+  entityLocalBounds?: EntityLocalBoundsProvider,
 ): Command | null {
-  const box = boundsOf(doc, ids);
+  const box = boundsOf(doc, ids, entityLocalBounds);
   if (!box) return null;
   const factors: Vec3 = [1, 1, 1];
   for (let axis = 0; axis < 3; axis++) {
@@ -840,8 +858,6 @@ export class VertexTool {
   }
 }
 
-const ENTITY_PICK_HALF = 8;
-
 interface SelectHit {
   readonly id: Id;
   readonly closeness: number;
@@ -902,6 +918,7 @@ export class SelectTool {
     private readonly onLockWarning: (errorTexels: number) => void = () => {},
     private readonly groupPick: () => boolean = () => false,
     private readonly scope: () => Id | null = () => null,
+    private readonly entityLocalBounds: EntityLocalBoundsProvider = defaultEntityLocalBounds,
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -988,28 +1005,35 @@ export class SelectTool {
     return out;
   }
 
+  /** The entity's visible bounds in world space: local box plus origin (T3.1). */
+  private entityWorldBox(entity: EntityNode): Aabb | null {
+    const origin = entityOrigin(entity);
+    if (!origin) return null;
+    const local = this.entityLocalBounds(entity);
+    return {
+      min: [origin[0] + local.min[0], origin[1] + local.min[1], origin[2] + local.min[2]],
+      max: [origin[0] + local.max[0], origin[1] + local.max[1], origin[2] + local.max[2]],
+    };
+  }
+
   private entityHits2D(event: ToolPointerEvent): SelectHit[] {
     if (event.view === '3d') return [];
     const axes = planeAxes(event.view);
     const depth = depthAxis(event.view);
     const out: SelectHit[] = [];
     for (const entity of this.pointEntities()) {
-      const origin = entityOrigin(entity)!;
+      const box = this.entityWorldBox(entity);
+      if (!box) continue;
       const inside = axes.every((axis) => {
-        const center = origin[axis]!;
         const point = event.point[axis]!;
         return (
-          point >= center - ENTITY_PICK_HALF - event.tolerance &&
-          point <= center + ENTITY_PICK_HALF + event.tolerance
+          point >= box.min[axis]! - event.tolerance && point <= box.max[axis]! + event.tolerance
         );
       });
       if (!inside) continue;
       // Project the visible pick box onto the hidden axis and use the face
       // nearest the viewer, exactly like brush closest-first ordering.
-      const nearest =
-        event.view === 'xz'
-          ? -(origin[depth]! - ENTITY_PICK_HALF)
-          : origin[depth]! + ENTITY_PICK_HALF;
+      const nearest = event.view === 'xz' ? -box.min[depth]! : box.max[depth]!;
       out.push({ id: entity.id, closeness: nearest, distance: 0, t: 0 });
     }
     return out;
@@ -1019,18 +1043,9 @@ export class SelectTool {
     const direction = event.direction ?? [1, 0, 0];
     const out: SelectHit[] = [];
     for (const entity of this.pointEntities()) {
-      const origin = entityOrigin(entity)!;
-      const min: Vec3 = [
-        origin[0] - ENTITY_PICK_HALF,
-        origin[1] - ENTITY_PICK_HALF,
-        origin[2] - ENTITY_PICK_HALF,
-      ];
-      const max: Vec3 = [
-        origin[0] + ENTITY_PICK_HALF,
-        origin[1] + ENTITY_PICK_HALF,
-        origin[2] + ENTITY_PICK_HALF,
-      ];
-      const t = rayBox(event.point, direction, min, max);
+      const box = this.entityWorldBox(entity);
+      if (!box) continue;
+      const t = rayBox(event.point, direction, box.min, box.max);
       if (t !== null) out.push({ id: entity.id, closeness: 0, distance: 0, t });
     }
     return out;
@@ -1052,7 +1067,10 @@ export class SelectTool {
       // small helper rather than geometry with selectable edge faces.
       hits =
         brushHits[0]?.kind === 'edge'
-          ? brushHits.map((hit) => ({ ...hit, t: 0 }))
+          ? // Edge candidates keep their priority, but entities stay in the
+            // candidate list after them instead of being suppressed, so an
+            // entity overlapping an edge remains reachable by cycling (T3.1).
+            [...brushHits.map((hit) => ({ ...hit, t: 0 })), ...this.entityHits2D(event)]
           : [...brushHits.map((hit) => ({ ...hit, t: 0 })), ...this.entityHits2D(event)].sort(
               compareSelectHits,
             );
@@ -1085,12 +1103,7 @@ export class SelectTool {
       // plain 2D click the advance is therefore deferred until pointer-up,
       // when we know that no drag happened.
       this.pendingCycle =
-        trackClick &&
-        event.view !== '3d' &&
-        !event.shift &&
-        !event.ctrl &&
-        this.selected.size === 1 &&
-        resolved.length > 1
+        trackClick && !event.shift && !event.ctrl && this.selected.size === 1 && resolved.length > 1
           ? { hits: resolved, selected: selectedHit }
           : null;
       return selectedHit;
@@ -1143,7 +1156,7 @@ export class SelectTool {
     }
     if (this.selected.has(hit)) {
       if (event.ctrl) {
-        const box = boundsOf(this.doc, this.selected);
+        const box = boundsOf(this.doc, this.selected, this.entityLocalBounds);
         this.mode = {
           kind: 'rotate',
           last: event.point,
@@ -1349,9 +1362,10 @@ export class SelectTool {
       ) {
         const origin = entityOrigin(node);
         if (origin) {
+          const local = this.entityLocalBounds(node);
           box = {
-            min: [origin[0] - 8, origin[1] - 8, origin[2] - 8],
-            max: [origin[0] + 8, origin[1] + 8, origin[2] + 8],
+            min: [origin[0] + local.min[0], origin[1] + local.min[1], origin[2] + local.min[2]],
+            max: [origin[0] + local.max[0], origin[1] + local.max[1], origin[2] + local.max[2]],
           };
         }
       }

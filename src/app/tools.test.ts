@@ -824,3 +824,177 @@ describe('vertex/edge/face absolute grid snapping (T1.11)', () => {
     expect(upOut.measure).toBeNull();
   });
 });
+
+describe('SelectTool entity hit volumes (T3.1)', () => {
+  const LARGE_BOUNDS = {
+    min: [-16, -16, -24] as [number, number, number],
+    max: [16, 16, 32] as [number, number, number],
+  };
+
+  function docWithEntity(): { doc: MapDocument; entityId: string } {
+    let doc = createEmptyDocument();
+    const { patch, id } = createPointEntityPatch(
+      doc,
+      'info_player_start',
+      [100, 0, 0],
+      doc.worldspawn,
+    );
+    doc = applyPatch(doc, patch);
+    return { doc, entityId: id };
+  }
+
+  function docWithBrushAndEntity(): { doc: MapDocument; entityId: string } {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('wall', [0, 0, 0], [128, 64, 64])),
+    );
+    const { patch, id } = createPointEntityPatch(
+      doc,
+      'info_player_start',
+      [100, 32, 32],
+      doc.worldspawn,
+    );
+    doc = applyPatch(doc, patch);
+    return { doc, entityId: id };
+  }
+
+  const bigBounds = () => LARGE_BOUNDS;
+
+  it('2D picking uses the provided entity bounds instead of a fixed +/-8 box', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // x = 112 is 12 units from the origin: outside the old +/-8 box, inside
+    // the +/-16 definition box.
+    expect([...(tool.pointer(down(112, 0)).selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('2D picking falls back to the +/-8 box without a provider', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(() => doc, 8);
+    // x = 113 is outside center +/- (8 + tolerance 4) = 112.
+    expect(tool.pointer(down(113, 0)).selection ?? null).toBeNull();
+    expect([...(tool.pointer(down(104, 0)).selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('3D ray picking uses the provided entity bounds', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // A ray along -x through y=0 z=20 hits the +/-16 x box at z<=32 but not
+    // the old +/-8 box (z=20 > 8).
+    const hit = tool.pointer({
+      ...down(0, 0),
+      view: '3d',
+      point: [200, 0, 20] as [number, number, number],
+      direction: [-1, 0, 0] as [number, number, number],
+    });
+    expect([...(hit.selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('repeated plain clicks cycle overlapping brush and entity hits in 3D', () => {
+    const { doc, entityId } = docWithBrushAndEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // Ray along -x through the brush (z=32 is inside the brush z 0..64 and
+    // inside the entity z 32-24=8..64) hits both.
+    const click = () => ({
+      ...down(0, 0),
+      view: '3d' as const,
+      point: [200, 32, 32] as [number, number, number],
+      direction: [-1, 0, 0] as [number, number, number],
+    });
+    const first = [...(tool.pointer(click()).selection ?? [])];
+    expect(first).toEqual(['wall']);
+    tool.pointer({ ...click(), type: 'up' });
+    tool.pointer(click());
+    const second = [...(tool.pointer({ ...click(), type: 'up' }).selection ?? [])];
+    expect(second).toEqual([entityId]);
+    tool.pointer(click());
+    const third = [...(tool.pointer({ ...click(), type: 'up' }).selection ?? [])];
+    expect(third).toEqual(['wall']);
+  });
+
+  it('2D edge-first ordering keeps overlapped entities reachable by cycling', () => {
+    // The entity sits right on the brush's right edge: a click at x=124 is
+    // within tolerance 4 of the edge at x=128 and inside the entity box
+    // x 112..144. The brush edge wins the first click, but the entity stays
+    // in the candidate list instead of being suppressed (T3.1).
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('wall', [0, 0, 0], [128, 64, 64])),
+    );
+    const { patch, id: entityId } = createPointEntityPatch(
+      doc,
+      'info_player_start',
+      [128, 32, 32],
+      doc.worldspawn,
+    );
+    doc = applyPatch(doc, patch);
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    expect([...(tool.pointer(down(124, 32)).selection ?? [])]).toEqual(['wall']);
+    tool.pointer(up(124, 32));
+    tool.pointer(down(124, 32));
+    expect([...(tool.pointer(up(124, 32)).selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('selection bounds use the provided entity bounds', () => {
+    const { doc, entityId } = docWithEntity();
+    const box = selectionBounds(doc, new Set([entityId]), bigBounds);
+    expect(box?.min[0]).toBe(84);
+    expect(box?.max[2]).toBe(32);
+    const fallback = selectionBounds(doc, new Set([entityId]));
+    expect(fallback?.min[0]).toBe(92);
+  });
+
+  it('marquee box selection uses the provided entity bounds', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // Drag a box covering x 70..90, y -30..4: overlaps the +/-16 entity box
+    // (x 84..116) but not the old +/-8 box (x 92..108). The start point is
+    // outside the entity pick box so the drag becomes a marquee.
+    tool.pointer(down(70, -30));
+    tool.pointer(move(90, 4));
+    const selection = tool.pointer(up(90, 4)).selection;
+    expect([...(selection ?? [])]).toEqual([entityId]);
+  });
+});
