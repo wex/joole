@@ -378,6 +378,9 @@ export function Toolbar(props: ToolbarProps) {
             }}
           >
             <Icon name={item.icon} />
+            <kbd class={styles.badge} data-testid={`hotkey-${item.id}`}>
+              {toolInfo(item.id).shortcut.toUpperCase()}
+            </kbd>
           </button>
         )}
       </For>

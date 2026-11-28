@@ -199,7 +199,7 @@ The Save, Undo and Redo toolbar icons perform the same commands as their shortcu
 
 ### Tool buttons
 
-The next buttons select the editing tools:
+The next buttons select the editing tools. Each button carries its shortcut as a small corner badge:
 
 | Button        | Tool        | Shortcut |
 | ------------- | ----------- | -------- |
