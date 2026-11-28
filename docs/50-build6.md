@@ -1,6 +1,6 @@
 # Megaplan: Joole Phase 3 / build 6
 
-**Status:** work order for build 6. Implementation has not started yet.  
+**Status:** implemented on the `phase-3` branch — all work packages T3.0–T3.10 done.  
 **Base:** clean `main` at `2163793` plus the owner's currently uncommitted `TODO.md` Phase-3/4/5 edit.  
 **Branch:** `phase-3` (following the `phase-2` precedent).  
 **Integration:** one PR, merged without squashing so each feature commit remains visible.  
@@ -128,7 +128,7 @@ Implementation note: proportional texture scaling under a non-uniform world-axis
 | T3.7  | Fly-mode Space/Ctrl vertical movement — done                            | T3.0       |
 | T3.8  | Visible toolbar hotkey badges                                           | T3.3, T3.4 |
 | T3.9  | Configurable whole-toolbar size 1×–3× — done                            | T3.8       |
-| T3.10 | Final integration, documentation sweep and verification                 | T3.1–T3.9  |
+| T3.10 | Final integration, documentation sweep and verification — done          | T3.1–T3.9  |
 
 Rationale for the order:
 

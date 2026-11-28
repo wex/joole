@@ -70,22 +70,23 @@ List of items to implement or fix:
   - [x] Compile should support building only a plain BSP without VIS or lightmaps for quick playtesting
 
 - Phase 3: More features and mostly fixes
-  - [ ] Scale tool in the toolbar, scaling selected brushes (textures scale per the texture-lock rule)
-  - [ ] Rotate tool in the toolbar, rotating selected brushes
-  - [ ] Texture scale option in the texture tool's numeric properties editor
-  - [ ] Apply texture properties (rotation, scale, offsets) to selected brushes/faces/groups
+  - [x] Scale tool in the toolbar, scaling selected brushes (textures scale per the texture-lock rule)
+  - [x] Rotate tool in the toolbar, rotating selected brushes
+  - [x] Texture scale option in the texture tool's numeric properties editor
+  - [x] Apply texture properties (rotation, scale, offsets) to selected brushes/faces/groups
     - If only brush is selected, it should apply to all faces of that brush
     - If only faces are selected, it should apply to those faces
     - If a group is selected, it should apply to all parts of that group - faces or brushes
-  - [ ] No red unselected objects; red is reserved for selection
+  - [x] No red unselected objects; red is reserved for selection
     - "info_player_start" and other red entities render in blue/green/cyan instead
-  - [ ] Entities should ALWAYS be selectable; "info_player_start" was not, if there was any other brushes in the scene
-  - [ ] Toolbar hotkeys visible as small colored labels on the buttons
-  - [ ] Toolbar size configurable - default to current size (minimum), maximum 3x
-  - [ ] Analyze and explain the "Clip" tool with visual feedback
-  - [ ] In 3D fly mode, Space moves up and Ctrl moves down
+  - [x] Entities should ALWAYS be selectable; "info_player_start" was not, if there was any other brushes in the scene
+  - [x] Toolbar hotkeys visible as small colored labels on the buttons
+  - [x] Toolbar size configurable - default to current size (minimum), maximum 3x
+  - [x] Analyze and explain the "Clip" tool with visual feedback
+  - [x] In 3D fly mode, Space moves up and Ctrl moves down
 
 - Phase 4: Entities
+  - [ ] Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
 

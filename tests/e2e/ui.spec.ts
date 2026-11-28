@@ -387,7 +387,32 @@ test('copy, paste, cut and duplicate operate on the selection', async ({ page, c
     .poll(() => page.evaluate(() => (window as unknown as JooleWindow).joole!.stats().nodes))
     .toBe(nodesBefore);
 
-  await page.mouse.click(top.x, top.y, { button: 'left' });
+  // Re-selecting with a repeated click at the same position would cycle to
+  // the overlapping brush entity (T3.1), which the brush-only clipboard
+  // cannot duplicate. Click the open floor at (-150,-150) instead: nothing
+  // but plain worldspawn brushes overlaps there.
+  const floor = await page.evaluate(() => {
+    const joole = (
+      window as unknown as {
+        joole: {
+          camera(view: string): { center: number[]; zoom: number };
+          viewRects(): Record<string, { x: number; y: number; width: number; height: number }>;
+        };
+      }
+    ).joole;
+    const camera = joole.camera('top');
+    const rect = joole.viewRects().top!;
+    const canvas = document.querySelector('canvas')!.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+    return {
+      x: canvas.left + rect.x + (-150 - camera.center[0]!) * (camera.zoom / ratio) + rect.width / 2,
+      y: canvas.top + rect.y - (-150 - camera.center[1]!) * (camera.zoom / ratio) + rect.height / 2,
+    };
+  });
+  await page.mouse.click(floor.x, floor.y, { button: 'left' });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as JooleWindow).joole!.selection().length))
+    .toBe(1);
   await page.keyboard.press('Control+d');
   await expect
     .poll(() => page.evaluate(() => (window as unknown as JooleWindow).joole!.stats().nodes))
