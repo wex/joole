@@ -336,6 +336,7 @@ export function EditorShell(props: EditorShellProps) {
   const selectBottomTab = (tab: BottomTab) => {
     updateArrangement({ bottomActiveTab: tab });
   };
+  const [clipGuide, setClipGuide] = createSignal<string | null>(null);
   const [viewMenu, setViewMenu] = createSignal<{
     x: number;
     y: number;
@@ -757,6 +758,9 @@ export function EditorShell(props: EditorShellProps) {
       if (output.hover !== undefined) {
         app.setGroupHover(output.hover ?? null);
       }
+      if (output.guide !== undefined) {
+        setClipGuide(output.guide ?? null);
+      }
       if (output.measure !== undefined) {
         const next = output.measure ?? null;
         if (!sameBox(measure(), next)) {
@@ -976,6 +980,9 @@ export function EditorShell(props: EditorShellProps) {
         event.preventDefault();
         const output = app.clipKey(event.key);
         renderer.setToolPreview(output.preview ?? [], output.invalid ?? []);
+        if (output.guide !== undefined) {
+          setClipGuide(output.guide ?? null);
+        }
         return;
       }
       // Tab steps through the faces in the texture tool (T15.6) — the same
@@ -1264,6 +1271,9 @@ export function EditorShell(props: EditorShellProps) {
       // (T15.3): the end of a drag, undo and redo, choosing the tool.
       if (event.type === 'document' || event.type === 'selection' || event.type === 'tool') {
         renderer.setHandles(app.handleDots());
+      }
+      if (event.type === 'tool') {
+        setClipGuide(app.activeTool === 'clip' ? app.clipGuideText() : null);
       }
       if (event.type === 'recovery') {
         setRecoveryAvailable(app.recoveryProject !== null);
@@ -1775,6 +1785,13 @@ export function EditorShell(props: EditorShellProps) {
                   </Show>
                 );
               }}
+            </Show>
+            <Show when={clipGuide()}>
+              {(text) => (
+                <div class={styles.clipGuide} data-testid="clip-guide">
+                  {text()}
+                </div>
+              )}
             </Show>
             <Show when={toolHint()}>
               {(hint) => (

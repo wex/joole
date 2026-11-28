@@ -359,7 +359,7 @@ The Clip tool cuts selected brushes with a plane.
 5. Press `Tab` to cycle the result: keep front, keep back, or keep both sides as separate brushes.
 6. Press `Enter` to apply, or `Escape` to cancel.
 
-Both clicks snap to the grid. The preview line remains visible while the tool waits for confirmation. If the kept side is not the side you intended, press `Tab`; do not redraw the line unless the plane itself is wrong.
+Both clicks snap to the grid. Once the plane is defined, the preview line gains a direction arrow at its midpoint: the arrow points to the side **Enter** keeps, `Tab` reverses it, and the both-sides mode shows a double-headed arrow. A persistent guide at the top of the views explains the current step — which point to click next, or what Enter will do — in arrow-side terms. If the kept side is not the side you intended, press `Tab`; do not redraw the line unless the plane itself is wrong.
 
 Clipping replaces each selected brush by its fragment or fragments. The newly created cut face uses the target brush's first face texture and attributes in the current implementation. It is undoable like every other document edit.
 

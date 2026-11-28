@@ -79,6 +79,8 @@ export interface ToolOutput {
   readonly measure?: { readonly min: Vec3; readonly max: Vec3 } | null;
   /** The group under the cursor in group-pick mode (T1.13), null when none. */
   readonly hover?: Id | null;
+  /** Persistent state guide text for the viewport (T3.6); null clears it. */
+  readonly guide?: string | null;
 }
 
 export function boxSegments(min: Vec3, max: Vec3): PreviewSegment[] {
@@ -473,13 +475,75 @@ export class ClipTool {
 
   private previewSegments(): PreviewSegment[] {
     if (this.mode.kind === 'first') return [[this.mode.first, this.mode.current]];
-    if (this.mode.kind === 'defined') return [[this.mode.first, this.mode.second]];
-    return [];
+    if (this.mode.kind !== 'defined') return [];
+    const segments: PreviewSegment[] = [[this.mode.first, this.mode.second]];
+    // The direction arrow (T3.6): it points to the side Enter keeps, so the
+    // user can see what happens before applying. 'both' is double-headed.
+    const plane = clipPlaneFromPoints(this.mode.first, this.mode.second, this.mode.view);
+    if (!plane) return segments;
+    const axes = planeAxes(this.mode.view);
+    const mid: Vec3 = [
+      (this.mode.first[0] + this.mode.second[0]) / 2,
+      (this.mode.first[1] + this.mode.second[1]) / 2,
+      (this.mode.first[2] + this.mode.second[2]) / 2,
+    ];
+    const length = Math.max(2 * this.gridSize(), 16);
+    const barb = length / 3;
+    const directions =
+      this.mode.side === 'both'
+        ? ([1, -1] as const)
+        : this.mode.side === 'front'
+          ? ([1] as const)
+          : ([-1] as const);
+    for (const sign of directions) {
+      const dir: Vec3 = [plane.n[0] * sign, plane.n[1] * sign, plane.n[2] * sign];
+      const tip: Vec3 = [
+        mid[0] + dir[0] * length,
+        mid[1] + dir[1] * length,
+        mid[2] + dir[2] * length,
+      ];
+      segments.push([mid, tip]);
+      // The barbs rotate the reverse direction by +/-30 degrees in the view plane.
+      for (const angle of [150, -150]) {
+        const rad = (angle * Math.PI) / 180;
+        const [a0, a1] = axes;
+        const u = dir[a0]!;
+        const v = dir[a1]!;
+        const bu = (u * Math.cos(rad) - v * Math.sin(rad)) * barb;
+        const bv = (u * Math.sin(rad) + v * Math.cos(rad)) * barb;
+        const end: Vec3 = [...tip] as Vec3;
+        end[a0] = tip[a0]! + bu;
+        end[a1] = tip[a1]! + bv;
+        segments.push([tip, end]);
+      }
+    }
+    return segments;
+  }
+
+  /** The persistent guide text of the current state (T3.6), in arrow-side language. */
+  guideText(): string {
+    if (this.mode.kind === 'idle') {
+      return 'Clip: click the first plane point';
+    }
+    if (this.mode.kind === 'first') {
+      return 'Clip: click the second plane point';
+    }
+    if (this.mode.side === 'front') {
+      return 'Enter keeps the arrow side · Tab switches · Esc cancels';
+    }
+    if (this.mode.side === 'back') {
+      return 'Enter keeps the opposite side · Tab switches · Esc cancels';
+    }
+    return 'Enter splits into both sides · Tab switches · Esc cancels';
+  }
+
+  private withGuide(out: ToolOutput): ToolOutput {
+    return { ...out, guide: this.guideText() };
   }
 
   pointer(event: ToolPointerEvent): ToolOutput {
     if (event.view === '3d' || (event.type === 'down' && event.button !== 0)) {
-      return { commands: [] };
+      return this.withGuide({ commands: [] });
     }
     const point = this.snapped(event.point, event.view);
     if (event.type === 'down') {
@@ -513,32 +577,36 @@ export class ClipTool {
     } else if (event.type === 'up') {
       // The tool is click-click rather than drag-based; mouse-up only preserves state.
     }
-    return { commands: [], preview: this.previewSegments() };
+    return this.withGuide({ commands: [], preview: this.previewSegments() });
   }
 
   key(key: string): ToolOutput {
     if (key === 'Escape') {
       this.cancel();
-      return { commands: [], preview: [] };
+      return this.withGuide({ commands: [], preview: [] });
     }
-    if (this.mode.kind !== 'defined') return { commands: [], preview: this.previewSegments() };
+    if (this.mode.kind !== 'defined') {
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
     if (key === 'Tab') {
       const side =
         this.mode.side === 'front' ? 'back' : this.mode.side === 'back' ? 'both' : 'front';
       this.mode = { ...this.mode, side };
-      return { commands: [], preview: this.previewSegments() };
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
     }
-    if (key !== 'Enter') return { commands: [], preview: this.previewSegments() };
+    if (key !== 'Enter') {
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
     const plane = clipPlaneFromPoints(this.mode.first, this.mode.second, this.mode.view);
-    if (!plane) return { commands: [], preview: this.previewSegments() };
+    if (!plane) return this.withGuide({ commands: [], preview: this.previewSegments() });
     const result = clipSelectionPatch(this.getDocument(), this.selected, plane, this.mode.side);
-    if (!result) return { commands: [], preview: this.previewSegments() };
+    if (!result) return this.withGuide({ commands: [], preview: this.previewSegments() });
     this.cancel();
-    return {
+    return this.withGuide({
       commands: [{ label: 'Clip selection', run: () => result.patch }],
       selection: new Set(result.ids),
       preview: [],
-    };
+    });
   }
 }
 

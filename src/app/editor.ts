@@ -1300,6 +1300,11 @@ export class EditorApp {
     return output;
   }
 
+  /** The Clip tool's persistent guide text for the viewport (T3.6). */
+  clipGuideText(): string {
+    return this.clipTool.guideText();
+  }
+
   /** Feeds Enter, Tab and Escape to the Clip tool without intercepting ordinary shortcuts. */
   clipKey(key: string): ToolOutput {
     const output = this.clipTool.key(key);

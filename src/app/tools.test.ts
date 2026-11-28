@@ -399,7 +399,8 @@ describe('ClipTool event scripts', () => {
     expect(tool.pointer(down(32, 0)).preview).toHaveLength(1);
     expect(tool.pointer(move(32, 64)).preview).toHaveLength(1);
     const defined = tool.pointer(down(32, 64));
-    expect(defined.preview).toHaveLength(1);
+    // The line plus the direction arrow added in T3.6.
+    expect(defined.preview!.length).toBeGreaterThan(1);
     const output = tool.key('Enter');
     expect(output.commands).toHaveLength(1);
     expect(output.preview).toEqual([]);
@@ -1326,5 +1327,144 @@ describe('SelectTool scale behavior (T3.4)', () => {
     const [ox, oy] = origin!.split(/\s+/).map(Number);
     expect(ox).toBeCloseTo(16, 4);
     expect(oy).toBeCloseTo(16, 4);
+  });
+});
+
+describe('ClipTool characterization and feedback (T3.6)', () => {
+  function docWithClipBox(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('target', [0, 0, 0], [64, 64, 64])),
+    );
+    return doc;
+  }
+
+  function applyCommands(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  function clipPlane(tool: ClipTool): void {
+    // A vertical clip line at x = 32 along the y axis in the xy view.
+    tool.pointer(down(32, -16));
+    tool.pointer(up(32, -16));
+    tool.pointer(down(32, 80));
+    tool.pointer(up(32, 80));
+  }
+
+  it('front and back keep opposite halves and Escape cancels without edits', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    clipPlane(tool);
+    const front = tool.key('Enter');
+    expect(front.commands).toHaveLength(1);
+    const next = applyCommands(doc, front.commands);
+    const node = next.nodes.get('target') as BrushNode;
+    const box = analyzeBrush(node).aabb!;
+    // Verified characterization (T3.6): the plane normal is
+    // cross(line-direction, view-depth) — here cross(+y, +z) = +x — and
+    // 'front' keeps the positive side of the plane, x > 32.
+    expect(box.min[0]!).toBeCloseTo(32, 6);
+    expect(box.max[0]!).toBeCloseTo(64, 6);
+
+    const tool2 = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool2.setSelection(['target']);
+    clipPlane(tool2);
+    tool2.key('Tab'); // back
+    const back = tool2.key('Enter');
+    const next2 = applyCommands(doc, back.commands);
+    const box2 = analyzeBrush(next2.nodes.get('target') as BrushNode).aabb!;
+    expect(box2.min[0]!).toBeCloseTo(0, 6);
+    expect(box2.max[0]!).toBeCloseTo(32, 6);
+
+    const tool3 = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool3.setSelection(['target']);
+    clipPlane(tool3);
+    const escaped = tool3.key('Escape');
+    expect(escaped.commands).toHaveLength(0);
+    expect(escaped.preview).toEqual([]);
+  });
+
+  it('both creates two brushes where the plane cuts through', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    clipPlane(tool);
+    tool.key('Tab');
+    tool.key('Tab'); // both
+    const out = tool.key('Enter');
+    expect(out.commands).toHaveLength(1);
+    const next = applyCommands(doc, out.commands);
+    const brushes = [...next.nodes.values()].filter((node) => node.kind === 'brush');
+    expect(brushes).toHaveLength(2);
+    const xs = brushes.map((node) => analyzeBrush(node as BrushNode).aabb!);
+    expect(Math.min(...xs.map((box) => box.min[0]!))).toBeCloseTo(0, 6);
+    expect(Math.max(...xs.map((box) => box.max[0]!))).toBeCloseTo(64, 6);
+  });
+
+  it('the preview gains a direction arrow once the plane is defined', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    tool.pointer(down(32, -16));
+    // Only the line before the second point.
+    const first = tool.pointer(move(32, 40));
+    expect(first.preview).toHaveLength(1);
+    tool.pointer(up(32, -16));
+    tool.pointer(down(32, 80));
+    const defined = tool.pointer(up(32, 80));
+    // The line plus arrowhead segments.
+    expect(defined.preview!.length).toBeGreaterThan(1);
+  });
+
+  it('the arrow reverses for back and doubles for both', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    clipPlane(tool);
+    const frontCount = tool.key('Tab').preview!.length; // back now
+    const backCount = tool.key('Tab').preview!.length; // both now
+    expect(backCount).toBeGreaterThan(frontCount);
+  });
+
+  it('reports guide text for every state', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    const idle = tool.pointer(move(0, 0));
+    expect(idle.guide).toMatch(/first/i);
+    tool.pointer(down(32, -16));
+    const firstOut = tool.pointer(up(32, -16));
+    expect(firstOut.guide).toMatch(/second/i);
+    tool.pointer(down(32, 80));
+    const defined = tool.pointer(up(32, 80));
+    expect(defined.guide).toMatch(/arrow/i);
+    expect(tool.key('Tab').guide).toMatch(/opposite/i);
+    expect(tool.key('Tab').guide).toMatch(/both|split/i);
+    expect(tool.key('Escape').guide).toMatch(/first/i);
   });
 });
