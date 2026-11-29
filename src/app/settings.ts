@@ -38,6 +38,8 @@ export interface EditorSettings {
   readonly groupCsgResults: boolean;
   /** The idle vertex/edge/face handle dot diameter in CSS pixels (T15.3). */
   readonly handleSize: number;
+  /** The whole-toolbar scale factor, 1–3 (T3.9). */
+  readonly toolbarScale: number;
   /** The bottom panel shows only its tab strip (T15.9). */
   readonly bottomCollapsed: boolean;
   /** The bounded arrangement of docks, sections, tabs and maximized viewport (T2.7). */
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   showToolOverlay: true,
   groupCsgResults: true,
   handleSize: 14,
+  toolbarScale: 1,
   bottomCollapsed: true,
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
@@ -107,6 +110,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   showToolOverlay: (value) => typeof value === 'boolean',
   groupCsgResults: (value) => typeof value === 'boolean',
   handleSize: num(7, 28),
+  toolbarScale: num(1, 3),
   layout: (value) => !!value && typeof value === 'object',
   layouts: (value) => Array.isArray(value),
   activeLayoutId: (value) => typeof value === 'string' || value === null,

@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { TOOL_INFO } from './toolInfo';
 import { shortcutAction } from './shortcuts';
 
-const modes = ['select', 'brush', 'entity', 'clip', 'vertex', 'face', 'texture'] as const;
+const modes = [
+  'select',
+  'brush',
+  'entity',
+  'clip',
+  'vertex',
+  'face',
+  'texture',
+  'rotate',
+  'scale',
+] as const;
 
 describe('tool info (T1.16)', () => {
   it('every editor tool mode has a table entry', () => {

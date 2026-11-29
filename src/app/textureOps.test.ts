@@ -10,6 +10,8 @@ import {
   resetTexturePatch,
   shiftTexturePatch,
   rotateTexturePatch,
+  setTexturePropertiesPatch,
+  readTextureProperties,
 } from './textureOps';
 
 function documentWithBox(): { doc: MapDocument; brush: BrushNode } {
@@ -85,5 +87,84 @@ describe('texture operations', () => {
     const { doc } = documentWithBox();
     expect(applyTexturePatch(doc, [{ brush: 'missing', face: 0 }], 'x')).toBeNull();
     expect(applyTexturePatch(doc, [{ brush: 'target', face: 99 }], 'x')).toBeNull();
+  });
+});
+
+describe('setTexturePropertiesPatch (T3.5)', () => {
+  it('writes all five values to every target face and preserves the rest', () => {
+    const { doc } = documentWithBox();
+    const faces = [
+      { brush: 'target', face: 0 },
+      { brush: 'target', face: 1 },
+    ];
+    const patch = setTexturePropertiesPatch(doc, faces, {
+      offsetX: 12,
+      offsetY: -4,
+      rotation: 45,
+      scaleX: 0.5,
+      scaleY: 2,
+    });
+    expect(patch).toBeTruthy();
+    const next = applyPatch(doc, patch!);
+    const node = next.nodes.get('target') as BrushNode;
+    for (const index of [0, 1]) {
+      expect([...node.faces[index]!.tex.offset]).toEqual([12, -4]);
+      expect(node.faces[index]!.tex.rotation).toBe(45);
+      expect([...node.faces[index]!.tex.scale]).toEqual([0.5, 2]);
+    }
+    // Untouched faces keep the defaults, and the texture name is preserved.
+    expect([...node.faces[2]!.tex.offset]).toEqual([0, 0]);
+    expect(node.faces[0]!.tex.name).toBe(node.faces[2]!.tex.name);
+    // Undo restores the exact prior values.
+    const undone = applyPatch(next, invertPatch(patch!));
+    expect([...(undone.nodes.get('target') as BrushNode).faces[0]!.tex.scale]).toEqual([1, 1]);
+  });
+
+  it('quantizes offsets and rotation to integers', () => {
+    const { doc } = documentWithBox();
+    const patch = setTexturePropertiesPatch(doc, [{ brush: 'target', face: 0 }], {
+      offsetX: 12.4,
+      offsetY: 3.6,
+      rotation: 44.4,
+      scaleX: 1,
+      scaleY: 1,
+    });
+    const next = applyPatch(doc, patch!);
+    const tex = (next.nodes.get('target') as BrushNode).faces[0]!.tex;
+    expect([...tex.offset]).toEqual([12, 4]);
+    expect(tex.rotation).toBe(44);
+  });
+
+  it('rejects zero, NaN and infinite scales', () => {
+    const { doc } = documentWithBox();
+    for (const scale of [0, Number.NaN, Number.POSITIVE_INFINITY]) {
+      for (const [scaleX, scaleY] of [
+        [scale, 1],
+        [1, scale],
+      ] as const) {
+        expect(
+          setTexturePropertiesPatch(doc, [{ brush: 'target', face: 0 }], {
+            offsetX: 0,
+            offsetY: 0,
+            rotation: 0,
+            scaleX,
+            scaleY,
+          }),
+        ).toBeNull();
+      }
+    }
+  });
+
+  it('reads the properties of a face back', () => {
+    const { doc } = documentWithBox();
+    expect(readTextureProperties(doc, { brush: 'target', face: 0 })).toEqual({
+      offsetX: 0,
+      offsetY: 0,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+    });
+    expect(readTextureProperties(doc, { brush: 'target', face: 99 })).toBeNull();
+    expect(readTextureProperties(doc, { brush: 'missing', face: 0 })).toBeNull();
   });
 });

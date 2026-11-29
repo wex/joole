@@ -3,6 +3,7 @@ import type { Vec3 } from '@core/types/index';
 import '../docs/design-system/tokens.css';
 import '@ui/global.css';
 import { EditorApp } from '@app/index';
+import { sanitizeEntityColor } from '@app/entityColors';
 import { parseSettings, updateSettings } from '@app/settings';
 import {
   browserInflate,
@@ -166,9 +167,12 @@ const renderer = new Renderer(canvas, {
     if (node.kind !== 'entity') return null;
     const cls = node.props.find(([k]) => k === 'classname')?.[1];
     const def = cls ? app.entityDefs().find((d) => d.className === cls) : undefined;
-    return def ? def.color : null;
+    // Red-range class colours are rotated out of the red hue range for
+    // display (T3.2): red is reserved for selection.
+    return def ? sanitizeEntityColor(def.color) : null;
   },
   entityWireframeOf: (node) => app.entityWireframe(node),
+  entityLocalBoundsOf: (node) => app.entityVisualBounds(node),
 
   colorSource: document.documentElement,
   loadTexture: (name) => app.loadTexture(name),
@@ -324,6 +328,7 @@ mountEditorShell(
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,
       handleSize: settings.handleSize,
+      toolbarScale: settings.toolbarScale,
       bottomCollapsed: settings.bottomCollapsed,
       layout: settings.layout,
       layouts: settings.layouts,

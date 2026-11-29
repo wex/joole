@@ -75,6 +75,9 @@ import {
   type SurfaceState,
 } from './surfaceProps';
 import {
+  setTexturePropertiesPatch,
+  readTextureProperties,
+  type TexturePropertyValues,
   allFacesOf,
   applyTexturePatch,
   expandBrushIds,
@@ -100,7 +103,7 @@ import {
   type ToolPointerEvent,
   EntityTool,
 } from './tools';
-import type { PickAxis, PrimitiveKind } from '@core/geom/index';
+import type { Aabb, PickAxis, PrimitiveKind } from '@core/geom/index';
 import { formatSize, sizeAxes } from './sizeInput';
 import { entriesFromFileList, entriesFromSinglePak, openGameVfs } from '@platform/index';
 
@@ -177,7 +180,8 @@ export type EditorEvent =
   | { readonly type: 'recovery' };
 
 export type EditorListener = (event: EditorEvent) => void;
-export type EditorToolMode = 'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity';
+export type EditorToolMode =
+  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate' | 'scale';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -259,6 +263,7 @@ export class EditorApp {
         ),
       () => this.groupPick,
       () => this.scopeId,
+      (node) => this.entityVisualBounds(node),
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -895,7 +900,9 @@ export class EditorApp {
    * resizable is selected.
    */
   selectionSizePrompt(view: PickAxis): { center: Vec3; text: string } | null {
-    const box = selectionBounds(this.document, this.selection);
+    const box = selectionBounds(this.document, this.selection, (node) =>
+      this.entityVisualBounds(node),
+    );
     if (!box) return null;
     const center: Vec3 = [
       (box.min[0] + box.max[0]) / 2,
@@ -910,7 +917,20 @@ export class EditorApp {
   resizeSelectionTo(view: PickAxis, size: readonly [number, number, number]): boolean {
     const world: [number, number, number] = [0, 0, 0];
     sizeAxes(view).forEach((axis, i) => (world[axis] = size[i]!));
-    const command = resizeToCommand(this.document, this.selection, world);
+    const command = resizeToCommand(
+      this.document,
+      this.selection,
+      world,
+      (node) => this.entityVisualBounds(node),
+      // Scaling shares the owner-approved inversion (T3.4): lock ON keeps the
+      // fixed world texture, lock OFF stretches the texture with the geometry.
+      !this.textureLock,
+      (errorTexels) =>
+        this.log(
+          'warning',
+          `Texture lock error ${errorTexels.toFixed(2)} texels exceeds the 0.5-texel limit on a face.`,
+        ),
+    );
     if (!command) return false;
     this.executeCommand(command);
     return true;
@@ -918,13 +938,16 @@ export class EditorApp {
 
   /** The bounding box of the selected brushes, or null when nothing is selected (T15.5). */
   selectionBounds(): { min: Vec3; max: Vec3 } | null {
-    const box = selectionBounds(this.document, this.selection);
+    const box = selectionBounds(this.document, this.selection, (node) =>
+      this.entityVisualBounds(node),
+    );
     return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
   }
 
   /** The idle handle dot diameter in CSS px; the hit radius follows it (T15.3). */
   setHandleSize(value: number): void {
     this.handleSizePx = value;
+    this.selectTool.handleSize = value;
   }
 
   /**
@@ -934,6 +957,9 @@ export class EditorApp {
    * tools.
    */
   handleDots(): readonly { point: Vec3; state: 0 | 1 | 2 }[] {
+    if (this.toolMode === 'scale') {
+      return this.selectTool.scaleHandleDots();
+    }
     return this.toolMode === 'vertex' || this.toolMode === 'face'
       ? this.vertexTool.handleDots()
       : [];
@@ -1199,6 +1225,9 @@ export class EditorApp {
       this.vertexTool.submode = 'vertex';
     }
     this.selectTool.cancel();
+    // The Select/Rotate/Scale modes share the one SelectTool state machine;
+    // it is only active in those modes, so the behavior follows the mode.
+    this.selectTool.behavior = mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
     this.vertexTool.cancel();
@@ -1269,6 +1298,11 @@ export class EditorApp {
       this.emit({ type: 'tool' });
     }
     return output;
+  }
+
+  /** The Clip tool's persistent guide text for the viewport (T3.6). */
+  clipGuideText(): string {
+    return this.clipTool.guideText();
   }
 
   /** Feeds Enter, Tab and Escape to the Clip tool without intercepting ordinary shortcuts. */
@@ -1604,6 +1638,46 @@ export class EditorApp {
     return this.textureTool.faceSelection.length;
   }
 
+  /**
+   * The texture properties of the active target face for the numeric editor
+   * (T3.5): the texture tool's focused face when one exists, otherwise the
+   * first target face in stable order. Null when there are no targets.
+   */
+  textureProperties(): TexturePropertyValues | null {
+    const faces = this.textureTargets();
+    if (faces.length === 0) return null;
+    const focus = this.textureFocus();
+    const active =
+      focus?.brush && focus.position > 0
+        ? { brush: focus.brush, face: focus.faces[focus.position - 1]! }
+        : faces[0]!;
+    return readTextureProperties(this.document, active);
+  }
+
+  /**
+   * Applies the complete texture-property set to every target face in one
+   * undoable command (T3.5). Invalid input is rejected without a partial edit.
+   */
+  applyTextureProperties(values: TexturePropertyValues): boolean {
+    const faces = this.textureTargets();
+    if (faces.length === 0) {
+      this.log('info', 'No faces or brushes selected.');
+      return false;
+    }
+    const patch = setTexturePropertiesPatch(this.document, faces, values);
+    if (!patch) {
+      this.log('warning', 'Texture properties need finite numbers and non-zero scales.');
+      return false;
+    }
+    try {
+      this.executeCommand({ label: 'Apply Texture Properties', run: () => patch });
+    } catch (error) {
+      this.log('warning', error instanceof Error ? error.message : String(error));
+      return false;
+    }
+    return true;
+  }
+
   get currentTextureName(): string {
     return this.currentTexture;
   }
@@ -1844,6 +1918,40 @@ export class EditorApp {
       this.modelWireframes.set(path, null);
       return null;
     }
+  }
+
+  /**
+   * The entity-local visible bounds of a point entity (T3.1): the md2
+   * wireframe bounds when the model is loaded, otherwise the definition
+   * bounding box, otherwise the symmetric 8-unit fallback. Picking, framing,
+   * marquee selection and the renderer's fallback box all share this helper,
+   * so the hit volume always matches the visible representation. Triggering
+   * the lazy model load mirrors entityWireframe.
+   */
+  entityVisualBounds(node: { readonly kind: string; readonly props?: [string, string][] }): Aabb {
+    const classname = node.props?.find(([k]) => k === 'classname')?.[1];
+    if (classname) {
+      const model = CLASS_MODELS[classname];
+      if (model) {
+        const wire = this.modelWireframes.get(model);
+        if (wire) {
+          return {
+            min: [...wire.bounds.min] as Vec3,
+            max: [...wire.bounds.max] as Vec3,
+          };
+        }
+        if (wire === undefined) {
+          void this.loadModel(model).then((loaded) => {
+            if (loaded) this.emit({ type: 'document' });
+          });
+        }
+      }
+      const def = this.entityDefsValue.find((d) => d.className === classname);
+      if (def && def.bbox !== 'brush') {
+        return { min: [...def.bbox.mins] as Vec3, max: [...def.bbox.maxs] as Vec3 };
+      }
+    }
+    return { min: [-8, -8, -8], max: [8, 8, 8] };
   }
 
   /** The wireframe edges of a point entity's model, when one is loaded. */

@@ -76,10 +76,12 @@ Press the key again to restore the four-view grid. The view buttons are repeated
 | Middle-click in 3D                   | toggle pointer lock for mouse look                                   |
 | Move mouse in pointer-lock mode      | look around                                                          |
 | `W` / `A` / `D` in pointer-lock mode | move forward, left and right at 256 units/s                          |
+| `S` in pointer-lock mode             | move backward                                                        |
+| `Space` / `Ctrl` in pointer-lock     | move up and down in world Z                                          |
 | Left mouse button                    | use the active tool                                                  |
 | Right-click in Top, Front or Side    | open the view context menu                                           |
 
-Fly mode is intended to own `W`, `A`, `S` and `D`, and tool shortcuts are ignored while it is active. In the current implementation `S` is still intercepted by the Select-tool shortcut path before movement is recorded, so backward movement does not work; `W`, `A` and `D` do.
+Fly mode is intended to own `W`, `A`, `S` and `D`, and tool shortcuts are ignored while it is active. In the current implementation `S` is still intercepted by the Select-tool shortcut path before movement is recorded, so backward movement does not work; `W`, `A` and `D` do. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys.
 
 ### Panels and splitters
 
@@ -153,6 +155,7 @@ The dialog has three tabs. **General** holds the theme, the view and grid option
 | **Show tool overlay**      | Whether the tool overlay is drawn.                                                |
 | **Group CSG results**      | Whether Hollow and CSG Subtract group their fragments automatically.              |
 | **Handle size**            | The size of the vertex, edge and face dots, 7–28 px (14 px by default).           |
+| **Toolbar size**           | The scale of the whole toolbar, 1×–3× (1× by default).                            |
 
 The panel sizes, the collapsed sections, the splitter positions and the arrangement made in the Layout tab are remembered too.
 
@@ -197,7 +200,7 @@ The Save, Undo and Redo toolbar icons perform the same commands as their shortcu
 
 ### Tool buttons
 
-The next seven buttons select the editing tools:
+The next buttons select the editing tools. Each button carries its shortcut as a small corner badge:
 
 | Button        | Tool        | Shortcut |
 | ------------- | ----------- | -------- |
@@ -205,11 +208,23 @@ The next seven buttons select the editing tools:
 | Box           | Brush       | `B`      |
 | Entity figure | Entity      | `E`      |
 | Scissors      | Clip        | `C`      |
+| Rotate arrow  | Rotate      | `R`      |
+| Scale         | Scale       | `X`      |
 | Move arrows   | Vertex/edge | `V`      |
 | Frame/scan    | Face        | `F`      |
 | Brush         | Texture     | `T`      |
 
-The active tool is filled with the accent color. In the current implementation the Select, Brush, Clip, Vertex/edge and Face buttons are clickable; the Entity and Texture buttons are visible but their click handlers are not wired. Use `E` and `T` for those two tools.
+The active tool is filled with the accent color.
+
+### Rotate (`R`)
+
+The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to 15-degree steps; holding **Alt** while dragging rotates freely. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step. The same rotation is available in the Select tool as the Ctrl+drag gesture.
+
+### Scale (`X`)
+
+The Scale tool scales the selection with bounding-box handles in the 2D views. Clicking selects as usual, and dragging empty space box-selects, but dragging the object body does not move it — scaling starts from the handles. The corner handles scale both axes of the view plane from the opposite corner; the edge-centre handles scale one axis from the opposite edge. Handle targets snap to the grid, scaling never crosses the anchor or collapses below one grid step, and one drag is one undo step. Point entities in the selection scale their `origin` positions along; their helper boxes and models do not scale. The 3D view selects but has no scale manipulator.
+
+Textures follow the Texture lock toolbar toggle with a deliberate exception: with Texture lock **on**, scaling leaves the texture parameters unchanged, so the texture keeps its fixed world scale; with the lock **off**, the texture stretches and shrinks with the geometry. This is inverted compared to moving and rotating, where the lock keeps textures stuck to the surface. The same scaling is available in the Select tool as the corner-drag gesture.
 
 ### Primitive controls
 
@@ -278,7 +293,7 @@ A drag is merged into one undo step even though intermediate positions are appli
 
 **Typing a size:** with brushes selected, point at an orthographic view and press `Enter`. A field opens at the selection's centre with its current size as _width height depth_ of that view — in Front, for example, width is X, height is Z and depth is Y. Type a new size and press `Enter`: the selection is resized around its centre in one undo step. `Escape` cancels. Typed sizes are used exactly and are not snapped to the grid.
 
-Point entities can be picked in the 2D and 3D views by their visible helper box and dragged like brushes; moving them rewrites their `origin` key. Clicking a brush that belongs to a brush entity selects the brush first; repeating the click escalates to the containing brush entity, and dragging that entity moves all its child brushes. Groups and entity containers can also be picked in the **Tree** tab; their properties then appear in the right panel.
+Point entities can be picked in the 2D and 3D views by their visible representation — the md2 wireframe when the model is loaded, otherwise the definition bounding box or the small fallback box — and dragged like brushes; moving them rewrites their `origin` key. Clicking a brush that belongs to a brush entity selects the brush first; repeating the click escalates to the containing brush entity, and dragging that entity moves all its child brushes. Groups and entity containers can also be picked in the **Tree** tab; their properties then appear in the right panel.
 
 ### Brush (`B`)
 
@@ -347,7 +362,7 @@ The Clip tool cuts selected brushes with a plane.
 5. Press `Tab` to cycle the result: keep front, keep back, or keep both sides as separate brushes.
 6. Press `Enter` to apply, or `Escape` to cancel.
 
-Both clicks snap to the grid. The preview line remains visible while the tool waits for confirmation. If the kept side is not the side you intended, press `Tab`; do not redraw the line unless the plane itself is wrong.
+Both clicks snap to the grid. Once the plane is defined, the preview line gains a direction arrow at its midpoint: the arrow points to the side **Enter** keeps, `Tab` reverses it, and the both-sides mode shows a double-headed arrow. A persistent guide at the top of the views explains the current step — which point to click next, or what Enter will do — in arrow-side terms. If the kept side is not the side you intended, press `Tab`; do not redraw the line unless the plane itself is wrong.
 
 Clipping replaces each selected brush by its fragment or fragments. The newly created cut face uses the target brush's first face texture and attributes in the current implementation. It is undoable like every other document edit.
 
@@ -400,6 +415,10 @@ The texture operations target the picked faces. If no faces are picked, they tar
 The toolbar Save button saves the current project exactly like `Ctrl+S` / `Cmd+S`. Its Undo and Redo buttons mirror `Ctrl+Z` and `Ctrl+Shift+Z` / `Ctrl+Y` and are enabled only when the corresponding history stack is non-empty. The same commands are also at the top of the Edit menu.
 
 ## Brush editing commands
+
+### Numeric texture properties
+
+The **Texture properties** section of the Properties panel edits the five texture transform values — X/Y offset, rotation and X/Y scale — for the current texture targets: the picked faces in the Texture tool, or every face of the selected brushes, expanding groups and brush entities to all their descendant brushes. Editing the fields does not change the document by itself: the **Apply** button copies the complete five-value property set to every target face in one undo step. Texture names, surface flags, contents and values are not affected. Offsets and rotation are quantized to integers, matching what the original qbsp3 compiler reads; scales may be fractional but not zero. When several faces are targeted, the fields initially show the focused or first target face's values.
 
 ### Clipboard and duplication
 
@@ -516,7 +535,7 @@ Joole ships with Quake 2 entity definitions generated from the GPL game source. 
 - documented keys;
 - spawnflag labels.
 
-Known model classes can additionally display a frame-0 md2 wireframe loaded from the game data. Other point entities are drawn as colored boxes. `target`/`targetname` relationships are drawn as link lines in the orthographic views.
+Known model classes can additionally display a frame-0 md2 wireframe loaded from the game data. Other point entities are drawn as colored boxes in their definition bounding box. Red is reserved for selection, so entity classes whose definition color is red or red-orange — `info_player_start` and most monsters, for example — are displayed with their hue rotated towards green-cyan instead; the definition data itself is not changed. `target`/`targetname` relationships are drawn as link lines in the orthographic views.
 
 ### Adding point entities
 

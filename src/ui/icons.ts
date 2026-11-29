@@ -15,7 +15,9 @@ import moveIcon from 'lucide-static/icons/move.svg?raw';
 import packageOpenIcon from 'lucide-static/icons/package-open.svg?raw';
 import playIcon from 'lucide-static/icons/play.svg?raw';
 import redoIcon from 'lucide-static/icons/redo-2.svg?raw';
+import rotateCcwIcon from 'lucide-static/icons/rotate-ccw.svg?raw';
 import saveIcon from 'lucide-static/icons/save.svg?raw';
+import scaleIcon from 'lucide-static/icons/scale.svg?raw';
 import scanIcon from 'lucide-static/icons/scan.svg?raw';
 import sunMoonIcon from 'lucide-static/icons/sun-moon.svg?raw';
 import undoIcon from 'lucide-static/icons/undo-2.svg?raw';
@@ -53,7 +55,9 @@ export const icons = {
   packageOpen: normalize(packageOpenIcon),
   play: normalize(playIcon),
   redo: normalize(redoIcon),
+  rotateCcw: normalize(rotateCcwIcon),
   save: normalize(saveIcon),
+  scale: normalize(scaleIcon),
   scan: normalize(scanIcon),
   sunMoon: normalize(sunMoonIcon),
   undo: normalize(undoIcon),

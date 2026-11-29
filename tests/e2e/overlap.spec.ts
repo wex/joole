@@ -104,3 +104,80 @@ test('repeated 2D clicks cycle overlapping brushes closest-first', async ({ page
   await page.mouse.click(spot.x, spot.y);
   await expect.poll(() => selection(page)).toEqual([high!]);
 });
+
+const entityOverlapMap = `{
+"classname" "worldspawn"
+${box([0, 0, 0], [128, 64, 64])}
+}
+{
+"classname" "info_player_start"
+"origin" "64 32 24"
+}
+`;
+
+const loneEntityMap = `{
+"classname" "worldspawn"
+${box([0, 0, 0], [64, 64, 64])}
+}
+{
+"classname" "info_player_start"
+"origin" "200 200 24"
+}
+`;
+
+async function openMap(page: Page, name: string, text: string): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+  await page.locator('[data-testid=map-input]').setInputFiles({
+    name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(text),
+  });
+  await expect(page.locator('[data-testid=properties-panel]')).toContainText(name);
+  await page.evaluate(() => (window as unknown as JooleWindow).joole!.whenIdle());
+}
+
+async function pointEntityIds(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const project = JSON.parse((window as unknown as JooleWindow).joole!.project()) as {
+      document: { nodes: { kind: string; id: string; props?: [string, string][] }[] };
+    };
+    return project.document.nodes
+      .filter(
+        (node) =>
+          node.kind === 'entity' &&
+          node.props?.some(([key, value]) => key === 'classname' && value !== 'worldspawn'),
+      )
+      .map((node) => node.id);
+  });
+}
+
+test('repeated 2D clicks reach a point entity overlapped by a brush (T3.1)', async ({ page }) => {
+  await openMap(page, 'entity-overlap.map', entityOverlapMap);
+  const [entity] = await pointEntityIds(page);
+  const [brushNode] = await brushIds(page);
+  expect(entity).toBeTruthy();
+
+  const spot = await worldScreen(page, 'top', [64, 32, 0]);
+  await page.mouse.click(spot.x, spot.y);
+  await expect.poll(() => selection(page)).toEqual([brushNode!]);
+  await page.mouse.click(spot.x, spot.y);
+  await expect.poll(() => selection(page)).toEqual([entity!]);
+  await page.mouse.click(spot.x, spot.y);
+  await expect.poll(() => selection(page)).toEqual([brushNode!]);
+});
+
+test('a point entity is clickable inside its definition box beyond +/-8 (T3.1)', async ({
+  page,
+}) => {
+  await openMap(page, 'lone-entity.map', loneEntityMap);
+  const [entity] = await pointEntityIds(page);
+  expect(entity).toBeTruthy();
+
+  // info_player_start's definition box spans +/-16 in x/y: x = 212 is 12
+  // units from the origin — inside the visible box, outside the old +/-8 hit
+  // box. z = 24 is the origin height, irrelevant in the top view.
+  const spot = await worldScreen(page, 'top', [212, 200, 0]);
+  await page.mouse.click(spot.x, spot.y);
+  await expect.poll(() => selection(page)).toEqual([entity!]);
+});

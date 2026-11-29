@@ -399,7 +399,8 @@ describe('ClipTool event scripts', () => {
     expect(tool.pointer(down(32, 0)).preview).toHaveLength(1);
     expect(tool.pointer(move(32, 64)).preview).toHaveLength(1);
     const defined = tool.pointer(down(32, 64));
-    expect(defined.preview).toHaveLength(1);
+    // The line plus the direction arrow added in T3.6.
+    expect(defined.preview!.length).toBeGreaterThan(1);
     const output = tool.key('Enter');
     expect(output.commands).toHaveLength(1);
     expect(output.preview).toEqual([]);
@@ -822,5 +823,648 @@ describe('vertex/edge/face absolute grid snapping (T1.11)', () => {
     const upOut = tool.pointer(up(200, 200));
     expect(upOut.cursor).toBeNull();
     expect(upOut.measure).toBeNull();
+  });
+});
+
+describe('SelectTool entity hit volumes (T3.1)', () => {
+  const LARGE_BOUNDS = {
+    min: [-16, -16, -24] as [number, number, number],
+    max: [16, 16, 32] as [number, number, number],
+  };
+
+  function docWithEntity(): { doc: MapDocument; entityId: string } {
+    let doc = createEmptyDocument();
+    const { patch, id } = createPointEntityPatch(
+      doc,
+      'info_player_start',
+      [100, 0, 0],
+      doc.worldspawn,
+    );
+    doc = applyPatch(doc, patch);
+    return { doc, entityId: id };
+  }
+
+  function docWithBrushAndEntity(): { doc: MapDocument; entityId: string } {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('wall', [0, 0, 0], [128, 64, 64])),
+    );
+    const { patch, id } = createPointEntityPatch(
+      doc,
+      'info_player_start',
+      [100, 32, 32],
+      doc.worldspawn,
+    );
+    doc = applyPatch(doc, patch);
+    return { doc, entityId: id };
+  }
+
+  const bigBounds = () => LARGE_BOUNDS;
+
+  it('2D picking uses the provided entity bounds instead of a fixed +/-8 box', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // x = 112 is 12 units from the origin: outside the old +/-8 box, inside
+    // the +/-16 definition box.
+    expect([...(tool.pointer(down(112, 0)).selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('2D picking falls back to the +/-8 box without a provider', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(() => doc, 8);
+    // x = 113 is outside center +/- (8 + tolerance 4) = 112.
+    expect(tool.pointer(down(113, 0)).selection ?? null).toBeNull();
+    expect([...(tool.pointer(down(104, 0)).selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('3D ray picking uses the provided entity bounds', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // A ray along -x through y=0 z=20 hits the +/-16 x box at z<=32 but not
+    // the old +/-8 box (z=20 > 8).
+    const hit = tool.pointer({
+      ...down(0, 0),
+      view: '3d',
+      point: [200, 0, 20] as [number, number, number],
+      direction: [-1, 0, 0] as [number, number, number],
+    });
+    expect([...(hit.selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('repeated plain clicks cycle overlapping brush and entity hits in 3D', () => {
+    const { doc, entityId } = docWithBrushAndEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // Ray along -x through the brush (z=32 is inside the brush z 0..64 and
+    // inside the entity z 32-24=8..64) hits both.
+    const click = () => ({
+      ...down(0, 0),
+      view: '3d' as const,
+      point: [200, 32, 32] as [number, number, number],
+      direction: [-1, 0, 0] as [number, number, number],
+    });
+    const first = [...(tool.pointer(click()).selection ?? [])];
+    expect(first).toEqual(['wall']);
+    tool.pointer({ ...click(), type: 'up' });
+    tool.pointer(click());
+    const second = [...(tool.pointer({ ...click(), type: 'up' }).selection ?? [])];
+    expect(second).toEqual([entityId]);
+    tool.pointer(click());
+    const third = [...(tool.pointer({ ...click(), type: 'up' }).selection ?? [])];
+    expect(third).toEqual(['wall']);
+  });
+
+  it('2D edge-first ordering keeps overlapped entities reachable by cycling', () => {
+    // The entity sits right on the brush's right edge: a click at x=124 is
+    // within tolerance 4 of the edge at x=128 and inside the entity box
+    // x 112..144. The brush edge wins the first click, but the entity stays
+    // in the candidate list instead of being suppressed (T3.1).
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('wall', [0, 0, 0], [128, 64, 64])),
+    );
+    const { patch, id: entityId } = createPointEntityPatch(
+      doc,
+      'info_player_start',
+      [128, 32, 32],
+      doc.worldspawn,
+    );
+    doc = applyPatch(doc, patch);
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    expect([...(tool.pointer(down(124, 32)).selection ?? [])]).toEqual(['wall']);
+    tool.pointer(up(124, 32));
+    tool.pointer(down(124, 32));
+    expect([...(tool.pointer(up(124, 32)).selection ?? [])]).toEqual([entityId]);
+  });
+
+  it('selection bounds use the provided entity bounds', () => {
+    const { doc, entityId } = docWithEntity();
+    const box = selectionBounds(doc, new Set([entityId]), bigBounds);
+    expect(box?.min[0]).toBe(84);
+    expect(box?.max[2]).toBe(32);
+    const fallback = selectionBounds(doc, new Set([entityId]));
+    expect(fallback?.min[0]).toBe(92);
+  });
+
+  it('marquee box selection uses the provided entity bounds', () => {
+    const { doc, entityId } = docWithEntity();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      bigBounds,
+    );
+    // Drag a box covering x 70..90, y -30..4: overlaps the +/-16 entity box
+    // (x 84..116) but not the old +/-8 box (x 92..108). The start point is
+    // outside the entity pick box so the drag becomes a marquee.
+    tool.pointer(down(70, -30));
+    tool.pointer(move(90, 4));
+    const selection = tool.pointer(up(90, 4)).selection;
+    expect([...(selection ?? [])]).toEqual([entityId]);
+  });
+});
+
+describe('SelectTool rotate behavior (T3.3)', () => {
+  function docWithRect(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('rect', [0, 0, 0], [128, 64, 64])),
+    );
+    return doc;
+  }
+
+  function applyCommands(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  /** The xy aabb extents of a [0,0]x[128,64] rectangle rotated by degrees about (64,32). */
+  function rotatedExtents(degrees: number): [number, number] {
+    const rad = (degrees * Math.PI) / 180;
+    const hx = 64 * Math.abs(Math.cos(rad)) + 32 * Math.abs(Math.sin(rad));
+    const hy = 64 * Math.abs(Math.sin(rad)) + 32 * Math.abs(Math.cos(rad));
+    return [2 * hx, 2 * hy];
+  }
+
+  /** A point at the given angle (degrees) and radius from the selection centre (64,32). */
+  function atAngle(degrees: number, radius = 32): [number, number] {
+    const rad = (degrees * Math.PI) / 180;
+    return [64 + radius * Math.cos(rad), 32 + radius * Math.sin(rad)];
+  }
+
+  function selectRect(tool: SelectTool): void {
+    tool.pointer(down(64, 32));
+    tool.pointer(up(64, 32));
+  }
+
+  it('rotate behavior drags rotate immediately and snap to 15 degrees', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    // Drag from angle 0 to angle 20: the applied rotation snaps to 15.
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), up(x1, y1)]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX, expectY] = rotatedExtents(15);
+    const [wrongX] = rotatedExtents(20);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+    expect(box.max[1]! - box.min[1]!).toBeCloseTo(expectY, 1);
+    expect(Math.abs(box.max[0]! - box.min[0]! - wrongX)).toBeGreaterThan(1);
+  });
+
+  it('small drags accumulate raw angle instead of snapping each step to zero', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const events: ToolPointerEvent[] = [down(x0, y0)];
+    // Three moves of 6 degrees each: raw total 18, snapped 15. Per-step
+    // snapping would keep resetting to zero and rotate nothing.
+    for (const angle of [6, 12, 18]) {
+      const [x, y] = atAngle(angle);
+      events.push(move(x, y));
+    }
+    const [xe, ye] = atAngle(18);
+    events.push(up(xe, ye));
+    const commands = runScript(tool, events);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(15);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('Alt disables snapping for the drag', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [
+      down(x0, y0),
+      { ...move(x1, y1), alt: true },
+      { ...up(x1, y1), alt: true },
+    ]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(20);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('one drag merges into one undo step', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(30);
+    const [x2, y2] = atAngle(45);
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), move(x2, y2), up(x2, y2)]);
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.every((command) => command.mergeKey === commands[0]!.mergeKey)).toBe(true);
+  });
+
+  it('rotate behavior does not rotate in the 3D view', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const commands = runScript(tool, [
+      {
+        ...down(0, 0),
+        view: '3d',
+        point: [200, 32, 32] as [number, number, number],
+        direction: [-1, 0, 0] as [number, number, number],
+      },
+      {
+        ...move(0, 0),
+        view: '3d',
+        point: [190, 40, 32] as [number, number, number],
+        direction: [-1, 0, 0] as [number, number, number],
+      },
+      {
+        ...up(0, 0),
+        view: '3d',
+        point: [190, 40, 32] as [number, number, number],
+        direction: [-1, 0, 0] as [number, number, number],
+      },
+    ]);
+    expect(commands).toHaveLength(0);
+  });
+
+  it('the select behavior Ctrl+drag gesture shares the snapping implementation', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [
+      { ...down(x0, y0), ctrl: true },
+      { ...move(x1, y1), ctrl: true },
+      { ...up(x1, y1), ctrl: true },
+    ]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(15);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('rotate behavior drags do not move the selection', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    // A drag straight along +x rotates around the center instead of moving;
+    // a pure move would only translate. Verify the center stays put.
+    const commands = runScript(tool, [down(64, 32), move(112, 32), up(112, 32)]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const cx = (box.min[0]! + box.max[0]!) / 2;
+    const cy = (box.min[1]! + box.max[1]!) / 2;
+    expect(cx).toBeCloseTo(64, 6);
+    expect(cy).toBeCloseTo(32, 6);
+  });
+});
+
+describe('SelectTool scale behavior (T3.4)', () => {
+  function docWithBox(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, brush('box', [0, 0, 0], [64, 64, 64])));
+    return doc;
+  }
+
+  function applyCommands(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  function selectBox(tool: SelectTool): void {
+    tool.pointer(down(32, 32));
+    tool.pointer(up(32, 32));
+  }
+
+  it('emits bounding-box handle dots in scale behavior', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const out = tool.pointer(move(200, 200));
+    // 8 corners + 12 edge centres of the bounding box.
+    expect(out.handles).toHaveLength(20);
+  });
+
+  it('corner handles scale both in-plane axes around the opposite corner', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // Drag the corner at (64,64) halfway towards the opposite corner (0,0):
+    // snapped to grid positions, (64,64) -> (32,32) halves both axes.
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('box') as BrushNode).aabb!;
+    expect(box.min[0]).toBeCloseTo(0, 6);
+    expect(box.min[1]).toBeCloseTo(0, 6);
+    expect(box.max[0]).toBeCloseTo(32, 6);
+    expect(box.max[1]).toBeCloseTo(32, 6);
+    // The z axis is not in the xy view plane: unchanged.
+    expect(box.max[2]).toBeCloseTo(64, 6);
+  });
+
+  it('edge handles scale one axis around the opposite edge', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // The right edge centre in the xy view is at (64, 32). Dragging it to
+    // (32, 32) halves x; y stays 64.
+    const commands = runScript(tool, [down(64, 32), move(32, 32), up(32, 32)]);
+    expect(commands.length).toBeGreaterThan(0);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('box') as BrushNode).aabb!;
+    expect(box.max[0]).toBeCloseTo(32, 6);
+    expect(box.min[0]).toBeCloseTo(0, 6);
+    expect(box.max[1]).toBeCloseTo(64, 6);
+  });
+
+  it('prevents scaling across the anchor or below one grid step', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // Dragging the corner past the opposite corner clamps to one grid step.
+    const commands = runScript(tool, [down(64, 64), move(-64, -64), up(-64, -64)]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('box') as BrushNode).aabb!;
+    expect(box.max[0]! - box.min[0]!).toBeGreaterThanOrEqual(8);
+    expect(box.max[0]).toBeCloseTo(8, 6);
+  });
+
+  it('texture lock ON leaves texture parameters unchanged when scaling', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => true,
+    );
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    const next = applyCommands(doc, commands);
+    const scaled = next.nodes.get('box') as BrushNode;
+    for (const face of scaled.faces) {
+      expect([...face.tex.scale]).toEqual([1, 1]);
+    }
+  });
+
+  it('texture lock OFF stretches texture parameters with the geometry', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => false,
+    );
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    const next = applyCommands(doc, commands);
+    const scaled = next.nodes.get('box') as BrushNode;
+    // Halving the brush in x and y stretches the texture: the solved scales
+    // become smaller on faces whose texture axes involve x or y. At least
+    // one face must have a halved scale component.
+    const halved = scaled.faces.some(
+      (face) =>
+        Math.abs(face.tex.scale[0] - 0.5) < 0.05 || Math.abs(face.tex.scale[1] - 0.5) < 0.05,
+    );
+    expect(halved).toBe(true);
+  });
+
+  it('scale behavior drags on the object body do not move it', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    // A drag starting in the middle of the brush — not on a handle — must
+    // not produce a move command.
+    const commands = runScript(tool, [down(32, 32), move(96, 96), up(96, 96)]);
+    expect(commands.filter((command) => !command.mergeKey || true)).toHaveLength(0);
+  });
+
+  it('scale drags merge into one undo step', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    const commands = runScript(tool, [down(64, 64), move(48, 48), move(32, 32), up(32, 32)]);
+    expect(commands.length).toBeGreaterThan(0);
+    expect(commands.every((command) => command.mergeKey === commands[0]!.mergeKey)).toBe(true);
+  });
+
+  it('scales point entity origins as positions', () => {
+    let doc = createEmptyDocument();
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, brush('box', [0, 0, 0], [64, 64, 64])));
+    // The entity sits inside the brush so the selection bounds are exactly
+    // the brush box even with the fallback entity box.
+    const { patch, id } = createPointEntityPatch(doc, 'light', [32, 32, 32], doc.worldspawn);
+    doc = applyPatch(doc, patch);
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    tool.setSelection(['box', id]);
+    // Halve x and y from the (64,64) corner towards the anchor (0,0): the
+    // entity origin scales as a position — the entity helper itself does not.
+    const commands = runScript(tool, [down(64, 64), move(32, 32), up(32, 32)]);
+    const next = applyCommands(doc, commands);
+    const entity = next.nodes.get(id);
+    const origin =
+      entity?.kind === 'entity' ? entity.props.find(([k]) => k === 'origin')?.[1] : null;
+    expect(origin).toBeTruthy();
+    const [ox, oy] = origin!.split(/\s+/).map(Number);
+    expect(ox).toBeCloseTo(16, 4);
+    expect(oy).toBeCloseTo(16, 4);
+  });
+});
+
+describe('ClipTool characterization and feedback (T3.6)', () => {
+  function docWithClipBox(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('target', [0, 0, 0], [64, 64, 64])),
+    );
+    return doc;
+  }
+
+  function applyCommands(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  function clipPlane(tool: ClipTool): void {
+    // A vertical clip line at x = 32 along the y axis in the xy view.
+    tool.pointer(down(32, -16));
+    tool.pointer(up(32, -16));
+    tool.pointer(down(32, 80));
+    tool.pointer(up(32, 80));
+  }
+
+  it('front and back keep opposite halves and Escape cancels without edits', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    clipPlane(tool);
+    const front = tool.key('Enter');
+    expect(front.commands).toHaveLength(1);
+    const next = applyCommands(doc, front.commands);
+    const node = next.nodes.get('target') as BrushNode;
+    const box = analyzeBrush(node).aabb!;
+    // Verified characterization (T3.6): the plane normal is
+    // cross(line-direction, view-depth) — here cross(+y, +z) = +x — and
+    // 'front' keeps the positive side of the plane, x > 32.
+    expect(box.min[0]!).toBeCloseTo(32, 6);
+    expect(box.max[0]!).toBeCloseTo(64, 6);
+
+    const tool2 = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool2.setSelection(['target']);
+    clipPlane(tool2);
+    tool2.key('Tab'); // back
+    const back = tool2.key('Enter');
+    const next2 = applyCommands(doc, back.commands);
+    const box2 = analyzeBrush(next2.nodes.get('target') as BrushNode).aabb!;
+    expect(box2.min[0]!).toBeCloseTo(0, 6);
+    expect(box2.max[0]!).toBeCloseTo(32, 6);
+
+    const tool3 = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool3.setSelection(['target']);
+    clipPlane(tool3);
+    const escaped = tool3.key('Escape');
+    expect(escaped.commands).toHaveLength(0);
+    expect(escaped.preview).toEqual([]);
+  });
+
+  it('both creates two brushes where the plane cuts through', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    clipPlane(tool);
+    tool.key('Tab');
+    tool.key('Tab'); // both
+    const out = tool.key('Enter');
+    expect(out.commands).toHaveLength(1);
+    const next = applyCommands(doc, out.commands);
+    const brushes = [...next.nodes.values()].filter((node) => node.kind === 'brush');
+    expect(brushes).toHaveLength(2);
+    const xs = brushes.map((node) => analyzeBrush(node as BrushNode).aabb!);
+    expect(Math.min(...xs.map((box) => box.min[0]!))).toBeCloseTo(0, 6);
+    expect(Math.max(...xs.map((box) => box.max[0]!))).toBeCloseTo(64, 6);
+  });
+
+  it('the preview gains a direction arrow once the plane is defined', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    tool.pointer(down(32, -16));
+    // Only the line before the second point.
+    const first = tool.pointer(move(32, 40));
+    expect(first.preview).toHaveLength(1);
+    tool.pointer(up(32, -16));
+    tool.pointer(down(32, 80));
+    const defined = tool.pointer(up(32, 80));
+    // The line plus arrowhead segments.
+    expect(defined.preview!.length).toBeGreaterThan(1);
+  });
+
+  it('the arrow reverses for back and doubles for both', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    clipPlane(tool);
+    const frontCount = tool.key('Tab').preview!.length; // back now
+    const backCount = tool.key('Tab').preview!.length; // both now
+    expect(backCount).toBeGreaterThan(frontCount);
+  });
+
+  it('reports guide text for every state', () => {
+    const doc = docWithClipBox();
+    const tool = new ClipTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    const idle = tool.pointer(move(0, 0));
+    expect(idle.guide).toMatch(/first/i);
+    tool.pointer(down(32, -16));
+    const firstOut = tool.pointer(up(32, -16));
+    expect(firstOut.guide).toMatch(/second/i);
+    tool.pointer(down(32, 80));
+    const defined = tool.pointer(up(32, 80));
+    expect(defined.guide).toMatch(/arrow/i);
+    expect(tool.key('Tab').guide).toMatch(/opposite/i);
+    expect(tool.key('Tab').guide).toMatch(/both|split/i);
+    expect(tool.key('Escape').guide).toMatch(/first/i);
   });
 });

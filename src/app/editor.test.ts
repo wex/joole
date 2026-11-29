@@ -501,3 +501,56 @@ describe('typed brush size (T15.4)', () => {
     expect(app.resizeSelectionTo('xy', [8, 8, 8])).toBe(false);
   });
 });
+
+describe('EditorApp entity visual bounds (T3.1)', () => {
+  it('uses the definition bounding box for info_player_start', () => {
+    const { app } = makeApp();
+    const bounds = app.entityVisualBounds({
+      kind: 'entity',
+      props: [
+        ['classname', 'info_player_start'],
+        ['origin', '0 0 0'],
+      ],
+    });
+    // The generated q2.def carries (-16 -16 -24) (16 16 32).
+    expect([...bounds.min]).toEqual([-16, -16, -24]);
+    expect([...bounds.max]).toEqual([16, 16, 32]);
+  });
+
+  it('falls back to the symmetric 8-unit box for unknown classes', () => {
+    const { app } = makeApp();
+    const bounds = app.entityVisualBounds({
+      kind: 'entity',
+      props: [
+        ['classname', 'totally_unknown_class'],
+        ['origin', '0 0 0'],
+      ],
+    });
+    expect([...bounds.min]).toEqual([-8, -8, -8]);
+    expect([...bounds.max]).toEqual([8, 8, 8]);
+  });
+
+  it('prefers md2 wireframe bounds over the definition box when loaded', () => {
+    const { app } = makeApp();
+    const node = {
+      kind: 'entity',
+      props: [
+        ['classname', 'monster_soldier'],
+        ['origin', '0 0 0'],
+      ] as [string, string][],
+    };
+    const before = app.entityVisualBounds(node);
+    // Without game data the model never loads, so the definition box applies.
+    expect([...before.min]).toEqual([-16, -16, -24]);
+    // Inject a synthetic wireframe and verify precedence.
+    app.modelWireframes.set('models/monsters/soldier/tris.md2', {
+      edges: [],
+      bounds: { min: [-20, -20, -30], max: [20, 20, 40] },
+      numTris: 0,
+      numFrames: 1,
+    });
+    const after = app.entityVisualBounds(node);
+    expect([...after.min]).toEqual([-20, -20, -30]);
+    expect([...after.max]).toEqual([20, 20, 40]);
+  });
+});

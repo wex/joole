@@ -255,6 +255,10 @@ export class GeometryCache {
     ) =>
       | readonly (readonly [readonly [number, number, number], readonly [number, number, number]])[]
       | null = () => null,
+    /** Entity-local visible bounds for point entities, injected from the app layer (T3.1). */
+    private readonly entityLocalBoundsOf: (
+      node: MapNode,
+    ) => { readonly min: Vec3; readonly max: Vec3 } | null = () => null,
   ) {
     this.invalidIndex = this.takeIndex();
     this.state[this.invalidIndex * 4] = STATE_SELECTED | STATE_INVALID;
@@ -799,7 +803,24 @@ export class GeometryCache {
       return;
     }
     const index = this.takeIndex();
-    const box = entityBox(origin);
+    // The fallback box uses the same visible bounds as picking (T3.1): the
+    // app-level provider prefers md2 bounds, then the definition bbox, then
+    // the symmetric 8-unit fallback, so hit volume and visuals cannot drift.
+    const local = this.entityLocalBoundsOf(node);
+    const box = local
+      ? {
+          min: [
+            origin[0] + local.min[0],
+            origin[1] + local.min[1],
+            origin[2] + local.min[2],
+          ] as Vec3,
+          max: [
+            origin[0] + local.max[0],
+            origin[1] + local.max[1],
+            origin[2] + local.max[2],
+          ] as Vec3,
+        }
+      : entityBox(origin);
     const wireframe = this.entityWireframeOf(node);
     let edges: LineSegment[];
     if (wireframe && wireframe.length > 0) {

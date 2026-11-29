@@ -12,6 +12,14 @@ export interface PropertiesPanelProps {
   readonly version: () => number;
 }
 
+const texPropFields = [
+  { key: 'offsetX', label: 'X offset', step: 4 },
+  { key: 'offsetY', label: 'Y offset', step: 4 },
+  { key: 'rotation', label: 'Rotation', step: 15 },
+  { key: 'scaleX', label: 'X scale', step: 0.25 },
+  { key: 'scaleY', label: 'Y scale', step: 0.25 },
+] as const;
+
 function tri(
   state: SurfaceState,
   field: 'flags' | 'contents',
@@ -209,6 +217,56 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
               }}
             />
           </>
+        </Show>
+        <Show when={textureNames().length > 0}>
+          <span class={styles.groupLabel}>Texture properties</span>
+          <div class={styles.texProps} data-testid="texture-properties">
+            <For each={texPropFields}>
+              {(field) => (
+                <label class={styles.texPropRow}>
+                  <span>{field.label}</span>
+                  <input
+                    type="number"
+                    step={field.step}
+                    data-testid={`texprop-${field.key}`}
+                    ref={(el) => {
+                      createEffect(
+                        () => props.version(),
+                        () => {
+                          const values = app.textureProperties();
+                          if (values) {
+                            el.value = String(values[field.key]);
+                          }
+                        },
+                      );
+                    }}
+                  />
+                </label>
+              )}
+            </For>
+            <button
+              type="button"
+              class={styles.texPropApply}
+              data-testid="apply-texture-properties"
+              title="Copy the complete texture property set to every target face"
+              onClick={() => {
+                const read = (key: string) =>
+                  Number.parseFloat(
+                    (document.querySelector(`[data-testid=texprop-${key}]`) as HTMLInputElement)
+                      ?.value ?? '',
+                  );
+                app.applyTextureProperties({
+                  offsetX: read('offsetX'),
+                  offsetY: read('offsetY'),
+                  rotation: read('rotation'),
+                  scaleX: read('scaleX'),
+                  scaleY: read('scaleY'),
+                });
+              }}
+            >
+              Apply
+            </button>
+          </div>
         </Show>
         <span class={styles.groupLabel}>Status</span>
         <dl class={styles.status}>

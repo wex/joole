@@ -4,10 +4,12 @@ import { Icon } from './Icon';
 import { toolInfo } from '@app/toolInfo';
 import styles from './Toolbar.module.css';
 
-export type ToolbarTool = 'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity';
+export type ToolbarTool =
+  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate' | 'scale';
 
 export interface ToolbarProps {
   readonly gridSize: number;
+  readonly scale: number;
   readonly theme: 'dark' | 'light';
   readonly activeTool: ToolbarTool;
   readonly brushPrimitive: PrimitiveKind;
@@ -67,6 +69,8 @@ const tools = [
   tool('brush', `${toolInfo('brush').name} (${toolInfo('brush').shortcut})`, 'box', true),
   tool('entity', `${toolInfo('entity').name} (${toolInfo('entity').shortcut})`, 'circleUser', true),
   tool('clip', `${toolInfo('clip').name} (${toolInfo('clip').shortcut})`, 'clip', true),
+  tool('rotate', `${toolInfo('rotate').name} (${toolInfo('rotate').shortcut})`, 'rotateCcw', true),
+  tool('scale', `${toolInfo('scale').name} (${toolInfo('scale').shortcut})`, 'scale', true),
   tool('vertex', `Vertex/edge (${toolInfo('vertex').shortcut})`, 'move', true),
   tool('face', `${toolInfo('face').name} (${toolInfo('face').shortcut})`, 'scan', true),
   tool('texture', `${toolInfo('texture').name} (${toolInfo('texture').shortcut})`, 'brush', true),
@@ -109,7 +113,7 @@ export function Toolbar(props: ToolbarProps) {
   const setGridPower = (power: number) => props.onGridSize(2 ** power);
 
   return (
-    <div class={styles.toolbar} ref={(el) => (root = el)}>
+    <div class={styles.toolbar} style={{ zoom: `${props.scale}` }} ref={(el) => (root = el)}>
       <div class={styles.menuHolder}>
         <button
           type="button"
@@ -375,6 +379,9 @@ export function Toolbar(props: ToolbarProps) {
             }}
           >
             <Icon name={item.icon} />
+            <kbd class={styles.badge} data-testid={`hotkey-${item.id}`}>
+              {toolInfo(item.id).shortcut.toUpperCase()}
+            </kbd>
           </button>
         )}
       </For>

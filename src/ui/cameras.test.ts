@@ -156,3 +156,39 @@ describe('fly keys (T15.2)', () => {
     expect(flyKey('w', false)).toBeNull();
   });
 });
+
+describe('fly-mode vertical movement (T3.7)', () => {
+  const camera: PerspectiveCameraState = {
+    kind: 'perspective',
+    position: [0, 0, 0],
+    yaw: 0,
+    pitch: 0,
+    fovY: 60,
+    near: 1,
+    far: 65536,
+  };
+
+  it('Space and Control map to fly keys only when pointer-locked', () => {
+    expect(flyKey(' ', true)).toBe(' ');
+    expect(flyKey('Control', true)).toBe('control');
+    expect(flyKey(' ', false)).toBeNull();
+    expect(flyKey('Control', false)).toBeNull();
+  });
+
+  it('Space moves up and Ctrl down in world Z, independent of pitch', () => {
+    const tilted = { ...camera, pitch: -0.7 };
+    const up = movePerspective(tilted, new Set([' ']), 1, 100);
+    expect(up.position[2]).toBeCloseTo(100, 6);
+    expect(up.position[0]).toBeCloseTo(0, 6);
+    const down = movePerspective(tilted, new Set(['control']), 1, 100);
+    expect(down.position[2]).toBeCloseTo(-100, 6);
+  });
+
+  it('vertical movement normalizes with horizontal movement', () => {
+    const moved = movePerspective(camera, new Set(['w', ' ']), 1, 100);
+    // Combined diagonal movement has the same total speed.
+    const length = Math.hypot(moved.position[0]!, moved.position[1]!, moved.position[2]!);
+    expect(length).toBeCloseTo(100, 6);
+    expect(moved.position[2]).toBeGreaterThan(0);
+  });
+});

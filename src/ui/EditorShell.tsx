@@ -74,6 +74,7 @@ export interface EditorShellProps {
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
     readonly handleSize: number;
+    readonly toolbarScale?: number;
     readonly bottomCollapsed: boolean;
     readonly layout?: unknown;
     readonly layouts?: unknown;
@@ -237,6 +238,7 @@ export function EditorShell(props: EditorShellProps) {
     initialSettings?.groupCsgResults ?? true,
   );
   const [handleSize, setHandleSize] = createSignal(initialSettings?.handleSize ?? 14);
+  const [toolbarScale, setToolbarScale] = createSignal(initialSettings?.toolbarScale ?? 1);
   /** Snapshots every layout-related piece of state, and nothing else. */
   const currentLayoutSnapshot = (): WorkspaceLayoutSnapshot => ({
     ...workspaceLayout(),
@@ -271,6 +273,9 @@ export function EditorShell(props: EditorShellProps) {
       setHandleSize(partial['handleSize']);
       app.setHandleSize(partial['handleSize']);
       renderer.setHandleSize(partial['handleSize']);
+    }
+    if (typeof partial['toolbarScale'] === 'number') {
+      setToolbarScale(partial['toolbarScale']);
     }
     if (typeof partial['gridSize'] === 'number') app.setGridSize(partial['gridSize']);
     if (typeof partial['rightWidth'] === 'number') {
@@ -336,6 +341,7 @@ export function EditorShell(props: EditorShellProps) {
   const selectBottomTab = (tab: BottomTab) => {
     updateArrangement({ bottomActiveTab: tab });
   };
+  const [clipGuide, setClipGuide] = createSignal<string | null>(null);
   const [viewMenu, setViewMenu] = createSignal<{
     x: number;
     y: number;
@@ -707,6 +713,7 @@ export function EditorShell(props: EditorShellProps) {
           tolerance: 4,
           shift: event.shiftKey,
           ctrl: event.ctrlKey || event.metaKey,
+          alt: event.altKey,
         };
       }
       const camera = orthoCamera(hit.view);
@@ -724,6 +731,7 @@ export function EditorShell(props: EditorShellProps) {
         tolerance: camera ? (4 * hit.ratio) / camera.zoom : 4,
         shift: event.shiftKey,
         ctrl: event.ctrlKey || event.metaKey,
+        alt: event.altKey,
       };
     };
 
@@ -754,6 +762,9 @@ export function EditorShell(props: EditorShellProps) {
       }
       if (output.hover !== undefined) {
         app.setGroupHover(output.hover ?? null);
+      }
+      if (output.guide !== undefined) {
+        setClipGuide(output.guide ?? null);
       }
       if (output.measure !== undefined) {
         const next = output.measure ?? null;
@@ -974,6 +985,9 @@ export function EditorShell(props: EditorShellProps) {
         event.preventDefault();
         const output = app.clipKey(event.key);
         renderer.setToolPreview(output.preview ?? [], output.invalid ?? []);
+        if (output.guide !== undefined) {
+          setClipGuide(output.guide ?? null);
+        }
         return;
       }
       // Tab steps through the faces in the texture tool (T15.6) — the same
@@ -1152,6 +1166,8 @@ export function EditorShell(props: EditorShellProps) {
           action === 'tool-vertex-edge' ||
           action === 'tool-face' ||
           action === 'tool-texture' ||
+          action === 'tool-rotate' ||
+          action === 'tool-scale' ||
           action === 'tool-entity') &&
         !pointerLocked
       ) {
@@ -1169,7 +1185,11 @@ export function EditorShell(props: EditorShellProps) {
                     ? 'face'
                     : action === 'tool-entity'
                       ? 'entity'
-                      : 'texture',
+                      : action === 'tool-rotate'
+                        ? 'rotate'
+                        : action === 'tool-scale'
+                          ? 'scale'
+                          : 'texture',
         );
         return;
       }
@@ -1256,6 +1276,9 @@ export function EditorShell(props: EditorShellProps) {
       // (T15.3): the end of a drag, undo and redo, choosing the tool.
       if (event.type === 'document' || event.type === 'selection' || event.type === 'tool') {
         renderer.setHandles(app.handleDots());
+      }
+      if (event.type === 'tool') {
+        setClipGuide(app.activeTool === 'clip' ? app.clipGuideText() : null);
       }
       if (event.type === 'recovery') {
         setRecoveryAvailable(app.recoveryProject !== null);
@@ -1412,6 +1435,7 @@ export function EditorShell(props: EditorShellProps) {
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
         gridSize={gridSize()}
+        scale={toolbarScale()}
         theme={theme()}
         onOpenGameFolder={chooseGameFolder}
         onOpenSinglePak={() => pakInput?.click()}
@@ -1768,6 +1792,13 @@ export function EditorShell(props: EditorShellProps) {
                 );
               }}
             </Show>
+            <Show when={clipGuide()}>
+              {(text) => (
+                <div class={styles.clipGuide} data-testid="clip-guide">
+                  {text()}
+                </div>
+              )}
+            </Show>
             <Show when={toolHint()}>
               {(hint) => (
                 <ToolHint
@@ -1902,6 +1933,7 @@ export function EditorShell(props: EditorShellProps) {
             showToolOverlay: showToolOverlay(),
             groupCsgResults: groupCsgResults(),
             handleSize: handleSize(),
+            toolbarScale: toolbarScale(),
           }}
           colors={colors()}
           layout={workspaceLayout()}

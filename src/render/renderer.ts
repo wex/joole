@@ -49,6 +49,10 @@ export interface RendererOptions {
   ) =>
     | readonly (readonly [readonly [number, number, number], readonly [number, number, number]])[]
     | null;
+  /** Entity-local visible bounds for point entities (T3.1). */
+  readonly entityLocalBoundsOf?: (
+    node: MapNode,
+  ) => { readonly min: Vec3; readonly max: Vec3 } | null;
 }
 
 export interface RendererStats {
@@ -201,7 +205,12 @@ export class Renderer {
     this.handle = { program: handle, uniforms: uniformLocations(gl, handle, HANDLE_UNIFORMS) };
     this.emptyVao = gl.createVertexArray();
 
-    this.cache = new GeometryCache(gl, options.entityColorOf, options.entityWireframeOf);
+    this.cache = new GeometryCache(
+      gl,
+      options.entityColorOf,
+      options.entityWireframeOf,
+      options.entityLocalBoundsOf,
+    );
     this.textures = new TextureManager(
       gl,
       options.loadTexture ?? null,
