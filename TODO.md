@@ -86,12 +86,12 @@ List of items to implement or fix:
   - [x] In 3D fly mode, Space moves up and Ctrl moves down
 
 - Phase 3.5: Fixes and polish (work order `docs/50-build7.md`)
-  - [ ] The bug where "dots" are lagging behind (we fixed this in phase 1.5) is back in scaling mode
+  - [x] The bug where "dots" are lagging behind (we fixed this in phase 1.5) is back in scaling mode
   - [x] ~~Hotkey for Redo should be Ctrl+Y~~ — dropped: Ctrl+Y already works as a redo shortcut
-  - [ ] Changing the texture dimensions (offsets, rotation, scale) should auto-apply changes live per keystroke
-  - [ ] When a single face is selected in Texture-mode, changing faces should continue forever (with a 6 faces going to previous from 1 -> 6, going next from 6 -> 1) — no whole-brush stop mid-cycle
-  - [ ] Texture preview in Properties is now too big - it should be smaller and togglable (show/hide) - toggle should be remembered
-  - [ ] Qoole's .qle format should be supported (import only: object tree becomes nested groups, object transforms baked into world geometry)
+  - [x] Changing the texture dimensions (offsets, rotation, scale) should auto-apply changes live per keystroke
+  - [x] When a single face is selected in Texture-mode, changing faces should continue forever (with a 6 faces going to previous from 1 -> 6, going next from 6 -> 1) — no whole-brush stop mid-cycle
+  - [x] Texture preview in Properties is now too big - it should be smaller and togglable (show/hide) - toggle should be remembered
+  - [x] Qoole's .qle format should be supported (import only: object tree becomes nested groups, object transforms baked into world geometry)
     - There are example files in `ext/examples/`
 
 - Phase 4: Entities
