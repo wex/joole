@@ -610,6 +610,55 @@ describe('editing feedback (T1.7)', () => {
     expect(upOut.editing?.size).toBe(0);
   });
 
+  function applyCommandsLocal(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  it('Shift during a move drag constrains to the dominant axis (T375.4)', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.setSelection(['a']);
+    // Drag mostly in x with a smaller y component, Shift held: only x applies.
+    const commands = runScript(tool, [
+      down(32, 32),
+      { ...move(96, 48), shift: true },
+      { ...up(96, 48), shift: true },
+    ]);
+    const next = applyCommandsLocal(doc, commands);
+    const box = analyzeBrush(next.nodes.get('a') as BrushNode).aabb!;
+    expect(box.min[0]).toBe(64);
+    expect(box.min[1] ?? 0 + 0).toBeCloseTo(0, 9);
+  });
+
+  it('the constraint follows the dominant axis when it flips (T375.4)', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.setSelection(['a']);
+    // The drag ends dominantly vertical: y applies, x does not.
+    const commands = runScript(tool, [
+      down(32, 32),
+      { ...move(48, 112), shift: true },
+      { ...up(48, 112), shift: true },
+    ]);
+    const next = applyCommandsLocal(doc, commands);
+    const box = analyzeBrush(next.nodes.get('a') as BrushNode).aabb!;
+    expect(box.min[0] ?? 0 + 0).toBeCloseTo(0, 9);
+    expect(box.min[1]).toBe(80);
+  });
+
+  it('without Shift the same drag moves in both axes (T375.4)', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.setSelection(['a']);
+    const commands = runScript(tool, [down(32, 32), move(96, 48), up(96, 48)]);
+    const next = applyCommandsLocal(doc, commands);
+    const box = analyzeBrush(next.nodes.get('a') as BrushNode).aabb!;
+    expect(box.min[0]).toBe(64);
+    expect(box.min[1]).toBe(16);
+  });
+
   it('a scale drag reports the selection and clears on up', () => {
     const doc = documentWithBrushes();
     const tool = new SelectTool(() => doc, 8);

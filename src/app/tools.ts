@@ -130,7 +130,7 @@ export type ToolPreview = BoxPreview;
 type Mode =
   | { kind: 'idle' }
   | { kind: 'box'; start: Vec3; view: PickAxis }
-  | { kind: 'move'; last: Vec3; view: ToolView; key: string }
+  | { kind: 'move'; last: Vec3; start: Vec3; view: ToolView; key: string }
   | {
       kind: 'rotate';
       last: Vec3;
@@ -1317,7 +1317,7 @@ export class SelectTool {
         // The hidden Select-tool gesture shares the rotate implementation.
         if (event.view !== '3d') rotateBox();
       } else {
-        this.mode = { kind: 'move', last: event.point, view: event.view, key };
+        this.mode = { kind: 'move', last: event.point, start: event.point, view: event.view, key };
       }
     }
     return {
@@ -1477,9 +1477,20 @@ export class SelectTool {
     if (this.mode.kind === 'move') {
       const axes = planeAxes(this.mode.view);
       const grid = this.gridSize();
+      // Shift constrains the drag to the dominant axis of the total
+      // displacement from the drag origin (T375.4): the axis of larger
+      // movement wins and the other contributes nothing while Shift is held.
+      let constrained: (typeof axes)[number] | null = null;
+      if (event.shift) {
+        const [a, b] = axes;
+        const da = Math.abs(event.point[a]! - this.mode.start[a]!);
+        const db = Math.abs(event.point[b]! - this.mode.start[b]!);
+        constrained = da >= db ? a : b;
+      }
       const delta: Vec3 = [0, 0, 0];
       let nonzero = false;
       for (const axis of axes) {
+        if (constrained !== null && axis !== constrained) continue;
         const amount = snap(event.point[axis]! - this.mode.last[axis]!, grid);
         delta[axis] = amount;
         nonzero ||= amount !== 0;
