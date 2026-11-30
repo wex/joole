@@ -233,6 +233,11 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
                       createEffect(
                         () => props.version(),
                         () => {
+                          // Live editing (T35.2): the field being typed in
+                          // keeps its raw text — rewriting it from the
+                          // document would clobber intermediate input and the
+                          // caret. On blur the display normalizes instead.
+                          if (document.activeElement === el) return;
                           const values = app.textureProperties();
                           if (values) {
                             el.value = String(values[field.key]);
@@ -240,32 +245,21 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
                         },
                       );
                     }}
+                    onInput={(event) => {
+                      const parsed = Number.parseFloat(event.currentTarget.value);
+                      app.applyTexturePropertyLive(field.key, parsed);
+                    }}
+                    onBlur={(event) => {
+                      const values = app.textureProperties();
+                      if (values) {
+                        event.currentTarget.value = String(values[field.key]);
+                      }
+                    }}
                   />
                 </label>
               )}
             </For>
-            <button
-              type="button"
-              class={styles.texPropApply}
-              data-testid="apply-texture-properties"
-              title="Copy the complete texture property set to every target face"
-              onClick={() => {
-                const read = (key: string) =>
-                  Number.parseFloat(
-                    (document.querySelector(`[data-testid=texprop-${key}]`) as HTMLInputElement)
-                      ?.value ?? '',
-                  );
-                app.applyTextureProperties({
-                  offsetX: read('offsetX'),
-                  offsetY: read('offsetY'),
-                  rotation: read('rotation'),
-                  scaleX: read('scaleX'),
-                  scaleY: read('scaleY'),
-                });
-              }}
-            >
-              Apply
-            </button>
+            <span class={styles.texPropHint}>Changes apply immediately.</span>
           </div>
         </Show>
         <span class={styles.groupLabel}>Status</span>

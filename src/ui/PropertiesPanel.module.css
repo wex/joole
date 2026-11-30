@@ -181,6 +181,8 @@
   width: 72px;
 }
 
-.texPropApply {
-  align-self: flex-end;
+.texPropHint {
+  font-size: 11px;
+  color: var(--text-dim, #888);
+  align-self: flex-start;
 }
