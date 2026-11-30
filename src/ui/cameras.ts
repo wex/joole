@@ -182,6 +182,32 @@ export function dollyPerspective(camera: PerspectiveCamera, distance: number): P
   return { ...camera, position: ma(camera.position, forward, distance) };
 }
 
+/**
+ * Orbits the camera around a pivot (T375.12): yaw and pitch change by the
+ * drag deltas at the mouse-look sensitivity, and the position swings to keep
+ * the pivot-centred distance. The pivot itself is chosen by the caller —
+ * the selection centre, or the framed content.
+ */
+export function orbitPerspective(
+  camera: PerspectiveCamera,
+  pivot: Vec3,
+  distance: number,
+  dx: number,
+  dy: number,
+  sensitivity: number,
+): PerspectiveCamera {
+  const yaw = camera.yaw + dx * sensitivity;
+  const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camera.pitch - dy * sensitivity));
+  const forward = forwardFromAngles(yaw, pitch);
+  const d = Math.max(32, distance);
+  const position: Vec3 = [
+    pivot[0] - forward[0] * d,
+    pivot[1] - forward[1] * d,
+    pivot[2] - forward[2] * d,
+  ];
+  return { ...camera, position, yaw, pitch };
+}
+
 /** Fly movement for one frame, with diagonal movement normalised. */
 export function movePerspective(
   camera: PerspectiveCamera,

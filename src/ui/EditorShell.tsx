@@ -11,6 +11,7 @@ import {
   flyKeyBinding,
   lookPerspective,
   movePerspective,
+  orbitPerspective,
   orthoCoordinates,
   orthoWorldPoint,
   panOrtho,
@@ -701,6 +702,13 @@ export function EditorShell(props: EditorShellProps) {
       lastX: number;
       lastY: number;
     } | null = null;
+    let orbit: {
+      pointerId: number;
+      lastX: number;
+      lastY: number;
+      pivot: [number, number, number];
+      distance: number;
+    } | null = null;
     let toolPointer: { readonly pointerId: number; readonly view: ViewId } | null = null;
     let pointerLocked = false;
     let frame: number | null = null;
@@ -890,6 +898,36 @@ export function EditorShell(props: EditorShellProps) {
         event.preventDefault();
         return;
       }
+      if (hit.view === '3d' && event.button === 2) {
+        // Orbit navigation (T375.12): right-drag swings the camera around the
+        // selection centre, or the framed content when nothing is selected.
+        const camera = perspectiveCamera();
+        if (camera) {
+          const bounds = app.selectionBounds() ?? renderer.bounds();
+          const pivot: [number, number, number] = bounds
+            ? [
+                (bounds.min[0] + bounds.max[0]) / 2,
+                (bounds.min[1] + bounds.max[1]) / 2,
+                (bounds.min[2] + bounds.max[2]) / 2,
+              ]
+            : [0, 0, 0];
+          const distance = Math.hypot(
+            camera.position[0] - pivot[0],
+            camera.position[1] - pivot[1],
+            camera.position[2] - pivot[2],
+          );
+          orbit = {
+            pointerId: event.pointerId,
+            lastX: event.clientX,
+            lastY: event.clientY,
+            pivot,
+            distance: Math.max(32, distance),
+          };
+          viewport.setPointerCapture(event.pointerId);
+        }
+        event.preventDefault();
+        return;
+      }
       if (hit.view === '3d' && event.button === 1) {
         event.preventDefault();
         if (document.pointerLockElement === canvas) {
@@ -926,6 +964,25 @@ export function EditorShell(props: EditorShellProps) {
       // so the creation tools can show the snapped cursor and the clip line.
       if (!pan && !pointerLocked && event.buttons === 0) {
         sendToolEvent('move', event);
+      }
+      if (orbit && event.pointerId === orbit.pointerId) {
+        const camera = perspectiveCamera();
+        if (camera) {
+          controller.setCamera(
+            '3d',
+            orbitPerspective(
+              camera,
+              orbit.pivot,
+              orbit.distance,
+              event.clientX - orbit.lastX,
+              event.clientY - orbit.lastY,
+              mouseLook(),
+            ),
+          );
+        }
+        orbit = { ...orbit, lastX: event.clientX, lastY: event.clientY };
+        event.preventDefault();
+        return;
       }
       if (pan && event.pointerId === pan.pointerId) {
         const camera = orthoCamera(pan.view);
@@ -965,6 +1022,9 @@ export function EditorShell(props: EditorShellProps) {
       }
       if (pan && event.pointerId === pan.pointerId) {
         pan = null;
+      }
+      if (orbit && event.pointerId === orbit.pointerId) {
+        orbit = null;
       }
     };
 
@@ -1325,6 +1385,7 @@ export function EditorShell(props: EditorShellProps) {
     const blur = () => {
       flyKeys.clear();
       pan = null;
+      orbit = null;
       toolPointer = null;
       updateFlyState();
     };

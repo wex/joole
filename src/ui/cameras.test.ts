@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@core/types/index';
 import { VIEW_ORDER, type Camera, type OrthoCamera, type ViewId } from '@render/index';
 import {
+  orbitPerspective,
   dollyPerspective,
   CameraController,
   flyKey,
@@ -219,5 +220,42 @@ describe('view depth adjustment (T375.8)', () => {
     const rects: never = new Map([['top', { x: 0, y: 0, width: 100, height: 100 }]]) as never;
     controller.frame({ min: [0, 0, 0], max: [64, 64, 64] }, rects);
     expect(controller.depthOf('top')).toBe(16384);
+  });
+});
+
+describe('orbitPerspective (T375.12)', () => {
+  it('keeps the pivot distance while swinging the camera around', () => {
+    const controller = new CameraController(() => {});
+    void controller;
+    const camera = {
+      kind: 'perspective' as const,
+      position: [100, 0, 0] as [number, number, number],
+      yaw: 180,
+      pitch: 0,
+      fovY: 60,
+      near: 1,
+      far: 65536,
+    };
+    const orbited = orbitPerspective(camera, [0, 0, 0], 100, 90, 0, 1);
+    // Yaw changed by 90 degrees: the camera keeps the distance from the pivot.
+    expect(orbited.yaw).toBeCloseTo(270, 5);
+    const distance = Math.hypot(orbited.position[0], orbited.position[1], orbited.position[2]);
+    expect(distance).toBeCloseTo(100, 4);
+  });
+
+  it('clamps the pitch and the minimum distance', () => {
+    const camera = {
+      kind: 'perspective' as const,
+      position: [100, 0, 0] as [number, number, number],
+      yaw: 180,
+      pitch: 80,
+      fovY: 60,
+      near: 1,
+      far: 65536,
+    };
+    const orbited = orbitPerspective(camera, [0, 0, 0], 4, 0, -1000, 1);
+    expect(orbited.pitch).toBeLessThanOrEqual(89);
+    const distance = Math.hypot(orbited.position[0], orbited.position[1], orbited.position[2]);
+    expect(distance).toBeCloseTo(32, 4);
   });
 });

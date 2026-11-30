@@ -74,12 +74,15 @@ Press the key again to restore the four-view grid. The view buttons are repeated
 | Mouse wheel in Top, Front or Side    | zoom around the cursor; one notch multiplies or divides zoom by 1.32 |
 | Mouse wheel in 3D                    | move forward or backward, one notch is 64 units                      |
 | Middle-click in 3D                   | toggle pointer lock for mouse look                                   |
+| Right-drag in 3D                     | orbit the camera around the selection or content centre              |
 | Move mouse in pointer-lock mode      | look around                                                          |
 | `W` / `A` / `D` in pointer-lock mode | move forward, left and right at 256 units/s                          |
 | `S` in pointer-lock mode             | move backward                                                        |
 | `Space` / `Ctrl` in pointer-lock     | move up and down in world Z                                          |
 | Left mouse button                    | use the active tool                                                  |
 | Right-click in Top, Front or Side    | open the view context menu                                           |
+
+Right-dragging in the 3D view **orbits** the camera around the selection's centre — or the map content's centre when nothing is selected — keeping the current distance, which makes inspecting a subject from every angle a single gesture. The drag uses the mouse-look sensitivity, the wheel still moves closer or farther, and the orbit distance never collapses below 32 units.
 
 Fly mode owns `W`, `A`, `S` and `D` while it is active: they move forward, left, backward and right relative to the camera's horizontal facing, and tool shortcuts are ignored. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys. The six keys are rebindable in **Settings → Fly keys**: click a key field and press the replacement key. **Settings → Fly speed** sets the movement speed in units per second (default 256).
 
