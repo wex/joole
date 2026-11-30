@@ -583,6 +583,15 @@ The implementation proceeds in five phases. Each phase ends with a usable versio
 - **Clip tool keeps its model and gains feedback (28.11.2026):** two grid-snapped points define the plane, Tab cycles front/back/both, Enter applies, Escape cancels. The preview draws a direction arrow (double-headed for both) and a persistent viewport guide explains the current step in arrow-side language rather than internal front/back terms (T3.6).
 - **Fly-mode vertical movement (28.11.2026):** in pointer-lock fly mode Space moves the camera up and Ctrl down in world Z, continuous while held, normalized with the other axes; outside fly mode Space keeps its frame-selection meaning (T3.7).
 
+**Decisions 29.11.2026 (phase 3.5 scope):**
+
+- **Ctrl+Y redo item dropped (29.11.2026):** the phase-3.5 TODO item was verified obsolete — Ctrl+Y has worked as a redo shortcut alongside Ctrl+Shift+Z since phase 2. No code change.
+- **Texture properties apply live per keystroke (29.11.2026, owner decision):** the numeric editor applies every valid input immediately and the explicit Apply button is removed. Invalid intermediate states while typing do not apply. Undo coalescing uses the `mergeKey` mechanism so continuous editing of one field collapses into one undo step; each apply still copies the complete five-value property set to all target faces (T35.2).
+- **Face stepping skips the whole-brush position mid-cycle (29.11.2026, owner decision):** when stepping starts from a single-face focus, the cycle is face-to-face forever in both directions; entering from the brush or nothing enters at the first/last face as before, and the brush-wide focus remains reachable by clicking the brush (T35.3).
+- **Scale handles follow the drag-preview state (29.11.2026):** the T15.3 no-lag pattern applies to scale mode — during a drag, bbox handles are computed from the in-progress drag state rather than the unchanged document, and they refresh after every document/selection/tool event (T35.1).
+- **Texture preview size and toggle (29.11.2026):** the Properties texture preview is a fixed small size (64x64 CSS px) with a show/hide toggle persisted in settings (T35.4).
+- **`.qle` import only (29.11.2026, owner decision):** Qoole's `.qle` files are imported but never exported. The object tree becomes nested groups; object transforms (Position, Euler orientation, Scale) compose down the tree and are baked into world geometry because no local transform matrices are used. Texture names and parameters import as-is; missing wal resolution is the user's data concern, not an import error (T35.5).
+
 **To be refined later:**
 
 - [ ] **Performance-panel measurement of the texture pipeline (P1.9):** the 512-texture batch conversion was verified as a single-threaded Node measurement in the unit tests (24.11.2026), well within budget. The browser Performance-panel measurement needs a larger real game-data corpus and is made at Gate 1 when `JOOLE_Q2_DIR` is configured. The E2E test of a texture arriving in the renderer through the worker was added with P1.10 (25.11.2026). The E2E test of the game-data fallback path (P1.8) was added with P1.11 (25.11.2026).

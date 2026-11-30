@@ -85,8 +85,17 @@ List of items to implement or fix:
   - [x] Analyze and explain the "Clip" tool with visual feedback
   - [x] In 3D fly mode, Space moves up and Ctrl moves down
 
+- Phase 3.5: Fixes and polish (work order `docs/50-build7.md`)
+  - [ ] The bug where "dots" are lagging behind (we fixed this in phase 1.5) is back in scaling mode
+  - [x] ~~Hotkey for Redo should be Ctrl+Y~~ — dropped: Ctrl+Y already works as a redo shortcut
+  - [ ] Changing the texture dimensions (offsets, rotation, scale) should auto-apply changes live per keystroke
+  - [ ] When a single face is selected in Texture-mode, changing faces should continue forever (with a 6 faces going to previous from 1 -> 6, going next from 6 -> 1) — no whole-brush stop mid-cycle
+  - [ ] Texture preview in Properties is now too big - it should be smaller and togglable (show/hide) - toggle should be remembered
+  - [ ] Qoole's .qle format should be supported (import only: object tree becomes nested groups, object transforms baked into world geometry)
+    - There are example files in `ext/examples/`
+
 - Phase 4: Entities
-  - [ ] Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
+  - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
 
@@ -96,6 +105,5 @@ List of items to implement or fix:
   - Renderer is still doing weird shit, when applied in application - rendering a playtest view of map causes some leaks, and there should be non since we are not rendering leaking stuff.
 
 - Phase 99: Investigation for future development
-  - Qoole's .qle format should be supported
   - Create a native desktop version
   - Run Quake 2 in browser using WebAssembly
