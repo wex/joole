@@ -255,6 +255,8 @@ The slider and readout control the snap grid. The grid is always a power of two 
 
 The grid affects brush drawing, movement, vertex editing, entity placement and texture shifting. It does not automatically round existing rotated geometry.
 
+Press `,` in a 2D view to halve its **view depth** and `.` to double it, in powers of two from 32 to 65536 units. The view then shows only geometry inside a slab of that thickness centred on the view centre — everything nearer or farther along the view axis is clipped away, which makes it possible to see inside dense architecture. The active depth appears in the view's title bar, framing the view keeps the chosen depth, and the depth resets when the editor restarts. Qoole's `[`/`]` keys move to `,`/`.` here because the brackets already step the grid size.
+
 ### Texture lock
 
 The padlock button toggles **Texture lock**. When enabled, moving or rotating a brush recomputes texture offsets, rotation and scale so the texture sticks to the surface. Quake 2's texture representation cannot encode every transformed orientation exactly; if the residual error exceeds 0.5 texels, the edit is still applied but a warning is written to the log.

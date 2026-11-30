@@ -192,3 +192,32 @@ describe('fly-mode vertical movement (T3.7)', () => {
     expect(moved.position[2]).toBeGreaterThan(0);
   });
 });
+
+describe('view depth adjustment (T375.8)', () => {
+  it('halves and doubles the slab in powers of two, clamped to [32, 65536]', () => {
+    const controller = new CameraController(() => {});
+    expect(controller.adjustDepth('top', -1)).toBe(32768);
+    expect(controller.adjustDepth('top', -1)).toBe(16384);
+    for (let i = 0; i < 20; i++) controller.adjustDepth('top', -1);
+    expect(controller.depthOf('top')).toBe(32);
+    for (let i = 0; i < 30; i++) controller.adjustDepth('top', 1);
+    expect(controller.depthOf('top')).toBe(65536);
+  });
+
+  it('ignores the 3D view and reports unlimited depth as null', () => {
+    const controller = new CameraController(() => {});
+    expect(controller.adjustDepth('3d', -1)).toBeNull();
+    expect(controller.depthOf('front')).toBeNull();
+    controller.adjustDepth('front', -1);
+    expect(controller.depthOf('front')).toBe(32768);
+  });
+
+  it('framing preserves the depth slab', () => {
+    const controller = new CameraController(() => {});
+    controller.adjustDepth('top', -1);
+    controller.adjustDepth('top', -1);
+    const rects = new Map([['top', { x: 0, y: 0, width: 100, height: 100 }] as never]);
+    controller.frame({ min: [0, 0, 0], max: [64, 64, 64] }, rects);
+    expect(controller.depthOf('top')).toBe(16384);
+  });
+});

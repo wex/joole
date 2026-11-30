@@ -255,6 +255,23 @@ export class CameraController {
     this.onChange(view, camera);
   }
 
+  /** Steps the 2D view depth slab by a power of two in [32, 65536] (T375.8). */
+  adjustDepth(view: ViewId, direction: -1 | 1): number | null {
+    const camera = this.cameras[view];
+    if (camera.kind !== 'ortho') return null;
+    const current = camera.depth ?? 65536;
+    const power = Math.max(5, Math.min(16, Math.round(Math.log2(current)) + direction));
+    const depth = 2 ** power;
+    this.setCamera(view, { ...camera, depth });
+    return depth;
+  }
+
+  /** The view depth of a 2D view, or null for unlimited/3D (T375.8). */
+  depthOf(view: ViewId): number | null {
+    const camera = this.cameras[view];
+    return camera.kind === 'ortho' ? (camera.depth ?? null) : null;
+  }
+
   /** Frames the document bounds in every visible view. */
   frame(bounds: Aabb | null, rects: ReadonlyMap<ViewId, ViewRect>): void {
     for (const view of VIEW_ORDER) {
@@ -265,7 +282,10 @@ export class CameraController {
       if (view === '3d') {
         this.setCamera(view, framePerspective(bounds, rect.width / Math.max(1, rect.height)));
       } else {
-        this.setCamera(view, frameOrtho(VIEW_AXES[view], bounds, rect.width, rect.height));
+        const previous = this.cameras[view];
+        const framed = frameOrtho(VIEW_AXES[view], bounds, rect.width, rect.height);
+        const depth = previous.kind === 'ortho' ? previous.depth : undefined;
+        this.setCamera(view, depth !== undefined ? { ...framed, depth } : framed);
       }
     }
   }

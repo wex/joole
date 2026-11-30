@@ -180,6 +180,7 @@ export function EditorShell(props: EditorShellProps) {
   const [canRedo, setCanRedo] = createSignal(app.canRedo);
   const [entries, setEntries] = createSignal<readonly LogEntry[]>(app.logEntries());
   const [activeView, setActiveView] = createSignal<ViewId>('3d');
+  const [viewDepths, setViewDepths] = createSignal<Partial<Record<ViewId, number>>>({});
   const [workspaceLayout, setWorkspaceLayout] = createSignal<WorkspaceLayout>(
     normalizeWorkspaceLayout(initialSettings?.layout),
   );
@@ -1041,6 +1042,29 @@ export function EditorShell(props: EditorShellProps) {
         }
         return;
       }
+      // View depth clipping (T375.8): , and . halve/double the active 2D
+      // view's depth slab in powers of two — qoole's [ ] moved here because
+      // the brackets are the grid size in Joole.
+      if (
+        (event.key === ',' || event.key === '.') &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !pointerLocked
+      ) {
+        const view = activeView();
+        if (view !== '3d') {
+          event.preventDefault();
+          const depth = controller.adjustDepth(view, event.key === ',' ? -1 : 1);
+          if (depth !== null) {
+            setViewDepths((previous) => ({
+              ...previous,
+              [view]: depth >= 65536 ? undefined : depth,
+            }));
+          }
+        }
+        return;
+      }
       // Tab steps through the faces in the texture tool (T15.6) — the same
       // wrap-around order as the Properties ◀ ▶ buttons. The focus rule
       // keeps Tab for keyboard-focused controls.
@@ -1671,7 +1695,10 @@ export function EditorShell(props: EditorShellProps) {
                     ]}
                     data-testid={`view-title-${view}`}
                   >
-                    <span>{viewLabels[view]}</span>
+                    <span>
+                      {viewLabels[view]}
+                      {viewDepths()[view] !== undefined ? ` · depth ${viewDepths()[view]}` : ''}
+                    </span>
                     <Show when={groupPick()}>
                       <span class={styles.groupChip} data-testid="group-pick-chip">
                         Group
