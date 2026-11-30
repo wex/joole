@@ -492,6 +492,10 @@ Clicking a thumbnail sets the **current texture** and applies it immediately: to
 
 Textures are converted lazily in a worker and cached in browser storage. Missing or not-yet-loaded textures use a checker fallback in views.
 
+### Texture bookmarks
+
+Eight bookmark slots sit above the texture grid for quick access to favourite textures. `Alt+1`–`Alt+8` (or Alt+click on a slot) stores the current texture in the slot; pressing `1`–`8` selects the slot's texture as the current texture without applying it, and the browser scrolls to reveal it — clearing an active search or folder filter when they would hide it. Clicking a slot swatch applies its texture exactly like a thumbnail click, and `Ctrl+click` on a slot clears it. The bookmarks are remembered between sessions.
+
 ### Applying and adjusting textures
 
 1. Pick individual faces with the Texture tool, or select whole brushes with the Select tool.

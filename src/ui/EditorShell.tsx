@@ -73,6 +73,7 @@ export interface EditorShellProps {
     readonly hollowThickness: number;
     readonly rotationSnap: number;
     readonly showEntities: boolean;
+    readonly textureBookmarks?: readonly string[];
     readonly mouseLookSensitivity: number;
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
@@ -238,6 +239,9 @@ export function EditorShell(props: EditorShellProps) {
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
+  const [textureBookmarks, setTextureBookmarks] = createSignal<readonly string[]>(
+    initialSettings?.textureBookmarks ?? ['', '', '', '', '', '', '', ''],
+  );
   const [mouseLook, setMouseLook] = createSignal(initialSettings?.mouseLookSensitivity ?? 0.15);
   const [showToolOverlay, setShowToolOverlay] = createSignal(
     initialSettings?.showToolOverlay ?? true,
@@ -277,6 +281,9 @@ export function EditorShell(props: EditorShellProps) {
     if (typeof partial['showEntities'] === 'boolean') {
       setShowEntities(partial['showEntities']);
       renderer.setShowEntities(partial['showEntities']);
+    }
+    if (Array.isArray(partial['textureBookmarks'])) {
+      setTextureBookmarks(partial['textureBookmarks']);
     }
     if (typeof partial['mouseLookSensitivity'] === 'number') {
       setMouseLook(partial['mouseLookSensitivity']);
@@ -1016,6 +1023,24 @@ export function EditorShell(props: EditorShellProps) {
         applySettingsChange({ showEntities: !showEntities() });
         return;
       }
+      // Texture bookmarks (T375.6): Alt+digit stores the current texture in the
+      // slot, digit alone selects the slot's texture without applying it.
+      const digit = /^[1-8]$/.test(event.key) ? Number(event.key) - 1 : -1;
+      if (digit >= 0 && !event.ctrlKey && !event.metaKey && !pointerLocked) {
+        event.preventDefault();
+        if (event.altKey) {
+          const next = [...textureBookmarks()];
+          next[digit] = app.currentTextureName;
+          applySettingsChange({ textureBookmarks: next });
+        } else {
+          const name = textureBookmarks()[digit];
+          if (name) {
+            app.setCurrentTexture(name);
+            setCurrentTexture(name);
+          }
+        }
+        return;
+      }
       // Tab steps through the faces in the texture tool (T15.6) — the same
       // wrap-around order as the Properties ◀ ▶ buttons. The focus rule
       // keeps Tab for keyboard-focused controls.
@@ -1457,6 +1482,13 @@ export function EditorShell(props: EditorShellProps) {
             selected={() => currentTexture()}
             thumbSize={thumbSize}
             onSelect={(name) => app.chooseTexture(name)}
+            bookmarks={textureBookmarks}
+            onBookmarkAssign={(slot, name) => {
+              const next = [...textureBookmarks()];
+              while (next.length < 8) next.push('');
+              next[slot] = name;
+              applySettingsChange({ textureBookmarks: next });
+            }}
             load={(name) => app.loadTexture(name)}
           />
         </Show>

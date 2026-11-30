@@ -28,6 +28,33 @@ describe('rotationSnap (T375.3)', () => {
   });
 });
 
+describe('textureBookmarks (T375.6)', () => {
+  it('defaults to eight empty slots and validates string arrays', () => {
+    expect(parseSettings(null).textureBookmarks).toEqual(['', '', '', '', '', '', '', '']);
+    expect(parseSettings({ textureBookmarks: ['a/b'] }).textureBookmarks).toEqual(['a/b']);
+    expect(parseSettings({ textureBookmarks: 'x' }).textureBookmarks).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+    expect(parseSettings({ textureBookmarks: [1] }).textureBookmarks).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+  });
+});
+
 describe('showEntities (T375.7)', () => {
   it('defaults to true and validates as boolean', () => {
     expect(parseSettings(null).showEntities).toBe(true);

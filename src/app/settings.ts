@@ -36,6 +36,8 @@ export interface EditorSettings {
   readonly rotationSnap: number;
   /** Point-entity wireframes render in the views (T375.7). */
   readonly showEntities: boolean;
+  /** Texture bookmark slots 1–8; an empty string is an empty slot (T375.6). */
+  readonly textureBookmarks: readonly string[];
   /** The mouse-look sensitivity in degrees per pixel (T1.15). */
   readonly mouseLookSensitivity: number;
   /** The tool overlay is visible (T1.16). */
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   hollowThickness: 8,
   rotationSnap: 15,
   showEntities: true,
+  textureBookmarks: ['', '', '', '', '', '', '', ''],
   toolbarScale: 1,
   texturePreview: true,
   bottomCollapsed: true,
@@ -125,6 +128,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   hollowThickness: num(1, 64),
   rotationSnap: num(0, 180),
   showEntities: (value) => typeof value === 'boolean',
+  textureBookmarks: (value) =>
+    Array.isArray(value) && value.length <= 8 && value.every((entry) => typeof entry === 'string'),
   toolbarScale: num(1, 3),
   texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',

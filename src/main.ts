@@ -329,6 +329,7 @@ mountEditorShell(
       hollowThickness: settings.hollowThickness,
       rotationSnap: settings.rotationSnap,
       showEntities: settings.showEntities,
+      textureBookmarks: settings.textureBookmarks,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,
