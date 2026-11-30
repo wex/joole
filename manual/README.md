@@ -638,6 +638,8 @@ The current tree UI does not provide a rename field; newly created groups use th
 
 Prefabs are reusable `.map` snippets stored locally in OPFS.
 
+The **starter library** ships with the editor: `library/archway`, `library/doorframe`, `library/stairs-straight`, `library/stairs-spiral`, `library/pillar` and `library/crates`. They are original shapes built with Joole's own brush primitives — there is no external content and no licensing question — and they insert exactly like saved prefabs, by drag-and-drop or the + button. Library rows are always present and cannot be deleted; copying one under a new name makes it editable like any saved prefab.
+
 **Save a prefab:**
 
 1. Select the brushes to reuse.

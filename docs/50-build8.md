@@ -29,7 +29,7 @@
 | T375.10 | Fly speed setting + rebindable fly keys                 | T375.0     |
 | T375.11 | Animated textures — done                                | T375.0     |
 | T375.12 | Orbit navigation — done                                 | T375.0     |
-| T375.13 | Prefab starter library                                  | T375.0     |
+| T375.13 | Prefab starter library — done                           | T375.0     |
 | T375.14 | Final integration, documentation sweep and verification | T375.1–13  |
 
 ## Risks

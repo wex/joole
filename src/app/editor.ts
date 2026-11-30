@@ -23,6 +23,7 @@ import {
 import q2defText from '../game/q2/q2.def?raw';
 import { convertBrushesToEntityPatch } from './entities';
 import { createTransformCommand } from './transformCommands';
+import { PREFAB_LIBRARY } from './prefabLibrary';
 import {
   entityPanelState,
   renameEntityPropPatch,
@@ -1263,17 +1264,18 @@ export class EditorApp {
     return true;
   }
 
-  /** Lists the stored prefabs, newest first. */
+  /** Lists the stored prefabs, newest first, after the built-in library (T375.13). */
   async listPrefabs(): Promise<readonly { name: string; savedAt: number }[]> {
-    if (!this.prefabStore) return [];
+    const library = PREFAB_LIBRARY.map(({ name }) => ({ name, savedAt: 0 }));
+    if (!this.prefabStore) return library;
     const entries = await this.prefabStore.list();
-    return entries.map(({ name, savedAt }) => ({ name, savedAt }));
+    return [...library, ...entries.map(({ name, savedAt }) => ({ name, savedAt }))];
   }
 
   /** Inserts a prefab at the given world offset, as one undoable command. */
   async insertPrefab(name: string, offset: [number, number, number] = [0, 0, 0]): Promise<boolean> {
-    if (!this.prefabStore) return false;
-    const text = await this.prefabStore.load(name);
+    const libraryText = PREFAB_LIBRARY.find((prefab) => prefab.name === name)?.text ?? null;
+    const text = libraryText ?? (this.prefabStore ? await this.prefabStore.load(name) : null);
     if (!text) {
       this.log('warning', `Prefab ${name} is missing.`);
       return false;

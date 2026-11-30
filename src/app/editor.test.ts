@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { convertWalToRgba } from '@core/formats/index';
 import type { ByteSource, ConvertedTexture } from '@core/types/index';
 import { addNodePatch } from '@core/doc/index';
-import { analyzeBrush } from '@core/geom/index';
+import { analyzeBrush, validateBrush } from '@core/geom/index';
 import { makeBox } from '@core/geom/__tests__/helpers';
 import type { BrushNode } from '@core/types/index';
 import { EditorApp, type EditorAppOptions } from './editor';
@@ -73,6 +73,33 @@ describe('EditorApp brush primitives', () => {
     expect(app.brushSides).toBe(20);
     expect(app.setBrushPrimitive('cylinder', 8)).toBe(true);
     expect(app.brushSides).toBe(8);
+  });
+});
+
+describe('prefab starter library (T375.13)', () => {
+  it('every library snippet parses and inserts as valid brushes', async () => {
+    const { PREFAB_LIBRARY } = await import('./prefabLibrary');
+    const { app } = makeApp();
+    for (const prefab of PREFAB_LIBRARY) {
+      expect(prefab.text.length).toBeGreaterThan(100);
+      const before = app.document.nodes.size;
+      const inserted = await app.insertPrefab(prefab.name);
+      expect(inserted).toBe(true);
+      expect(app.document.nodes.size).toBeGreaterThan(before);
+      // Every inserted brush is valid convex geometry.
+      for (const id of app.selection) {
+        const node = app.document.nodes.get(id);
+        if (node?.kind !== 'brush') continue;
+        expect(validateBrush(analyzeBrush(node)).valid).toBe(true);
+      }
+    }
+  });
+
+  it('listPrefabs shows the library entries first', async () => {
+    const { app } = makeApp();
+    const entries = await app.listPrefabs();
+    expect(entries.length).toBeGreaterThanOrEqual(6);
+    expect(entries[0]!.name).toBe('library/archway');
   });
 });
 
