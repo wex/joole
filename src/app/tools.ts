@@ -32,6 +32,7 @@ import { sizeAxes } from './sizeInput';
 import { clipSelectionPatch } from './csg';
 import { outermostGroupInScope } from './groups';
 import { clipPlaneFromPoints } from '@core/geom/csg';
+import { planeMirrorPatch } from './mirrorCommands';
 import { moveVertices } from '@core/geom/vertexEdit';
 import { createPointEntityPatch, entityOrigin } from './entities';
 import { extractWireframe } from '@core/geom/brush';
@@ -604,6 +605,140 @@ export class ClipTool {
     this.cancel();
     return this.withGuide({
       commands: [{ label: 'Clip selection', run: () => result.patch }],
+      selection: new Set(result.ids),
+      preview: [],
+    });
+  }
+}
+
+type MirrorMode =
+  | { kind: 'idle' }
+  | { kind: 'first'; first: Vec3; current: Vec3; view: PickAxis }
+  | { kind: 'defined'; first: Vec3; second: Vec3; view: PickAxis; copy: boolean };
+
+/**
+ * The plane Mirror tool (T375.9): like the Clip tool, two clicks define the
+ * plane in a 2D view. Enter flips the selection across it in place, and Tab
+ * toggles the copy mode where the originals stay and mirrored copies appear.
+ */
+export class MirrorTool {
+  private mode: MirrorMode = { kind: 'idle' };
+  private selected = new Set<Id>();
+
+  constructor(
+    private readonly getDocument: () => Readonly<MapDocument>,
+    private readonly gridSize: () => number,
+  ) {}
+
+  setSelection(ids: Iterable<Id>): void {
+    this.selected = new Set(ids);
+  }
+
+  cancel(): void {
+    this.mode = { kind: 'idle' };
+  }
+
+  get copy(): boolean | null {
+    return this.mode.kind === 'defined' ? this.mode.copy : null;
+  }
+
+  private snapped(point: Vec3, view: PickAxis): Vec3 {
+    return snapAxes(point, planeAxes(view), this.gridSize());
+  }
+
+  private previewSegments(): PreviewSegment[] {
+    if (this.mode.kind === 'first') return [[this.mode.first, this.mode.current]];
+    if (this.mode.kind !== 'defined') return [];
+    // Mirroring is direction-agnostic, so the plane line alone is the preview.
+    return [[this.mode.first, this.mode.second]];
+  }
+
+  /** The persistent guide text of the current state, mirroring the Clip tool. */
+  guideText(): string {
+    if (this.mode.kind === 'idle') {
+      return 'Mirror: click the first plane point';
+    }
+    if (this.mode.kind === 'first') {
+      return 'Mirror: click the second plane point';
+    }
+    return this.mode.copy
+      ? 'Enter mirrors a copy across the plane · Tab flips in place · Esc cancels'
+      : 'Enter flips the selection across the plane · Tab mirrors a copy · Esc cancels';
+  }
+
+  private withGuide(out: ToolOutput): ToolOutput {
+    return { ...out, guide: this.guideText() };
+  }
+
+  pointer(event: ToolPointerEvent): ToolOutput {
+    if (event.view === '3d' || (event.type === 'down' && event.button !== 0)) {
+      return this.withGuide({ commands: [] });
+    }
+    const point = this.snapped(event.point, event.view);
+    if (event.type === 'down') {
+      if (this.mode.kind === 'first') {
+        const axes = planeAxes(this.mode.view);
+        const sameView = event.view === this.mode.view;
+        const separated =
+          sameView &&
+          Math.hypot(
+            point[axes[0]]! - this.mode.first[axes[0]]!,
+            point[axes[1]]! - this.mode.first[axes[1]]!,
+          ) > 0;
+        if (separated) {
+          this.mode = {
+            kind: 'defined',
+            first: this.mode.first,
+            second: point,
+            view: this.mode.view,
+            copy: false,
+          };
+        }
+      } else {
+        this.mode = { kind: 'first', first: point, current: point, view: event.view };
+      }
+    } else if (
+      event.type === 'move' &&
+      this.mode.kind === 'first' &&
+      event.view === this.mode.view
+    ) {
+      this.mode = { ...this.mode, current: point };
+    } else if (event.type === 'up') {
+      // Click-click like the Clip tool; mouse-up only preserves state.
+    }
+    return this.withGuide({ commands: [], preview: this.previewSegments() });
+  }
+
+  key(key: string): ToolOutput {
+    if (key === 'Escape') {
+      this.cancel();
+      return this.withGuide({ commands: [], preview: [] });
+    }
+    if (this.mode.kind !== 'defined') {
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
+    if (key === 'Tab') {
+      this.mode = { ...this.mode, copy: !this.mode.copy };
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
+    if (key !== 'Enter') {
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
+    const plane = clipPlaneFromPoints(this.mode.first, this.mode.second, this.mode.view);
+    if (!plane) return this.withGuide({ commands: [], preview: this.previewSegments() });
+    // A point on the plane: n is unit and d = dot(point, n), so first works directly.
+    const copy = this.mode.copy;
+    const result = planeMirrorPatch(
+      this.getDocument(),
+      this.selected,
+      this.mode.first,
+      plane.n,
+      copy,
+    );
+    if (!result) return this.withGuide({ commands: [], preview: this.previewSegments() });
+    this.cancel();
+    return this.withGuide({
+      commands: [{ label: copy ? 'Mirror copy' : 'Mirror flip', run: () => result.patch }],
       selection: new Set(result.ids),
       preview: [],
     });

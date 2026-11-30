@@ -7,6 +7,7 @@ import { convertBrushesToEntityPatch, createPointEntityPatch, entityProp } from 
 import {
   BrushTool,
   ClipTool,
+  MirrorTool,
   resizeToCommand,
   selectionBounds,
   SelectTool,
@@ -376,6 +377,77 @@ describe('typed brush size (T15.4)', () => {
     expect(bounds.max.map((x) => x + 0)).toEqual([192, 64, 64]);
     // An empty group has no bounds.
     expect(selectionBounds(doc, new Set(['g3']))).toBeNull();
+  });
+});
+
+describe('MirrorTool event scripts (T375.9)', () => {
+  function mirroredDocument(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('target', [0, 0, 0], [64, 32, 16])),
+    );
+    return doc;
+  }
+
+  it('two clicks define the plane and Enter flips the selection in place', () => {
+    const doc = mirroredDocument();
+    const tool = new MirrorTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    expect(tool.pointer(down(80, 0)).preview).toHaveLength(1);
+    const defined = tool.pointer(down(80, 64));
+    expect(defined.preview).toHaveLength(1);
+    const output = tool.key('Enter');
+    expect(output.commands).toHaveLength(1);
+    let edited = doc;
+    for (const command of output.commands) edited = applyPatch(edited, command.run(edited));
+    const mirrored = edited.nodes.get('target') as BrushNode;
+    expect(validateBrush(analyzeBrush(mirrored)).valid).toBe(true);
+    // The plane x=80 (vertical line in the xy view) mirrors x to 160-x:
+    // the box 0..64 maps to 96..160.
+    const aabb = analyzeBrush(mirrored).aabb!;
+    expect(aabb.min[0]).toBeCloseTo(96, 4);
+    expect(aabb.max[0]).toBeCloseTo(160, 4);
+    expect(output.selection?.has('target')).toBe(true);
+  });
+
+  it('Tab switches to copy mode: the original stays and a mirrored copy appears', () => {
+    const doc = mirroredDocument();
+    const tool = new MirrorTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    tool.pointer(down(80, 0));
+    tool.pointer(down(80, 64));
+    tool.key('Tab');
+    const output = tool.key('Enter');
+    expect(output.commands).toHaveLength(1);
+    let edited = doc;
+    for (const command of output.commands) edited = applyPatch(edited, command.run(edited));
+    const original = edited.nodes.get('target') as BrushNode;
+    expect(analyzeBrush(original).aabb?.min[0]).toBeCloseTo(0, 5);
+    const copyId = [...output.selection!].find((id) => id !== 'target')!;
+    expect(copyId).toBeTruthy();
+    const copy = edited.nodes.get(copyId) as BrushNode;
+    expect(copy).toBeTruthy();
+    expect(analyzeBrush(copy).aabb?.min[0]).toBeCloseTo(96, 4);
+  });
+
+  it('Escape cancels without a command', () => {
+    const doc = mirroredDocument();
+    const tool = new MirrorTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    tool.pointer(down(80, 0));
+    tool.pointer(down(80, 64));
+    const output = tool.key('Escape');
+    expect(output.commands).toHaveLength(0);
   });
 });
 

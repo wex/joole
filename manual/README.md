@@ -370,6 +370,17 @@ Both clicks snap to the grid. Once the plane is defined, the preview line gains 
 
 Clipping replaces each selected brush by its fragment or fragments. The newly created cut face uses the target brush's first face texture and attributes in the current implementation. It is undoable like every other document edit.
 
+### Mirror (`I`)
+
+The Mirror tool flips the selection across an arbitrary plane — Qoole's plane mirror mode.
+
+1. Select one or more brushes or point entities with the Select tool.
+2. Press `I`.
+3. Click the first plane point in an orthographic view, then a second, different point in the same view. The two points and the view's depth axis define the mirror plane, exactly like the Clip tool's plane.
+4. `Enter` flips the selection across the plane in place. `Tab` switches to the copy mode — the originals stay and mirrored copies appear, selected — and back. `Escape` cancels.
+
+Both clicks snap to the grid, and a persistent guide at the top of the views explains the current step. Brushes mirror exactly: the winding is corrected so outward normals stay outward. Point entities mirror their origins; for vertical planes — the common case — the `angle` yaw reflects across the plane's horizontal trace, so a monster facing the plane ends up facing away from its mirror image correctly. Quake cannot represent mirrored models, so the facing is the approximation the original editor also made.
+
 ### Vertex/edge (`V`)
 
 ![The Vertex/edge tool active on a selected brush](images/tool-vertex.png)

@@ -96,6 +96,7 @@ import { createFlipCommand, createRotate90Command, mirrorSelectionPatch } from '
 import {
   BrushTool,
   ClipTool,
+  MirrorTool,
   SelectTool,
   TextureTool,
   VertexTool,
@@ -184,7 +185,16 @@ export type EditorEvent =
 
 export type EditorListener = (event: EditorEvent) => void;
 export type EditorToolMode =
-  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate' | 'scale';
+  | 'select'
+  | 'brush'
+  | 'clip'
+  | 'mirror'
+  | 'vertex'
+  | 'face'
+  | 'texture'
+  | 'entity'
+  | 'rotate'
+  | 'scale';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -228,6 +238,7 @@ export class EditorApp {
   private readonly selectTool: SelectTool;
   private readonly brushTool: BrushTool;
   private readonly clipTool: ClipTool;
+  private readonly mirrorTool: MirrorTool;
   private readonly vertexTool: VertexTool;
   private readonly textureTool: TextureTool;
   private readonly entityTool: EntityTool;
@@ -279,6 +290,10 @@ export class EditorApp {
       () => this.document,
       () => this.gridSize,
     );
+    this.mirrorTool = new MirrorTool(
+      () => this.document,
+      () => this.gridSize,
+    );
     this.vertexTool = new VertexTool(
       () => this.document,
       () => this.gridSize,
@@ -307,6 +322,7 @@ export class EditorApp {
     this.selectionManager.subscribe(() => {
       this.selectTool.setSelection(this.selectionManager.selection);
       this.clipTool.setSelection(this.selectionManager.selection);
+      this.mirrorTool.setSelection(this.selectionManager.selection);
       this.emit({ type: 'selection' });
     });
     this.log('info', 'Joole ready. Open a game folder and a map.');
@@ -1312,6 +1328,7 @@ export class EditorApp {
     this.selectTool.behavior = mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
+    this.mirrorTool.cancel();
     this.vertexTool.cancel();
     this.textureTool.cancel();
     this.entityTool.cancel();
@@ -1352,13 +1369,15 @@ export class EditorApp {
         ? this.brushTool
         : this.toolMode === 'clip'
           ? this.clipTool
-          : this.toolMode === 'vertex' || this.toolMode === 'face'
-            ? this.vertexTool
-            : this.toolMode === 'texture'
-              ? this.textureTool
-              : this.toolMode === 'entity'
-                ? this.entityTool
-                : this.selectTool;
+          : this.toolMode === 'mirror'
+            ? this.mirrorTool
+            : this.toolMode === 'vertex' || this.toolMode === 'face'
+              ? this.vertexTool
+              : this.toolMode === 'texture'
+                ? this.textureTool
+                : this.toolMode === 'entity'
+                  ? this.entityTool
+                  : this.selectTool;
     const output = tool.pointer(event);
     for (const command of output.commands) {
       try {
@@ -1384,12 +1403,34 @@ export class EditorApp {
 
   /** The Clip tool's persistent guide text for the viewport (T3.6). */
   clipGuideText(): string {
-    return this.clipTool.guideText();
+    return this.toolMode === 'mirror' ? this.mirrorTool.guideText() : this.clipTool.guideText();
   }
 
   /** Feeds Enter, Tab and Escape to the Clip tool without intercepting ordinary shortcuts. */
   clipKey(key: string): ToolOutput {
     const output = this.clipTool.key(key);
+    for (const command of output.commands) {
+      try {
+        this.executeCommand(command);
+      } catch (error) {
+        this.log('warning', error instanceof Error ? error.message : String(error));
+        break;
+      }
+    }
+    if (output.selection) {
+      this.setSelection(output.selection);
+    }
+    return output;
+  }
+
+  /** The Mirror tool's persistent guide text for the viewport (T375.9). */
+  mirrorGuideText(): string {
+    return this.mirrorTool.guideText();
+  }
+
+  /** Feeds Enter, Tab and Escape to the Mirror tool (T375.9). */
+  mirrorKey(key: string): ToolOutput {
+    const output = this.mirrorTool.key(key);
     for (const command of output.commands) {
       try {
         this.executeCommand(command);

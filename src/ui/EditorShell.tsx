@@ -1007,12 +1007,13 @@ export function EditorShell(props: EditorShellProps) {
         return;
       }
       if (
-        app.activeTool === 'clip' &&
+        (app.activeTool === 'clip' || app.activeTool === 'mirror') &&
         (event.key === 'Enter' || event.key === 'Tab' || event.key === 'Escape') &&
         !pointerLocked
       ) {
         event.preventDefault();
-        const output = app.clipKey(event.key);
+        const output =
+          app.activeTool === 'mirror' ? app.mirrorKey(event.key) : app.clipKey(event.key);
         renderer.setToolPreview(output.preview ?? [], output.invalid ?? []);
         if (output.guide !== undefined) {
           setClipGuide(output.guide ?? null);
@@ -1238,6 +1239,7 @@ export function EditorShell(props: EditorShellProps) {
         (action === 'tool-select' ||
           action === 'tool-brush' ||
           action === 'tool-clip' ||
+          action === 'tool-mirror' ||
           action === 'tool-vertex-edge' ||
           action === 'tool-face' ||
           action === 'tool-texture' ||
@@ -1254,17 +1256,19 @@ export function EditorShell(props: EditorShellProps) {
               ? 'brush'
               : action === 'tool-clip'
                 ? 'clip'
-                : action === 'tool-vertex-edge'
-                  ? 'vertex'
-                  : action === 'tool-face'
-                    ? 'face'
-                    : action === 'tool-entity'
-                      ? 'entity'
-                      : action === 'tool-rotate'
-                        ? 'rotate'
-                        : action === 'tool-scale'
-                          ? 'scale'
-                          : 'texture',
+                : action === 'tool-mirror'
+                  ? 'mirror'
+                  : action === 'tool-vertex-edge'
+                    ? 'vertex'
+                    : action === 'tool-face'
+                      ? 'face'
+                      : action === 'tool-entity'
+                        ? 'entity'
+                        : action === 'tool-rotate'
+                          ? 'rotate'
+                          : action === 'tool-scale'
+                            ? 'scale'
+                            : 'texture',
         );
         return;
       }

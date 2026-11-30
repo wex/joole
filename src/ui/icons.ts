@@ -6,6 +6,7 @@ import chevronRightIcon from 'lucide-static/icons/chevron-right.svg?raw';
 import circleUserIcon from 'lucide-static/icons/circle-user.svg?raw';
 import fileInputIcon from 'lucide-static/icons/file-input.svg?raw';
 import folderOpenIcon from 'lucide-static/icons/folder-open.svg?raw';
+import flipHorizontalIcon from 'lucide-static/icons/flip-horizontal-2.svg?raw';
 import gridIcon from 'lucide-static/icons/grid-3x3.svg?raw';
 import lockIcon from 'lucide-static/icons/lock.svg?raw';
 import maximizeIcon from 'lucide-static/icons/maximize-2.svg?raw';
@@ -44,6 +45,7 @@ export const icons = {
   clip: normalize(clipIcon),
   csgSubtract: normalize(csgSubtractIcon),
   fileInput: normalize(fileInputIcon),
+  mirror: normalize(flipHorizontalIcon),
   folderOpen: normalize(folderOpenIcon),
   grid: normalize(gridIcon),
   hollow: normalize(hollowIcon),

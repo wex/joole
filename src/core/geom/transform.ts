@@ -1,6 +1,7 @@
 import type { BrushNode, Result, Vec3 } from '@core/types/index';
 import { analyzeBrush, validateBrush } from './brush';
 import { mat4ApplyPoint, type Mat4 } from './mat4';
+import { dot, normalize, sub } from './vec3';
 
 export type TransformError = 'invalid-brush';
 
@@ -68,6 +69,37 @@ export function flipBrush(
         points: [flip(face.points[0]), flip(face.points[2]), flip(face.points[1])],
       };
     }),
+  };
+  return validateBrush(analyzeBrush(next)).valid
+    ? { ok: true, value: next }
+    : { ok: false, error: 'invalid-brush' };
+}
+
+/**
+ * Mirrors the brush across an arbitrary plane through `planePoint` with the
+ * normal `planeNormal` (T375.9). Like flipBrush, two face points swap so the
+ * winding and the outward normals survive the reflection.
+ */
+export function reflectBrush(
+  brush: BrushNode,
+  planePoint: Vec3,
+  planeNormal: Vec3,
+): Result<BrushNode, TransformError> {
+  const n = normalize(planeNormal);
+  const reflect = (point: Vec3): Vec3 => {
+    const d = dot(sub(point, planePoint), n);
+    return [
+      noNegZero(point[0] - 2 * d * n[0]),
+      noNegZero(point[1] - 2 * d * n[1]),
+      noNegZero(point[2] - 2 * d * n[2]),
+    ];
+  };
+  const next: BrushNode = {
+    ...brush,
+    faces: brush.faces.map((face) => ({
+      ...face,
+      points: [reflect(face.points[0]), reflect(face.points[2]), reflect(face.points[1])],
+    })),
   };
   return validateBrush(analyzeBrush(next)).valid
     ? { ok: true, value: next }

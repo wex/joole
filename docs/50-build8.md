@@ -25,7 +25,7 @@
 | T375.6  | Texture bookmarks — done                                | T375.0     |
 | T375.7  | Entity display toggle — done                            | T375.0     |
 | T375.8  | View depth clipping — done                              | T375.0     |
-| T375.9  | Plane mirror mode                                       | T375.0     |
+| T375.9  | Plane mirror mode — done                                | T375.0     |
 | T375.10 | Fly speed setting + rebindable fly keys                 | T375.0     |
 | T375.11 | Animated textures                                       | T375.0     |
 | T375.12 | Orbit navigation                                        | T375.0     |

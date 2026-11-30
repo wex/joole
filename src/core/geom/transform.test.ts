@@ -12,7 +12,7 @@ import {
   mat4Translation,
 } from './mat4';
 import { analyzeBrush, validateBrush } from './brush';
-import { snapBrushToGrid, transformBrush } from './transform';
+import { reflectBrush, snapBrushToGrid, transformBrush } from './transform';
 import { makeBox } from './__tests__/helpers';
 
 function expectVecClose(actual: Vec3, expected: Vec3, precision = 8): void {
@@ -214,5 +214,44 @@ describe('rotate90Brush', () => {
       ),
       { numRuns: 50 },
     );
+  });
+});
+
+describe('reflectBrush (T375.9)', () => {
+  it('mirrors a box across a vertical diagonal plane, preserving validity', () => {
+    const box = makeBox([0, 0, 0], [64, 32, 16]);
+    // Plane x = y through the origin: the normal is (1,-1,0)/sqrt2.
+    const result = reflectBrush(box, [0, 0, 0], [1, -1, 0]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const aabb = analyzeBrush(result.value).aabb!;
+    // The reflection across x=y swaps the coordinates: (64,32) maps to (32,64).
+    expect(aabb.min[0]).toBeCloseTo(0, 6);
+    expect(aabb.max[0]).toBeCloseTo(32, 6);
+    expect(aabb.min[1]).toBeCloseTo(0, 6);
+    expect(aabb.max[1]).toBeCloseTo(64, 6);
+    expect(aabb.min[2]).toBeCloseTo(0, 6);
+    expect(aabb.max[2]).toBeCloseTo(16, 6);
+  });
+
+  it('double reflection is the identity', () => {
+    const box = makeBox([8, 16, 0], [72, 48, 32]);
+    const plane: [number, number, number] = [100, 0, 0];
+    const normal: [number, number, number] = [1, 0, 0];
+    const once = reflectBrush(box, plane, normal);
+    expect(once.ok).toBe(true);
+    if (!once.ok) return;
+    const twice = reflectBrush(once.value, plane, normal);
+    expect(twice.ok).toBe(true);
+    if (!twice.ok) return;
+    expect(analyzeBrush(twice.value).aabb).toEqual(analyzeBrush(box).aabb);
+  });
+
+  it('rejects a reflection that degenerates the brush', () => {
+    // A zero-height degenerate input stays rejected rather than producing
+    // broken geometry.
+    const flat = makeBox([0, 0, 0], [64, 64, 0]);
+    const result = reflectBrush(flat, [0, 0, 0], [0, 0, 1]);
+    expect(result.ok).toBe(false);
   });
 });

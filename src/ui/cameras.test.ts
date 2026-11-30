@@ -216,7 +216,7 @@ describe('view depth adjustment (T375.8)', () => {
     const controller = new CameraController(() => {});
     controller.adjustDepth('top', -1);
     controller.adjustDepth('top', -1);
-    const rects = new Map([['top', { x: 0, y: 0, width: 100, height: 100 }] as never]);
+    const rects: never = new Map([['top', { x: 0, y: 0, width: 100, height: 100 }]]) as never;
     controller.frame({ min: [0, 0, 0], max: [64, 64, 64] }, rects);
     expect(controller.depthOf('top')).toBe(16384);
   });
