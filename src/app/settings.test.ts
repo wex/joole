@@ -18,6 +18,16 @@ describe('hollowThickness (T375.2)', () => {
   });
 });
 
+describe('rotationSnap (T375.3)', () => {
+  it('defaults to 15 and accepts zero as snap-off', () => {
+    expect(parseSettings(null).rotationSnap).toBe(15);
+    expect(parseSettings({ rotationSnap: 45 }).rotationSnap).toBe(45);
+    expect(parseSettings({ rotationSnap: 0 }).rotationSnap).toBe(0);
+    expect(parseSettings({ rotationSnap: -5 }).rotationSnap).toBe(15);
+    expect(parseSettings({ rotationSnap: 200 }).rotationSnap).toBe(15);
+  });
+});
+
 describe('settings (T1.12)', () => {
   it('falls back to the defaults for missing and invalid values', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);

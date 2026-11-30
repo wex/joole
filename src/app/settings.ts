@@ -32,6 +32,8 @@ export interface EditorSettings {
   readonly wheelStep: number;
   /** The wall thickness hollow operations use, in units (T375.2). */
   readonly hollowThickness: number;
+  /** The rotation snap angle in degrees; zero disables snapping (T375.3). */
+  readonly rotationSnap: number;
   /** The mouse-look sensitivity in degrees per pixel (T1.15). */
   readonly mouseLookSensitivity: number;
   /** The tool overlay is visible (T1.16). */
@@ -75,6 +77,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   groupCsgResults: true,
   handleSize: 14,
   hollowThickness: 8,
+  rotationSnap: 15,
   toolbarScale: 1,
   texturePreview: true,
   bottomCollapsed: true,
@@ -117,6 +120,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   groupCsgResults: (value) => typeof value === 'boolean',
   handleSize: num(7, 28),
   hollowThickness: num(1, 64),
+  rotationSnap: num(0, 180),
   toolbarScale: num(1, 3),
   texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',

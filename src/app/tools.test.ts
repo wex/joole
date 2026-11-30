@@ -1076,6 +1076,57 @@ describe('SelectTool rotate behavior (T3.3)', () => {
     expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
   });
 
+  it('a configured snap angle applies instead of 15 degrees (T375.3)', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => false,
+      () => {},
+      () => false,
+      () => null,
+      undefined,
+      () => 45,
+    );
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    // 20 degrees rounds to 0 at a 45-degree snap: nothing rotates.
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), up(x1, y1)]);
+    expect(commands).toHaveLength(0);
+    // Dragging to 40 rounds to 45.
+    const [x2, y2] = atAngle(40);
+    const commands2 = runScript(tool, [down(x0, y0), move(x2, y2), up(x2, y2)]);
+    const next = applyCommands(doc, commands2);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(45);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('a zero snap angle disables snapping entirely (T375.3)', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => false,
+      () => {},
+      () => false,
+      () => null,
+      undefined,
+      () => 0,
+    );
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), up(x1, y1)]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(20);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
   it('Alt disables snapping for the drag', () => {
     const doc = docWithRect();
     const tool = new SelectTool(() => doc, 8);

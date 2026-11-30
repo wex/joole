@@ -186,6 +186,7 @@ updateTargetLinks();
 document.documentElement.dataset.theme = settings.theme;
 app.setCsgGrouping(settings.groupCsgResults);
 app.setHandleSize(settings.handleSize);
+if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = settings.rotationSnap;
 renderer.setHandleSize(settings.handleSize);
 if (typeof settings?.gridSize === 'number') app.setGridSize(settings.gridSize);
 renderer.setGridSize(app.gridSize);
@@ -325,6 +326,7 @@ mountEditorShell(
       theme: settings.theme,
       wheelStep: settings.wheelStep,
       hollowThickness: settings.hollowThickness,
+      rotationSnap: settings.rotationSnap,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,

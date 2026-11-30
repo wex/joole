@@ -266,6 +266,7 @@ export class EditorApp {
       () => this.groupPick,
       () => this.scopeId,
       (node) => this.entityVisualBounds(node),
+      () => this.rotationSnapDegrees,
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -345,6 +346,9 @@ export class EditorApp {
   get textureCount(): number {
     return this.textures;
   }
+
+  /** The rotation snap angle in degrees (T375.3); zero disables snapping. */
+  rotationSnapDegrees = 15;
 
   get gridSize(): number {
     return this.grid;

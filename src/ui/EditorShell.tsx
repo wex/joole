@@ -71,6 +71,7 @@ export interface EditorShellProps {
     readonly theme: 'dark' | 'light';
     readonly wheelStep: number;
     readonly hollowThickness: number;
+    readonly rotationSnap: number;
     readonly mouseLookSensitivity: number;
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
@@ -234,6 +235,7 @@ export function EditorShell(props: EditorShellProps) {
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
+  const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [mouseLook, setMouseLook] = createSignal(initialSettings?.mouseLookSensitivity ?? 0.15);
   const [showToolOverlay, setShowToolOverlay] = createSignal(
     initialSettings?.showToolOverlay ?? true,
@@ -266,6 +268,10 @@ export function EditorShell(props: EditorShellProps) {
     if (typeof partial['wheelStep'] === 'number') setWheelStep(partial['wheelStep']);
     if (typeof partial['hollowThickness'] === 'number')
       setHollowThickness(partial['hollowThickness']);
+    if (typeof partial['rotationSnap'] === 'number') {
+      setRotationSnap(partial['rotationSnap']);
+      app.rotationSnapDegrees = partial['rotationSnap'];
+    }
     if (typeof partial['mouseLookSensitivity'] === 'number') {
       setMouseLook(partial['mouseLookSensitivity']);
     }
@@ -1943,6 +1949,7 @@ export function EditorShell(props: EditorShellProps) {
             theme: theme(),
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
+            rotationSnap: rotationSnap(),
             mouseLookSensitivity: mouseLook(),
             gridSize: gridSize(),
             thumbSize: thumbSize(),

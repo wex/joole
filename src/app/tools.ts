@@ -1026,6 +1026,7 @@ export class SelectTool {
     private readonly groupPick: () => boolean = () => false,
     private readonly scope: () => Id | null = () => null,
     private readonly entityLocalBounds: EntityLocalBoundsProvider = defaultEntityLocalBounds,
+    private readonly rotationSnap: () => number = () => 15,
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -1523,7 +1524,10 @@ export class SelectTool {
       // add up instead of snapping back to zero and long drags do not drift.
       // Alt disables snapping for the event.
       this.mode.raw += frame;
-      const target = event.alt ? this.mode.raw : Math.round(this.mode.raw / 15) * 15;
+      // The snap angle is configurable (T375.3); zero disables snapping.
+      const snap = this.rotationSnap();
+      const target =
+        event.alt || snap <= 0 ? this.mode.raw : Math.round(this.mode.raw / snap) * snap;
       const degrees = target - this.mode.applied;
       if (Math.abs(degrees) < 1e-9) {
         return { commands: [] };

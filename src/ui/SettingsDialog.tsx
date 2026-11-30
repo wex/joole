@@ -22,6 +22,7 @@ export interface SettingsDialogValues {
   readonly theme: 'dark' | 'light';
   readonly wheelStep: number;
   readonly hollowThickness: number;
+  readonly rotationSnap: number;
   readonly mouseLookSensitivity: number;
   readonly gridSize: number;
   readonly thumbSize: number;
@@ -519,6 +520,20 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onChange={(event) => {
                   const value = Number(event.currentTarget.value);
                   if (value >= 1 && value <= 64) props.onChange({ hollowThickness: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Rotation snap</span>
+              <input
+                type="number"
+                min="0"
+                max="180"
+                step="1"
+                value={props.values.rotationSnap}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
                 }}
               />
             </label>
