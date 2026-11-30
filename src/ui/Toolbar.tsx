@@ -34,6 +34,7 @@ export interface ToolbarProps {
   readonly onHollow: (direction: 'inward' | 'outward') => void;
   readonly onFlip: (axis: 0 | 1 | 2) => void;
   readonly onMirror: (axis: 0 | 1 | 2) => void;
+  readonly onAlign: (mode: 'center' | 'left' | 'right' | 'bottom' | 'top') => void;
   readonly onRotate90: () => void;
   readonly onApplyTexture: () => void;
   readonly onFitTexture: () => void;
@@ -278,6 +279,51 @@ export function Toolbar(props: ToolbarProps) {
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onRotate90)}>
                 Rotate 90°
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => choose(() => props.onAlign('center'))}
+              >
+                Align Center
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => choose(() => props.onAlign('top'))}
+              >
+                Align Top
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => choose(() => props.onAlign('bottom'))}
+              >
+                Align Bottom
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => choose(() => props.onAlign('left'))}
+              >
+                Align Left
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => choose(() => props.onAlign('right'))}
+              >
+                Align Right
               </button>
             </li>
             <li role="none">

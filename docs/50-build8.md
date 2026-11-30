@@ -21,7 +21,7 @@
 | T375.2  | Configurable hollow wall thickness — done               | T375.0     |
 | T375.3  | Configurable rotation snap — done                       | T375.0     |
 | T375.4  | Shift-drag axis constraint — done                       | T375.0     |
-| T375.5  | Align selection to grid                                 | T375.0     |
+| T375.5  | Align selection to grid — done                          | T375.0     |
 | T375.6  | Texture bookmarks                                       | T375.0     |
 | T375.7  | Entity display toggle                                   | T375.0     |
 | T375.8  | View depth clipping                                     | T375.0     |

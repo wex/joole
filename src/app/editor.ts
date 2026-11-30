@@ -1,4 +1,4 @@
-import { analyzeBrush, SPHERE_SIDE_PRESETS } from '@core/geom/index';
+import { analyzeBrush, mat4Translation, SPHERE_SIDE_PRESETS } from '@core/geom/index';
 import { stepTextureFocus as stepFocus, textureFocus as resolveFocus } from './textureFocus';
 import {
   reparentNodePatch,
@@ -22,6 +22,7 @@ import {
 } from '@core/formats/index';
 import q2defText from '../game/q2/q2.def?raw';
 import { convertBrushesToEntityPatch } from './entities';
+import { createTransformCommand } from './transformCommands';
 import {
   entityPanelState,
   renameEntityPropPatch,
@@ -1091,6 +1092,53 @@ export class EditorApp {
       this.log('warning', `CSG Intersect failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /**
+   * Snaps the selection bounding box onto the nearest grid line (T375.5):
+   * `center` aligns the bbox centre in both of the view's axes, the edge
+   * modes align just that edge in its axis. The 3D view uses the top-view
+   * axes. One undo step; a no-op when already aligned.
+   */
+  alignSelection(
+    mode: 'center' | 'left' | 'right' | 'bottom' | 'top',
+    view: 'xy' | 'xz' | 'yz' | '3d' = 'xy',
+  ): boolean {
+    if (this.selection.size === 0) {
+      this.log('warning', 'Align needs a selection.');
+      return false;
+    }
+    const box = this.selectionBounds();
+    if (!box) return false;
+    const axes: [number, number] = view === 'xz' ? [0, 2] : view === 'yz' ? [1, 2] : [0, 1];
+    const grid = this.gridSize;
+    const delta: [number, number, number] = [0, 0, 0];
+    const snapDelta = (value: number): number => Math.round(value / grid) * grid - value;
+    if (mode === 'center') {
+      for (const axis of axes) {
+        const centre = (box.min[axis]! + box.max[axis]!) / 2;
+        delta[axis] = snapDelta(centre);
+      }
+    } else {
+      // left/bottom are the smaller edge of the first/second plane axis,
+      // right/top the larger — matching the screen orientation of the views.
+      const horizontal = mode === 'left' || mode === 'right';
+      const axis = horizontal ? axes[0]! : axes[1]!;
+      const useMax = mode === 'right' || mode === 'top';
+      const edge = useMax ? box.max[axis]! : box.min[axis]!;
+      delta[axis] = snapDelta(edge);
+    }
+    if (delta.every((v) => v === 0)) {
+      this.log('info', 'Selection is already aligned to the grid.');
+      return true;
+    }
+    this.executeCommand(
+      createTransformCommand(`Align ${mode}`, [...this.selection], mat4Translation(delta), {
+        textureLock: this.textureLock,
+      }),
+    );
+    this.log('ok', `Aligned the selection ${mode} to the grid.`);
+    return true;
   }
 
   hollowSelection(direction: 'inward' | 'outward', thickness = 8): boolean {

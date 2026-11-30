@@ -181,6 +181,7 @@ The **Edit** menu contains the brush and texture operations that do not have ded
 - **Hollow Inward**
 - **Hollow Outward**
 - **Flip X**, **Flip Y**, **Flip Z**
+- **Align Center/Top/Bottom/Left/Right** — snap the selection bounding box's centre or the named edge onto the nearest grid line in the active view's axes, moving the whole selection by the difference. Useful for repairing geometry that drifted off the grid. The 3D view falls back to the top view's axes.
 - **Mirror X**, **Mirror Y**, **Mirror Z**
 - **Rotate 90°**
 - **Apply Texture**

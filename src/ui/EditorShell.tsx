@@ -1480,6 +1480,10 @@ export function EditorShell(props: EditorShellProps) {
         onHollow={(direction) => app.hollowSelection(direction, hollowThickness())}
         onFlip={(axis) => app.flipSelection(axis)}
         onMirror={(axis) => app.mirrorSelection(axis)}
+        onAlign={(mode) => {
+          const view = activeView();
+          app.alignSelection(mode, view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side']);
+        }}
         onRotate90={() => app.rotate90Selection()}
         onApplyTexture={() => app.applyCurrentTexture()}
         onFitTexture={() => app.fitTextures()}

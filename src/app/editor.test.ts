@@ -76,6 +76,67 @@ describe('EditorApp brush primitives', () => {
   });
 });
 
+describe('EditorApp align to grid (T375.5)', () => {
+  const setup = (
+    app: InstanceType<typeof import('./editor').EditorApp>,
+    min: number[],
+    max: number[],
+  ) => {
+    const box = { ...makeBox([min[0]!, min[1]!, min[2]!], [max[0]!, max[1]!, max[2]!]), id: 'box' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection(['box']);
+  };
+
+  it('align center snaps the bbox centre onto the grid in both view axes', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [3, 5, 0], [67, 69, 64]);
+    expect(app.alignSelection('center', 'xy')).toBe(true);
+    const brush = app.document.nodes.get('box')!;
+    const aabb = analyzeBrush(brush as BrushNode).aabb!;
+    // centre x/y land on grid lines: 35→32+? centre was (35, 37); nearest 40/40 or 32/32.
+    expect(((aabb.min[0]! + aabb.max[0]!) / 2) % 8).toBeCloseTo(0, 6);
+    expect(((aabb.min[1]! + aabb.max[1]!) / 2) % 8).toBeCloseTo(0, 6);
+    // z untouched
+    expect(aabb.min[2]).toBeCloseTo(0, 9);
+  });
+
+  it('align left snaps only the x-min edge in the xy view', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [3, 5, 0], [67, 69, 64]);
+    expect(app.alignSelection('left', 'xy')).toBe(true);
+    const brush = app.document.nodes.get('box')!;
+    const aabb = analyzeBrush(brush as BrushNode).aabb!;
+    expect(aabb.min[0]! % 8).toBeCloseTo(0, 6);
+    expect(aabb.min[1]).toBeCloseTo(5, 9);
+  });
+
+  it('align top snaps the second axis max edge', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [0, 5, 0], [64, 69, 64]);
+    expect(app.alignSelection('top', 'xy')).toBe(true);
+    const brush = app.document.nodes.get('box')!;
+    const aabb = analyzeBrush(brush as BrushNode).aabb!;
+    expect(aabb.max[1]! % 8).toBeCloseTo(0, 6);
+  });
+
+  it('an already aligned selection is a no-op without a command', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [0, 0, 0], [64, 64, 64]);
+    const before = app.document;
+    expect(app.alignSelection('center', 'xy')).toBe(true);
+    expect(app.document).toBe(before);
+  });
+
+  it('warns without a selection', () => {
+    const { app } = makeApp();
+    expect(app.alignSelection('center', 'xy')).toBe(false);
+  });
+});
+
 describe('EditorApp', () => {
   it('opens a valid map, reports it and emits a document event', async () => {
     const { app } = makeApp();
