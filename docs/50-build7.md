@@ -72,7 +72,7 @@ The owner clarified the Phase-3.5 scope as follows.
 | WP    | Commit feature                                          | Depends on  |
 | ----- | ------------------------------------------------------- | ----------- |
 | T35.0 | Phase-3.5 scope and build-7 work order                  | –           |
-| T35.1 | Scale-mode dots lag fix                                 | T35.0       |
+| T35.1 | Scale-mode dots lag fix — done                          | T35.0       |
 | T35.2 | Texture properties auto-apply live per keystroke        | T35.0       |
 | T35.3 | Face-to-face stepping wrap                              | T35.0       |
 | T35.4 | Texture preview size and persisted toggle               | T35.0       |
