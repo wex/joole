@@ -1285,6 +1285,79 @@ describe('SelectTool scale behavior (T3.4)', () => {
     expect(halved).toBe(true);
   });
 
+  it('mid-drag handle dots reflect the drag-preview bounds, not the pre-drag document (T35.1)', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    tool.pointer(down(64, 64));
+    const out = tool.pointer(move(32, 32));
+    // The move emits a command halving the box in x/y. The handles in the
+    // same output must describe the box the command produces: a corner at
+    // the drag target (32,32) and no corner left at (64,64). Emitting the
+    // pre-command document bounds is the T15.3-class lag.
+    expect(out.commands.length).toBeGreaterThan(0);
+    expect(out.handles).toBeDefined();
+    const atTarget = out.handles!.filter(
+      (h) => Math.abs(h.point[0]! - 32) < 1e-6 && Math.abs(h.point[1]! - 32) < 1e-6,
+    );
+    const atOriginal = out.handles!.filter(
+      (h) => Math.abs(h.point[0]! - 64) < 1e-6 && Math.abs(h.point[1]! - 64) < 1e-6,
+    );
+    expect(atTarget.length).toBeGreaterThan(0);
+    expect(atOriginal).toHaveLength(0);
+  });
+
+  it('the dragged scale handle stays active at its moving position (T35.1)', () => {
+    const doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    tool.pointer(down(64, 64));
+    const out = tool.pointer(move(32, 32));
+    const active = out.handles!.filter((h) => h.state === 2);
+    expect(active.length).toBeGreaterThan(0);
+    for (const dot of active) {
+      expect(Math.abs(dot.point[0]! - 32)).toBeLessThan(1e-6);
+      expect(Math.abs(dot.point[1]! - 32)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('handles track the document across a multi-step drag (T35.1)', () => {
+    // Simulates the application loop: every emitted command is applied and
+    // the patch fed back to the tool before the next event.
+    let doc = docWithBox();
+    const tool = new SelectTool(() => doc, 8);
+    tool.behavior = 'scale';
+    selectBox(tool);
+    tool.pointer(down(64, 64));
+    for (const [x, y] of [
+      [48, 48],
+      [32, 32],
+    ] as const) {
+      const out = tool.pointer(move(x, y));
+      for (const command of out.commands) {
+        const patch = command.run(doc);
+        doc = applyPatch(doc, patch);
+        tool.applyPatch(doc, patch);
+      }
+      // Every emitted handle must sit inside or on the bounds the document
+      // will have after this step's commands — never outside them.
+      const box = analyzeBrush(doc.nodes.get('box') as BrushNode).aabb!;
+      for (const h of out.handles!) {
+        expect(h.point[0]!).toBeGreaterThanOrEqual(box.min[0]! - 1e-6);
+        expect(h.point[0]!).toBeLessThanOrEqual(box.max[0]! + 1e-6);
+        expect(h.point[1]!).toBeGreaterThanOrEqual(box.min[1]! - 1e-6);
+        expect(h.point[1]!).toBeLessThanOrEqual(box.max[1]! + 1e-6);
+      }
+      // The corner opposite the anchor is exactly the drag target.
+      const corner = out.handles!.find(
+        (h) => Math.abs(h.point[0]! - x) < 1e-6 && Math.abs(h.point[1]! - y) < 1e-6,
+      );
+      expect(corner).toBeDefined();
+    }
+  });
+
   it('scale behavior drags on the object body do not move it', () => {
     const doc = docWithBox();
     const tool = new SelectTool(() => doc, 8);

@@ -240,6 +240,91 @@ describe('chooseTexture (T1.1)', () => {
   });
 });
 
+describe('texture property live-apply (T35.2)', () => {
+  it('applies the complete property set with the edited field overridden', () => {
+    const app = makeApp();
+    addBox(app);
+    app.setSelection(new Set(['target']));
+    expect(app.applyTexturePropertyLive('rotation', 45)).toBe(true);
+    for (const face of brush(app).faces) {
+      expect(face.tex.rotation).toBe(45);
+      expect(face.tex.scale).toEqual([1, 1]);
+      expect(face.tex.offset).toEqual([0, 0]);
+    }
+  });
+
+  it('invalid intermediate input is a silent no-op', () => {
+    const app = makeApp();
+    addBox(app);
+    app.setSelection(new Set(['target']));
+    const before = JSON.stringify(brush(app).faces.map((f) => f.tex));
+    expect(app.applyTexturePropertyLive('scaleX', Number.NaN)).toBe(false);
+    expect(app.applyTexturePropertyLive('scaleX', 0)).toBe(false);
+    expect(JSON.stringify(brush(app).faces.map((f) => f.tex))).toBe(before);
+    expect(app.canUndo).toBe(true); // only the brush creation is undoable
+    app.undo();
+    expect(app.document.nodes.has('target')).toBe(false);
+  });
+
+  it('continuous editing of one field on the same targets coalesces into one undo step', () => {
+    const app = makeApp();
+    addBox(app);
+    app.setSelection(new Set(['target']));
+    // Typing "1" then "12" in one field: two commands, one undo step.
+    app.applyTexturePropertyLive('offsetX', 1);
+    app.applyTexturePropertyLive('offsetX', 12);
+    expect(brush(app).faces[0]!.tex.offset[0]).toBe(12);
+    app.undo();
+    expect(brush(app).faces[0]!.tex.offset[0]).toBe(0);
+    expect(app.document.nodes.has('target')).toBe(true);
+  });
+
+  it('switching fields starts a new undo step', () => {
+    const app = makeApp();
+    addBox(app);
+    app.setSelection(new Set(['target']));
+    app.applyTexturePropertyLive('offsetX', 8);
+    app.applyTexturePropertyLive('rotation', 45);
+    app.undo();
+    expect(brush(app).faces[0]!.tex.rotation).toBe(0);
+    expect(brush(app).faces[0]!.tex.offset[0]).toBe(8);
+    app.undo();
+    expect(brush(app).faces[0]!.tex.offset[0]).toBe(0);
+  });
+
+  it('edits on different target sets do not coalesce', () => {
+    const app = makeApp();
+    addBox(app);
+    app.setSelection(new Set(['target']));
+    app.applyTexturePropertyLive('offsetX', 8);
+    // A different target set (a picked face) must not merge into the same step.
+    app.setToolMode('texture');
+    clickFace(app);
+    app.applyTexturePropertyLive('offsetX', 16);
+    // The single-face edit is its own undo step: undoing it reverts only the
+    // picked face's extra edit, leaving the all-faces 8 intact. Had the two
+    // coalesced, one undo would have reverted everything to 0.
+    app.undo();
+    for (const face of brush(app).faces) {
+      expect(face.tex.offset[0]).toBe(8);
+    }
+    app.undo();
+    for (const face of brush(app).faces) {
+      expect(face.tex.offset[0]).toBe(0);
+    }
+  });
+
+  it('does not coalesce an invalid no-op into the undo chain', () => {
+    const app = makeApp();
+    addBox(app);
+    app.setSelection(new Set(['target']));
+    app.applyTexturePropertyLive('offsetX', 8);
+    expect(app.applyTexturePropertyLive('offsetX', Number.NaN)).toBe(false);
+    app.undo();
+    expect(brush(app).faces[0]!.tex.offset[0]).toBe(0);
+  });
+});
+
 describe('faceHighlightPolygons (T1.3)', () => {
   it('returns the picked face polygons only in the texture tool', () => {
     const app = makeApp();

@@ -52,8 +52,8 @@ async function pickMapFile(): Promise<File | null> {
       multiple: false,
       types: [
         {
-          description: 'Quake 2 maps',
-          accept: { 'text/plain': ['.map'] },
+          description: 'Quake maps',
+          accept: { 'text/plain': ['.map', '.qle', '.json'] },
         },
       ],
     });
@@ -329,6 +329,7 @@ mountEditorShell(
       groupCsgResults: settings.groupCsgResults,
       handleSize: settings.handleSize,
       toolbarScale: settings.toolbarScale,
+      texturePreview: settings.texturePreview,
       bottomCollapsed: settings.bottomCollapsed,
       layout: settings.layout,
       layouts: settings.layouts,

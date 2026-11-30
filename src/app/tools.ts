@@ -1396,9 +1396,9 @@ export class SelectTool {
    * edge midpoints in every orthographic view. The hovered or dragged handle
    * is marked by its plane-axes coordinates.
    */
-  scaleHandleDots(): readonly { point: Vec3; state: 0 | 1 | 2 }[] {
+  scaleHandleDots(boundsOverride?: Aabb): readonly { point: Vec3; state: 0 | 1 | 2 }[] {
     if (this.behavior !== 'scale' || this.selected.size === 0) return [];
-    const bounds = boundsOf(this.doc, this.selected, this.entityLocalBounds);
+    const bounds = boundsOverride ?? boundsOf(this.doc, this.selected, this.entityLocalBounds);
     if (!bounds) return [];
     const out: { point: Vec3; state: 0 | 1 | 2 }[] = [];
     const marked = this.scaleDragHandle ?? this.scaleHover;
@@ -1573,8 +1573,28 @@ export class SelectTool {
       }
       this.mode.current = target;
       this.dragChanged = true;
+      // The handle dots must describe the bounds this step's command
+      // produces, not the document before the command runs — otherwise they
+      // lag one drag step behind the scaling geometry (T35.1, the same
+      // class T15.3 fixed for vertex dots). Scaling is axis-aligned around
+      // the anchor with positive factors, so the scaled bounds are exact.
+      // The dragged handle sits at the target after the step, so the active
+      // highlight follows it there.
+      let handles: readonly { point: Vec3; state: 0 | 1 | 2 }[] | undefined;
+      if (this.behavior === 'scale') {
+        const before = boundsOf(this.doc, this.selected, this.entityLocalBounds);
+        if (before) {
+          const scaled: Aabb = { min: [...before.min] as Vec3, max: [...before.max] as Vec3 };
+          for (const axis of this.mode.axes) {
+            scaled.min[axis] = anchor[axis]! + (before.min[axis]! - anchor[axis]!) * factors[axis]!;
+            scaled.max[axis] = anchor[axis]! + (before.max[axis]! - anchor[axis]!) * factors[axis]!;
+          }
+          this.scaleDragHandle = target;
+          handles = this.scaleHandleDots(scaled);
+        }
+      }
       return {
-        ...(this.behavior === 'scale' ? { handles: this.scaleHandleDots() } : {}),
+        ...(handles ? { handles } : {}),
         commands: [
           createTransformCommand(
             'Scale selection',

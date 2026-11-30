@@ -10,6 +10,9 @@ export interface PropertiesPanelProps {
   readonly gameOpen: boolean;
   /** Bumped by the shell on selection/document/tool events; re-reads the app. */
   readonly version: () => number;
+  /** The texture preview is visible (T35.4); the toggle is persisted in settings. */
+  readonly texturePreview: boolean;
+  readonly onToggleTexturePreview: () => void;
 }
 
 const texPropFields = [
@@ -166,24 +169,46 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
             </button>
           </div>
         </Show>
-        <span class={styles.groupLabel}>Selection</span>
+        <div class={styles.selectionHeader}>
+          <span class={styles.groupLabel}>Selection</span>
+          <button
+            type="button"
+            class={styles.previewToggle}
+            data-testid="texture-preview-toggle"
+            title={props.texturePreview ? 'Hide the texture preview' : 'Show the texture preview'}
+            onClick={() => props.onToggleTexturePreview()}
+          >
+            {props.texturePreview ? 'Hide preview' : 'Show preview'}
+          </button>
+        </div>
         <Show
           when={textureNames().length > 0}
-          fallback={<div class={styles.previewEmpty}>No selection</div>}
-        >
-          <div class={styles.preview} data-testid="object-preview">
-            <Show
-              when={singleTexture()}
-              fallback={<span class={styles.multiple}>Multiple textures</span>}
-            >
-              {(name) => (
-                <>
-                  <canvas width={128} height={128} class={styles.previewCanvas} ref={drawPreview} />
-                  <span class={styles.previewLabel}>{name()}</span>
-                </>
-              )}
+          fallback={
+            <Show when={props.texturePreview}>
+              <div class={styles.previewEmpty}>No selection</div>
             </Show>
-          </div>
+          }
+        >
+          <Show when={props.texturePreview}>
+            <div class={styles.preview} data-testid="object-preview">
+              <Show
+                when={singleTexture()}
+                fallback={<span class={styles.multiple}>Multiple textures</span>}
+              >
+                {(name) => (
+                  <>
+                    <canvas
+                      width={128}
+                      height={128}
+                      class={styles.previewCanvas}
+                      ref={drawPreview}
+                    />
+                    <span class={styles.previewLabel}>{name()}</span>
+                  </>
+                )}
+              </Show>
+            </div>
+          </Show>
         </Show>
         <Show when={state()}>
           <>
@@ -233,6 +258,11 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
                       createEffect(
                         () => props.version(),
                         () => {
+                          // Live editing (T35.2): the field being typed in
+                          // keeps its raw text — rewriting it from the
+                          // document would clobber intermediate input and the
+                          // caret. On blur the display normalizes instead.
+                          if (document.activeElement === el) return;
                           const values = app.textureProperties();
                           if (values) {
                             el.value = String(values[field.key]);
@@ -240,32 +270,21 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
                         },
                       );
                     }}
+                    onInput={(event) => {
+                      const parsed = Number.parseFloat(event.currentTarget.value);
+                      app.applyTexturePropertyLive(field.key, parsed);
+                    }}
+                    onBlur={(event) => {
+                      const values = app.textureProperties();
+                      if (values) {
+                        event.currentTarget.value = String(values[field.key]);
+                      }
+                    }}
                   />
                 </label>
               )}
             </For>
-            <button
-              type="button"
-              class={styles.texPropApply}
-              data-testid="apply-texture-properties"
-              title="Copy the complete texture property set to every target face"
-              onClick={() => {
-                const read = (key: string) =>
-                  Number.parseFloat(
-                    (document.querySelector(`[data-testid=texprop-${key}]`) as HTMLInputElement)
-                      ?.value ?? '',
-                  );
-                app.applyTextureProperties({
-                  offsetX: read('offsetX'),
-                  offsetY: read('offsetY'),
-                  rotation: read('rotation'),
-                  scaleX: read('scaleX'),
-                  scaleY: read('scaleY'),
-                });
-              }}
-            >
-              Apply
-            </button>
+            <span class={styles.texPropHint}>Changes apply immediately.</span>
           </div>
         </Show>
         <span class={styles.groupLabel}>Status</span>

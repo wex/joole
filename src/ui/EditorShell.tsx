@@ -75,6 +75,7 @@ export interface EditorShellProps {
     readonly groupCsgResults: boolean;
     readonly handleSize: number;
     readonly toolbarScale?: number;
+    readonly texturePreview?: boolean;
     readonly bottomCollapsed: boolean;
     readonly layout?: unknown;
     readonly layouts?: unknown;
@@ -223,6 +224,7 @@ export function EditorShell(props: EditorShellProps) {
   const [propertiesCollapsed, setPropertiesCollapsed] = createSignal(
     initialSettings?.propertiesCollapsed ?? false,
   );
+  const [texturePreview, setTexturePreview] = createSignal(initialSettings?.texturePreview ?? true);
   const [texturesCollapsed, setTexturesCollapsed] = createSignal(
     initialSettings?.texturesCollapsed ?? false,
   );
@@ -276,6 +278,9 @@ export function EditorShell(props: EditorShellProps) {
     }
     if (typeof partial['toolbarScale'] === 'number') {
       setToolbarScale(partial['toolbarScale']);
+    }
+    if (typeof partial['texturePreview'] === 'boolean') {
+      setTexturePreview(partial['texturePreview']);
     }
     if (typeof partial['gridSize'] === 'number') app.setGridSize(partial['gridSize']);
     if (typeof partial['rightWidth'] === 'number') {
@@ -1379,6 +1384,12 @@ export function EditorShell(props: EditorShellProps) {
           mapName={mapName()}
           gameOpen={gameOpen()}
           version={panelVersion}
+          texturePreview={texturePreview()}
+          onToggleTexturePreview={() => {
+            const next = !texturePreview();
+            setTexturePreview(next);
+            reportSetting('texturePreview', next);
+          }}
         />
       </DockSection>
     ) : (
@@ -2013,7 +2024,7 @@ export function EditorShell(props: EditorShellProps) {
         ref={(el) => (mapInput = el)}
         class={styles.fileInput}
         type="file"
-        accept=".map,.joole.json"
+        accept=".map,.qle,.joole.json"
         aria-label="Choose map"
         data-testid="map-input"
         onChange={(event) => {

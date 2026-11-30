@@ -36,7 +36,7 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 
 1. Open Joole in a supported browser.
 2. Choose **File → Open Game Folder…** and select the Quake 2 installation directory — the directory that contains `baseq2/`. In browsers without a directory picker, use the folder upload fallback or **File → Open pak0.pak…** and select `baseq2/pak0.pak`.
-3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map.
+3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
 4. Edit in the four views. Press `B` and drag in Top, Front or Side to create a brush; press `S` and click a brush to select it.
 5. Save often with `Ctrl+S` (`Cmd+S` on macOS). This writes a `.joole.json` project, the primary lossless format.
 6. Use **File → Export .map…** when the map is needed by another editor or by external compile tools.
@@ -401,7 +401,7 @@ The same grid snapping, convexity checking and dashed-orange rejection feedback 
 The Texture tool selects individual faces in the 3D view.
 
 - Click a visible face to select it. Clicking the same single selected face again clears it.
-  The picked faces are highlighted in yellow: a translucent yellow fill in the 3D view and yellow outlines in the orthographic views, so the focused face stands out from the red selection. The ◀ ▶ row at the top of the Properties panel steps through the brush as a whole and each of its faces in turn, wrapping around at both ends: stepping onto `Face n` picks just that face, and stepping back to `Brush` targets the whole brush again. The highlight disappears with the face selection when you leave the tool.
+  The picked faces are highlighted in yellow: a translucent yellow fill in the 3D view and yellow outlines in the orthographic views, so the focused face stands out from the red selection. The ◀ ▶ row at the top of the Properties panel steps through the brush's faces in turn. Starting from the whole brush, the first step enters the face cycle at the first or last face; from there stepping cycles face to face forever in both directions — with a 6-face brush, backwards from face 1 reaches face 6 and forwards from face 6 reaches face 1. Stepping onto `Face n` picks just that face; clicking the brush itself targets the whole brush again. The highlight disappears with the face selection when you leave the tool.
 
 - `Shift+click` adds or removes faces in a multi-face selection.
 - `Ctrl+click` (`Cmd+click`) is the eyedropper: it copies the face's texture name to the current texture without changing the face selection.
@@ -418,7 +418,7 @@ The toolbar Save button saves the current project exactly like `Ctrl+S` / `Cmd+S
 
 ### Numeric texture properties
 
-The **Texture properties** section of the Properties panel edits the five texture transform values — X/Y offset, rotation and X/Y scale — for the current texture targets: the picked faces in the Texture tool, or every face of the selected brushes, expanding groups and brush entities to all their descendant brushes. Editing the fields does not change the document by itself: the **Apply** button copies the complete five-value property set to every target face in one undo step. Texture names, surface flags, contents and values are not affected. Offsets and rotation are quantized to integers, matching what the original qbsp3 compiler reads; scales may be fractional but not zero. When several faces are targeted, the fields initially show the focused or first target face's values.
+The **Texture properties** section of the Properties panel edits the five texture transform values — X/Y offset, rotation and X/Y scale — for the current texture targets: the picked faces in the Texture tool, or every face of the selected brushes, expanding groups and brush entities to all their descendant brushes. **Every valid edit applies immediately**: typing in a field copies the complete five-value property set to every target face, so the views update live per keystroke. Continuous typing in one field is a single undo step; switching fields starts a new one. States that are invalid while typing — a lone minus sign, an empty field or a zero scale on the way to `0.5` — simply do not apply, and the field display normalizes to the applied values when it loses focus. While a field is focused, Ctrl+Z is the browser's text undo; click outside the fields for the document undo. Texture names, surface flags, contents and values are not affected. Offsets and rotation are quantized to integers, matching what the original qbsp3 compiler reads; scales may be fractional but not zero. When several faces are targeted, the fields initially show the focused or first target face's values.
 
 ### Clipboard and duplication
 
@@ -511,7 +511,7 @@ Unloaded texture dimensions are treated as 64 × 64 until the `.wal` has been co
 
 ![Surface properties for the selected face](images/properties-surface.png)
 
-The right panel shows the texture preview and the per-face surface attributes of the target faces. Mixed values use indeterminate checkboxes or a `mixed` placeholder. A dot marks a value that differs from the `.wal` file's default attributes.
+The right panel shows a small texture preview and the per-face surface attributes of the target faces. The **Hide preview** toggle next to the Selection heading collapses the preview; the choice is remembered across sessions. Mixed values use indeterminate checkboxes or a `mixed` placeholder. A dot marks a value that differs from the `.wal` file's default attributes.
 
 Surface flag checkboxes:
 

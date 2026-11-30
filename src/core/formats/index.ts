@@ -5,6 +5,7 @@ export * from './pcx';
 export * from './mapTokenize';
 export * from './mapParse';
 export * from './mapWrite';
+export { parseQle, qleToDocument, type QleFile, type QleResult } from './qle';
 export * from './walRgba';
 export * from './project';
 export * from './quaked';

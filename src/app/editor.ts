@@ -12,6 +12,8 @@ import {
   mergeEntityDefs,
   parseQuakedBlocks,
   parseMap,
+  parseQle,
+  qleToDocument,
   readPcxPalette,
   readProject,
   readWalHeader,
@@ -774,6 +776,7 @@ export class EditorApp {
     try {
       const text = await file.text();
       if (/\.joole\.json$/i.test(file.name)) return await this.openProjectText(file.name, text);
+      if (/\.qle$/i.test(file.name)) return await this.openQleText(file.name, text);
       return await this.openMapText(file.name, text);
     } catch (error) {
       this.log('error', `Map failed to open: ${errorText(error)}`);
@@ -791,6 +794,33 @@ export class EditorApp {
       this.map = name;
       this.emit({ type: 'document' });
       this.log('ok', `Opened map ${name} (${plural(doc.nodes.size, 'node')}).`);
+      return true;
+    } catch (error) {
+      this.log('error', `Map failed to open: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Opens a qoole `.qle` scene. Object transforms bake into world geometry,
+   * the object tree becomes nested groups and parse problems surface as log
+   * errors instead of throws.
+   */
+  async openQleText(name: string, text: string): Promise<boolean> {
+    const result = parseQle(text);
+    if (!result.ok) {
+      this.log('error', `Map failed to open: ${result.error} (line ${result.line})`);
+      return false;
+    }
+    try {
+      const doc = qleToDocument(result.file);
+      this.bus.reset(doc);
+      this.selectionManager.clear();
+      this.selectTool.syncDocument(doc);
+      this.textureTool.syncDocument(doc);
+      this.map = name;
+      this.emit({ type: 'document' });
+      this.log('ok', `Opened qoole scene ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
     } catch (error) {
       this.log('error', `Map failed to open: ${errorText(error)}`);
@@ -1655,24 +1685,32 @@ export class EditorApp {
   }
 
   /**
-   * Applies the complete texture-property set to every target face in one
-   * undoable command (T3.5). Invalid input is rejected without a partial edit.
+   * Live-per-keystroke texture-property editing (T35.2): the numeric inputs
+   * apply every valid input immediately. The complete five-value set is
+   * copied to every target face — the edited field takes the typed value,
+   * the other fields come from the active face's current document state, so
+   * a stale invalid intermediate left in another input can never block the
+   * edit. Invalid input (non-finite numbers, zero scales) is a silent
+   * no-op: while typing, states like `-` or a `0` scale on the way to `0.5`
+   * simply do not apply. Continuous editing of one field on the same target
+   * set coalesces into a single undo step through the mergeKey.
    */
-  applyTextureProperties(values: TexturePropertyValues): boolean {
+  applyTexturePropertyLive(field: keyof TexturePropertyValues, rawValue: number): boolean {
+    if (!Number.isFinite(rawValue)) return false;
     const faces = this.textureTargets();
-    if (faces.length === 0) {
-      this.log('info', 'No faces or brushes selected.');
-      return false;
-    }
+    if (faces.length === 0) return false;
+    const base = this.textureProperties();
+    if (!base) return false;
+    const values = { ...base, [field]: rawValue };
     const patch = setTexturePropertiesPatch(this.document, faces, values);
-    if (!patch) {
-      this.log('warning', 'Texture properties need finite numbers and non-zero scales.');
-      return false;
-    }
+    if (!patch) return false;
+    const key = `texprops:${field}:${faces
+      .map((face) => `${face.brush}/${face.face}`)
+      .sort()
+      .join(',')}`;
     try {
-      this.executeCommand({ label: 'Apply Texture Properties', run: () => patch });
-    } catch (error) {
-      this.log('warning', error instanceof Error ? error.message : String(error));
+      this.executeCommand({ label: 'Edit Texture Properties', run: () => patch, mergeKey: key });
+    } catch {
       return false;
     }
     return true;
