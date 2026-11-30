@@ -330,6 +330,8 @@ mountEditorShell(
       rotationSnap: settings.rotationSnap,
       showEntities: settings.showEntities,
       textureBookmarks: settings.textureBookmarks,
+      flySpeed: settings.flySpeed,
+      flyKeys: settings.flyKeys,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,

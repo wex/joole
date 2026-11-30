@@ -38,6 +38,17 @@ export interface EditorSettings {
   readonly showEntities: boolean;
   /** Texture bookmark slots 1–8; an empty string is an empty slot (T375.6). */
   readonly textureBookmarks: readonly string[];
+  /** Fly-mode movement speed in units per second (T375.10). */
+  readonly flySpeed: number;
+  /** The fly-mode key bindings as lowercased KeyboardEvent.key values (T375.10). */
+  readonly flyKeys: {
+    readonly forward: string;
+    readonly back: string;
+    readonly left: string;
+    readonly right: string;
+    readonly up: string;
+    readonly down: string;
+  };
   /** The mouse-look sensitivity in degrees per pixel (T1.15). */
   readonly mouseLookSensitivity: number;
   /** The tool overlay is visible (T1.16). */
@@ -84,6 +95,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   rotationSnap: 15,
   showEntities: true,
   textureBookmarks: ['', '', '', '', '', '', '', ''],
+  flySpeed: 256,
+  flyKeys: { forward: 'w', back: 's', left: 'a', right: 'd', up: ' ', down: 'control' },
   toolbarScale: 1,
   texturePreview: true,
   bottomCollapsed: true,
@@ -130,6 +143,13 @@ const checks: Record<string, (value: unknown) => boolean> = {
   showEntities: (value) => typeof value === 'boolean',
   textureBookmarks: (value) =>
     Array.isArray(value) && value.length <= 8 && value.every((entry) => typeof entry === 'string'),
+  flySpeed: num(16, 4096),
+  flyKeys: (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    ['forward', 'back', 'left', 'right', 'up', 'down'].every(
+      (action) => typeof (value as Record<string, unknown>)[action] === 'string',
+    ),
   toolbarScale: num(1, 3),
   texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',

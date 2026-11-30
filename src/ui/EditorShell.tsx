@@ -8,7 +8,7 @@ import type { Vec3 } from '@core/types/index';
 import {
   CameraController,
   dollyPerspective,
-  flyKey,
+  flyKeyBinding,
   lookPerspective,
   movePerspective,
   orthoCoordinates,
@@ -74,6 +74,15 @@ export interface EditorShellProps {
     readonly rotationSnap: number;
     readonly showEntities: boolean;
     readonly textureBookmarks?: readonly string[];
+    readonly flySpeed?: number;
+    readonly flyKeys?: {
+      readonly forward: string;
+      readonly back: string;
+      readonly left: string;
+      readonly right: string;
+      readonly up: string;
+      readonly down: string;
+    };
     readonly mouseLookSensitivity: number;
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
@@ -240,6 +249,17 @@ export function EditorShell(props: EditorShellProps) {
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
+  const [flySpeed, setFlySpeed] = createSignal(initialSettings?.flySpeed ?? 256);
+  const [flyBindings, setFlyBindings] = createSignal(
+    initialSettings?.flyKeys ?? {
+      forward: 'w',
+      back: 's',
+      left: 'a',
+      right: 'd',
+      up: ' ',
+      down: 'control',
+    },
+  );
   const [textureBookmarks, setTextureBookmarks] = createSignal<readonly string[]>(
     initialSettings?.textureBookmarks ?? ['', '', '', '', '', '', '', ''],
   );
@@ -285,6 +305,12 @@ export function EditorShell(props: EditorShellProps) {
     }
     if (Array.isArray(partial['textureBookmarks'])) {
       setTextureBookmarks(partial['textureBookmarks']);
+    }
+    if (typeof partial['flySpeed'] === 'number') {
+      setFlySpeed(partial['flySpeed']);
+    }
+    if (partial['flyKeys'] && typeof partial['flyKeys'] === 'object') {
+      setFlyBindings(partial['flyKeys'] as never);
     }
     if (typeof partial['mouseLookSensitivity'] === 'number') {
       setMouseLook(partial['mouseLookSensitivity']);
@@ -702,7 +728,7 @@ export function EditorShell(props: EditorShellProps) {
       }
       const seconds = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
-      const moved = movePerspective(camera, flyKeys, seconds);
+      const moved = movePerspective(camera, flyKeys, seconds, flySpeed(), flyBindings());
       if (moved !== camera) {
         controller.setCamera('3d', moved);
       }
@@ -999,7 +1025,7 @@ export function EditorShell(props: EditorShellProps) {
       }
       // Fly keys come before every shortcut while the pointer is locked
       // (T15.2): otherwise S would be taken by the Select tool.
-      const fly = flyKey(event.key, pointerLocked);
+      const fly = flyKeyBinding(event.key, pointerLocked, flyBindings());
       if (fly) {
         flyKeys.add(fly);
         event.preventDefault();
@@ -2031,6 +2057,8 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            flySpeed: flySpeed(),
+            flyKeys: flyBindings(),
             showEntities: showEntities(),
             mouseLookSensitivity: mouseLook(),
             gridSize: gridSize(),

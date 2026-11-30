@@ -188,6 +188,7 @@ export function movePerspective(
   keys: ReadonlySet<string>,
   seconds: number,
   speed = FLY_SPEED_UNITS_PER_SECOND,
+  bindings: FlyBindings = DEFAULT_FLY_BINDINGS,
 ): PerspectiveCamera {
   if (keys.size === 0 || seconds <= 0) {
     return camera;
@@ -195,24 +196,24 @@ export function movePerspective(
   const forward = forwardFromAngles(camera.yaw, camera.pitch);
   const right = normalize(cross(forward, [0, 0, 1]));
   let direction: Vec3 = [0, 0, 0];
-  if (keys.has('w')) {
+  if (keys.has(bindings.forward)) {
     direction = ma(direction, forward, 1);
   }
-  if (keys.has('s')) {
+  if (keys.has(bindings.back)) {
     direction = ma(direction, forward, -1);
   }
-  if (keys.has('d')) {
+  if (keys.has(bindings.right)) {
     direction = ma(direction, right, 1);
   }
-  if (keys.has('a')) {
+  if (keys.has(bindings.left)) {
     direction = ma(direction, right, -1);
   }
   // Space/Ctrl move along world Z, independent of the camera pitch (T3.7),
   // and take part in the same diagonal normalization.
-  if (keys.has(' ')) {
+  if (keys.has(bindings.up)) {
     direction = ma(direction, [0, 0, 1], 1);
   }
-  if (keys.has('control')) {
+  if (keys.has(bindings.down)) {
     direction = ma(direction, [0, 0, 1], -1);
   }
   if (length(direction) === 0) {
@@ -289,6 +290,40 @@ export class CameraController {
       }
     }
   }
+}
+
+/** The fly-mode key bindings as lowercased KeyboardEvent.key values (T375.10). */
+export interface FlyBindings {
+  readonly forward: string;
+  readonly back: string;
+  readonly left: string;
+  readonly right: string;
+  readonly up: string;
+  readonly down: string;
+}
+
+export const DEFAULT_FLY_BINDINGS: FlyBindings = {
+  forward: 'w',
+  back: 's',
+  left: 'a',
+  right: 'd',
+  up: ' ',
+  down: 'control',
+};
+
+/**
+ * The key an event means in fly mode, or null. The check runs before every
+ * shortcut while the pointer is locked, so a movement key can coincide with
+ * a tool shortcut — the classic case being S and the Select tool (T15.2).
+ */
+export function flyKeyBinding(
+  key: string,
+  pointerLocked: boolean,
+  bindings: FlyBindings = DEFAULT_FLY_BINDINGS,
+): string | null {
+  if (!pointerLocked) return null;
+  const lower = key.toLowerCase();
+  return Object.values(bindings).includes(lower) ? lower : null;
 }
 
 /** The fly-movement keys of pointer-lock mode. */

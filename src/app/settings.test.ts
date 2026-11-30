@@ -28,6 +28,30 @@ describe('rotationSnap (T375.3)', () => {
   });
 });
 
+describe('fly settings (T375.10)', () => {
+  it('defaults to 256 units/s and the classic wasd bindings', () => {
+    const parsed = parseSettings(null);
+    expect(parsed.flySpeed).toBe(256);
+    expect(parsed.flyKeys).toEqual({
+      forward: 'w',
+      back: 's',
+      left: 'a',
+      right: 'd',
+      up: ' ',
+      down: 'control',
+    });
+  });
+
+  it('rejects incomplete bindings and out-of-range speeds', () => {
+    expect(parseSettings({ flySpeed: 4 }).flySpeed).toBe(256);
+    expect(parseSettings({ flyKeys: { forward: 'w' } }).flyKeys.forward).toBe('w');
+    // Incomplete bindings fall back to the default object's values.
+    const fallback = parseSettings({ flyKeys: { forward: 1 } }).flyKeys;
+    expect(fallback.forward).toBe('w');
+    expect(fallback.down).toBe('control');
+  });
+});
+
 describe('textureBookmarks (T375.6)', () => {
   it('defaults to eight empty slots and validates string arrays', () => {
     expect(parseSettings(null).textureBookmarks).toEqual(['', '', '', '', '', '', '', '']);
