@@ -594,6 +594,12 @@ The implementation proceeds in five phases. Each phase ends with a usable versio
 - **Fly-key rebinding is fly-only (30.11.2026):** the six fly movement keys are rebindable in settings; a general keybinding system is out of scope.
 - **Hollow thickness is a plain setting (30.11.2026):** qoole's ask-every-time prompt is not ported; the configured thickness applies.
 
+**Implementation verifications 30.11.2026 (phase 3.75):**
+
+- **Q2 texture animation rate is 2 fps (30.11.2026, `ext/Quake-2/ref_gl/gl_rsurf.c`):** brush entities and the world animate texture chains with `ent.frame = (int)(r_newrefdef.time*2)` and `R_TextureAnimation` steps frame % numframes links from each face's own texinfo entry point — so faces using different chain members are phase-shifted by design, and Joole's per-entry resolution matches. The chain is circular in valid content; partially discovered chains animate within their known links.
+- **Orbit is a gesture, not a camera mode (30.11.2026):** right-drag in the 3D view — deliberately unused since T1.4 — orbits around the selection centre or the content bounds at the current distance, floored at 32 units. No mode switch or focus-point state exists.
+- **Plane-mirror entity yaw (30.11.2026):** for vertical planes the `angle` key reflects across the plane's horizontal trace direction φ as θ′ = 2φ − θ, the exact 2D reflection. Non-vertical planes leave angles unchanged — Quake cannot represent mirrored models, so facing is the only meaningful approximation, matching qoole's conservative entity handling.
+
 **Decisions 29.11.2026 (phase 3.5 scope):**
 
 - **Ctrl+Y redo item dropped (29.11.2026):** the phase-3.5 TODO item was verified obsolete — Ctrl+Y has worked as a redo shortcut alongside Ctrl+Shift+Z since phase 2. No code change.

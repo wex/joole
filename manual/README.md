@@ -747,6 +747,10 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 | `]`            | double grid size                                                           |
 | `N`            | go to the next leak-path point after a leaking compile                     |
 | `Tab`          | in the texture tool, step to the next face (`Shift+Tab` back)              |
+| `,`            | halve the active 2D view's depth slab                                      |
+| `.`            | double the active 2D view's depth slab                                     |
+| `H`            | hide or show all entity wireframes                                         |
+| `1`–`8`        | select the texture bookmarked in that slot (`Alt+digit` stores)            |
 
 `Ctrl+H` and `Ctrl+L` are present in the key map as reserved hide/lock commands, but they currently do not execute an editing command. Use the `H` and `L` buttons on group rows in the Tree tab.
 
@@ -771,22 +775,24 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 
 ### Mouse actions
 
-| Pointer action             | Context                   | Action                        |
-| -------------------------- | ------------------------- | ----------------------------- |
-| Left-click                 | any view                  | use active tool               |
-| `Shift+left-click`         | Select tool               | add/remove brush in selection |
-| `Ctrl+drag`                | Select tool on selection  | rotate selection              |
-| Left-drag empty space      | Select tool, orthographic | box selection                 |
-| Left-drag selection        | Select tool               | move selection                |
-| Left-drag selection corner | Select tool, orthographic | scale selection               |
-| Middle-drag                | orthographic              | pan                           |
-| Mouse wheel                | orthographic              | zoom around cursor            |
-| Mouse wheel                | 3D                        | move forward/backward         |
-| Middle-click               | 3D                        | toggle pointer lock           |
-| `W/A/D`                    | in pointer-lock mode      | move in 3D                    |
-| Right-click                | orthographic              | view context menu             |
-| `Shift+click`              | Texture tool in 3D        | add/remove face               |
-| `Ctrl+click`               | Texture tool in 3D        | texture eyedropper            |
+| Pointer action             | Context                   | Action                         |
+| -------------------------- | ------------------------- | ------------------------------ |
+| Left-click                 | any view                  | use active tool                |
+| `Shift+left-click`         | Select tool               | add/remove brush in selection  |
+| `Ctrl+drag`                | Select tool on selection  | rotate selection               |
+| Left-drag empty space      | Select tool, orthographic | box selection                  |
+| Left-drag selection        | Select tool               | move selection                 |
+| Left-drag selection corner | Select tool, orthographic | scale selection                |
+| Middle-drag                | orthographic              | pan                            |
+| Mouse wheel                | orthographic              | zoom around cursor             |
+| Mouse wheel                | 3D                        | move forward/backward          |
+| Middle-click               | 3D                        | toggle pointer lock            |
+| `W/A/D`                    | in pointer-lock mode      | move in 3D                     |
+| Right-click                | orthographic              | view context menu              |
+| Right-drag                 | 3D                        | orbit around selection centre  |
+| `Shift+left-drag`          | Select tool, moving       | constrain to the dominant axis |
+| `Shift+click`              | Texture tool in 3D        | add/remove face                |
+| `Ctrl+click`               | Texture tool in 3D        | texture eyedropper             |
 
 ## Troubleshooting and current limitations
 

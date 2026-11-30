@@ -14,23 +14,23 @@
 
 ## Packages
 
-| WP      | Contents                                                | Depends on |
-| ------- | ------------------------------------------------------- | ---------- |
-| T375.0  | Scope and work order docs                               | –          |
-| T375.1  | Stale fly-mode manual caveat fix — done                 | T375.0     |
-| T375.2  | Configurable hollow wall thickness — done               | T375.0     |
-| T375.3  | Configurable rotation snap — done                       | T375.0     |
-| T375.4  | Shift-drag axis constraint — done                       | T375.0     |
-| T375.5  | Align selection to grid — done                          | T375.0     |
-| T375.6  | Texture bookmarks — done                                | T375.0     |
-| T375.7  | Entity display toggle — done                            | T375.0     |
-| T375.8  | View depth clipping — done                              | T375.0     |
-| T375.9  | Plane mirror mode — done                                | T375.0     |
-| T375.10 | Fly speed setting + rebindable fly keys                 | T375.0     |
-| T375.11 | Animated textures — done                                | T375.0     |
-| T375.12 | Orbit navigation — done                                 | T375.0     |
-| T375.13 | Prefab starter library — done                           | T375.0     |
-| T375.14 | Final integration, documentation sweep and verification | T375.1–13  |
+| WP      | Contents                                       | Depends on |
+| ------- | ---------------------------------------------- | ---------- |
+| T375.0  | Scope and work order docs — done               | –          |
+| T375.1  | Stale fly-mode manual caveat fix — done        | T375.0     |
+| T375.2  | Configurable hollow wall thickness — done      | T375.0     |
+| T375.3  | Configurable rotation snap — done              | T375.0     |
+| T375.4  | Shift-drag axis constraint — done              | T375.0     |
+| T375.5  | Align selection to grid — done                 | T375.0     |
+| T375.6  | Texture bookmarks — done                       | T375.0     |
+| T375.7  | Entity display toggle — done                   | T375.0     |
+| T375.8  | View depth clipping — done                     | T375.0     |
+| T375.9  | Plane mirror mode — done                       | T375.0     |
+| T375.10 | Fly speed setting + rebindable fly keys — done | T375.0     |
+| T375.11 | Animated textures — done                       | T375.0     |
+| T375.12 | Orbit navigation — done                        | T375.0     |
+| T375.13 | Prefab starter library — done                  | T375.0     |
+| T375.14 | Final sweep and verification — done            | T375.1–13  |
 
 ## Risks
 
