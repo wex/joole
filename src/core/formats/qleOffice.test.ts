@@ -1,13 +1,17 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseQle, qleToDocument } from './qle';
 import type { BrushNode, EntityNode, GroupNode } from '@core/types/index';
 
 // Characterization against the real Qoole example map: the file structure,
-// texture normalization and transform baking are exercised end to end.
-const text = readFileSync('ext/examples/Office.qle', 'utf8');
+// texture normalization and transform baking are exercised end to end. The
+// `ext/` clones are local-only and never committed, so CI skips these; the
+// committed fixture in qle.test.ts covers the format there.
+const path = 'ext/examples/Office.qle';
+const present = existsSync(path);
+const text = present ? readFileSync(path, 'utf8') : '';
 
-describe('Office.qle characterization', () => {
+describe.skipIf(!present)('Office.qle characterization', () => {
   it('parses all counted blocks', () => {
     const result = parseQle(text);
     expect(result.ok).toBe(true);
