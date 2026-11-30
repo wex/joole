@@ -1,4 +1,4 @@
-import { createSignal, For, onSettled, Show, untrack, createEffect } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
 import { shortcutAction } from '@app/index';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
@@ -75,6 +75,7 @@ export interface EditorShellProps {
     readonly showEntities: boolean;
     readonly textureBookmarks?: readonly string[];
     readonly flySpeed?: number;
+    readonly animatedTextures?: boolean;
     readonly flyKeys?: {
       readonly forward: string;
       readonly back: string;
@@ -250,6 +251,9 @@ export function EditorShell(props: EditorShellProps) {
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
   const [flySpeed, setFlySpeed] = createSignal(initialSettings?.flySpeed ?? 256);
+  const [animatedTextures, setAnimatedTextures] = createSignal(
+    initialSettings?.animatedTextures ?? true,
+  );
   const [flyBindings, setFlyBindings] = createSignal(
     initialSettings?.flyKeys ?? {
       forward: 'w',
@@ -308,6 +312,9 @@ export function EditorShell(props: EditorShellProps) {
     }
     if (typeof partial['flySpeed'] === 'number') {
       setFlySpeed(partial['flySpeed']);
+    }
+    if (typeof partial['animatedTextures'] === 'boolean') {
+      setAnimatedTextures(partial['animatedTextures']);
     }
     if (partial['flyKeys'] && typeof partial['flyKeys'] === 'object') {
       setFlyBindings(partial['flyKeys'] as never);
@@ -1549,6 +1556,33 @@ export function EditorShell(props: EditorShellProps) {
       </DockSection>
     );
 
+  // Texture animation ticker (T375.11): the Q2 engine steps texture chains at
+  // 2 fps. The interval advances the renderer's frame only when the setting is
+  // on and at least one in-use texture belongs to a discovered chain, so a map
+  // without animated textures never pays a redraw — the draw-on-change loop
+  // stays battery-friendly. Chain discovery scans lazily as a cheap no-op.
+  {
+    let frame = 0;
+    const interval = setInterval(() => {
+      if (!animatedTextures()) return;
+      const inUse = app.texturesInUse();
+      app.scanAnimLinks([...inUse]);
+      const links = app.animLinks();
+      let any = false;
+      for (const name of inUse) {
+        if (links.has(name)) {
+          any = true;
+          break;
+        }
+      }
+      if (!any) return;
+      frame += 1;
+      renderer.setAnimChains(links);
+      renderer.setAnimFrame(frame);
+    }, 500);
+    onCleanup(() => clearInterval(interval));
+  }
+
   return (
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
@@ -2058,6 +2092,7 @@ export function EditorShell(props: EditorShellProps) {
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
             flySpeed: flySpeed(),
+            animatedTextures: animatedTextures(),
             flyKeys: flyBindings(),
             showEntities: showEntities(),
             mouseLookSensitivity: mouseLook(),

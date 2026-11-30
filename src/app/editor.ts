@@ -1672,6 +1672,7 @@ export class EditorApp {
           contents: header.contents,
           value: header.value,
         });
+        this.recordAnimLink(name, header.animname);
       } catch {
         // An unreadable wal is treated as missing for attribute purposes.
       }
@@ -1686,6 +1687,52 @@ export class EditorApp {
     return (
       t.contents !== defaults.contents || t.flags !== defaults.flags || t.value !== defaults.value
     );
+  }
+
+  /** Texture animation chain links discovered from wal headers (T375.11). */
+  private readonly animLinksMap = new Map<string, string>();
+  private readonly animScanPending = new Set<string>();
+
+  private recordAnimLink(name: string, animname: string): void {
+    const next = animname.trim();
+    if (next && next !== name) {
+      this.animLinksMap.set(name, next);
+    }
+  }
+
+  /**
+   * The discovered texture animation chain links: name → next frame's name
+   * (T375.11). Chains build lazily as the in-use textures' headers are read;
+   * a partially discovered chain animates within its known links and
+   * converges as the rest arrive.
+   */
+  animLinks(): ReadonlyMap<string, string> {
+    return this.animLinksMap;
+  }
+
+  /**
+   * Starts loading the wal headers of the given textures for animation chain
+   * discovery, unless already known. Cheap no-op when everything is scanned.
+   */
+  scanAnimLinks(names: readonly string[]): void {
+    if (!this.vfs) return;
+    for (const name of names) {
+      if (this.animLinksMap.has(name) || this.animScanPending.has(name)) continue;
+      const hit = this.vfs.find(`textures/${name}.wal`);
+      if (!hit) continue;
+      this.animScanPending.add(name);
+      void hit.read().then((bytes) => {
+        try {
+          const header = readWalHeader(new Uint8Array(bytes));
+          this.recordAnimLink(name, header.animname);
+          if (this.animLinksMap.has(name)) {
+            this.emit({ type: 'game' });
+          }
+        } catch {
+          // Unreadable wal: no chain information.
+        }
+      });
+    }
   }
 
   /**
@@ -1707,6 +1754,7 @@ export class EditorApp {
           contents: header.contents,
           value: header.value,
         });
+        this.recordAnimLink(name, header.animname);
         this.emit({ type: 'game' });
       } catch {
         // An unreadable wal has no usable defaults; the panel hides the marker.

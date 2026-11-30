@@ -149,6 +149,12 @@ export class Renderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly cache: GeometryCache;
   private readonly textures: TextureManager;
+  /** Texture animation chain links: name → next frame's name (T375.11). */
+  private animChains: ReadonlyMap<string, string> = new Map();
+  /** The global animation step; the Q2 engine animates texture chains at 2 fps. */
+  private animFrame = 0;
+  /** Chain resolution cache for the current frame, invalidated on frame changes. */
+  private animResolved = new Map<string, string>();
   private readonly face: Program<(typeof FACE_UNIFORMS)[number]>;
   private readonly line: Program<(typeof LINE_UNIFORMS)[number]>;
   private readonly handle: Program<(typeof HANDLE_UNIFORMS)[number]>;
@@ -232,6 +238,49 @@ export class Renderer {
     this.resizeObserver.observe(canvas);
     const ratio = window.devicePixelRatio || 1;
     this.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio));
+  }
+
+  /** Sets the texture animation chain links (T375.11). */
+  setAnimChains(chains: ReadonlyMap<string, string>): void {
+    this.animChains = chains;
+    this.animResolved.clear();
+    this.invalidate();
+  }
+
+  /** Advances the texture animation frame; zero disables animation (T375.11). */
+  setAnimFrame(frame: number): void {
+    if (frame === this.animFrame) return;
+    this.animFrame = frame;
+    this.animResolved.clear();
+    this.invalidate();
+  }
+
+  /**
+   * Resolves a texture name through its animation chain at the current frame,
+   * walking frame % chain-length steps with cycle protection.
+   */
+  private resolveAnimated(name: string): string {
+    if (this.animFrame === 0 || !this.animChains.has(name)) return name;
+    const cached = this.animResolved.get(name);
+    if (cached !== undefined) return cached;
+    // Measure the chain length from this entry point.
+    let length = 0;
+    let cursor: string | undefined = name;
+    const seen = new Set<string>();
+    while (cursor !== undefined && !seen.has(cursor)) {
+      seen.add(cursor);
+      length++;
+      cursor = this.animChains.get(cursor);
+    }
+    // A chain that leaves the map or never cycles back to this name animates
+    // only within its known links.
+    const step = this.animFrame % Math.max(1, length);
+    let resolved = name;
+    for (let i = 0; i < step; i++) {
+      resolved = this.animChains.get(resolved) ?? resolved;
+    }
+    this.animResolved.set(name, resolved);
+    return resolved;
   }
 
   /** Toggles point-entity wireframe rendering (T375.7) and resyncs the cache. */
@@ -694,7 +743,7 @@ export class Renderer {
       gl.uniform1i(u.uShaded, batch.cls === 'tool' ? 1 : 0);
       gl.uniform4f(u.uColor, color[0], color[1], color[2], opacity);
     } else if (this.mode3d === 'textured') {
-      const texture = this.textures.get(batch.texture);
+      const texture = this.textures.get(this.resolveAnimated(batch.texture));
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture.texture);
       gl.uniform2f(u.uTextureSize, texture.width, texture.height);

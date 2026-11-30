@@ -40,6 +40,8 @@ export interface EditorSettings {
   readonly textureBookmarks: readonly string[];
   /** Fly-mode movement speed in units per second (T375.10). */
   readonly flySpeed: number;
+  /** Texture chains animate in the 3D view at the Q2 engine's 2 fps (T375.11). */
+  readonly animatedTextures: boolean;
   /** The fly-mode key bindings as lowercased KeyboardEvent.key values (T375.10). */
   readonly flyKeys: {
     readonly forward: string;
@@ -96,6 +98,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   showEntities: true,
   textureBookmarks: ['', '', '', '', '', '', '', ''],
   flySpeed: 256,
+  animatedTextures: true,
   flyKeys: { forward: 'w', back: 's', left: 'a', right: 'd', up: ' ', down: 'control' },
   toolbarScale: 1,
   texturePreview: true,
@@ -144,6 +147,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   textureBookmarks: (value) =>
     Array.isArray(value) && value.length <= 8 && value.every((entry) => typeof entry === 'string'),
   flySpeed: num(16, 4096),
+  animatedTextures: (value) => typeof value === 'boolean',
   flyKeys: (value) =>
     typeof value === 'object' &&
     value !== null &&

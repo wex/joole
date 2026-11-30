@@ -331,6 +331,7 @@ mountEditorShell(
       showEntities: settings.showEntities,
       textureBookmarks: settings.textureBookmarks,
       flySpeed: settings.flySpeed,
+      animatedTextures: settings.animatedTextures,
       flyKeys: settings.flyKeys,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,

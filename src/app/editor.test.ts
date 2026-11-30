@@ -76,6 +76,48 @@ describe('EditorApp brush primitives', () => {
   });
 });
 
+describe('EditorApp texture animation chains (T375.11)', () => {
+  it('scanAnimLinks discovers chain links from wal headers', async () => {
+    const { app } = makeApp();
+    // Build a minimal wal: 100-byte header with name, nextname at offset 56.
+    const wal = new Uint8Array(100 + 4);
+    const view = new DataView(wal.buffer);
+    const writeStr = (offset: number, text: string) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    writeStr(0, 'chain1');
+    view.setUint32(32, 64, true); // width
+    view.setUint32(36, 64, true); // height
+    writeStr(56, 'chain2');
+    const vfs = {
+      readFile: async () => wal,
+      find: () => ({ read: async () => wal }),
+    };
+    (app as never as { vfs: unknown }).vfs = vfs;
+    app.scanAnimLinks(['chain1']);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(app.animLinks().get('chain1')).toBe('chain2');
+  });
+
+  it('self-links and empty links are not chains', async () => {
+    const { app } = makeApp();
+    const wal = new Uint8Array(100 + 4);
+    const view = new DataView(wal.buffer);
+    const writeStr = (offset: number, text: string) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    writeStr(0, 'still');
+    writeStr(56, 'still');
+    (app as never as { vfs: unknown }).vfs = {
+      readFile: async () => wal,
+      find: () => ({ read: async () => wal }),
+    };
+    app.scanAnimLinks(['still']);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(app.animLinks().has('still')).toBe(false);
+  });
+});
+
 describe('EditorApp align to grid (T375.5)', () => {
   const setup = (app: EditorApp, min: number[], max: number[]) => {
     const box = { ...makeBox([min[0]!, min[1]!, min[2]!], [max[0]!, max[1]!, max[2]!]), id: 'box' };

@@ -25,6 +25,7 @@ export interface SettingsDialogValues {
   readonly rotationSnap: number;
   readonly showEntities: boolean;
   readonly flySpeed: number;
+  readonly animatedTextures: boolean;
   readonly flyKeys: {
     readonly forward: string;
     readonly back: string;
@@ -561,6 +562,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Animated textures</span>
+              <input
+                type="checkbox"
+                checked={props.values.animatedTextures}
+                onChange={(event) =>
+                  props.onChange({ animatedTextures: event.currentTarget.checked })
+                }
               />
             </label>
             <label class={styles.row}>

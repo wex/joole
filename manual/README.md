@@ -503,7 +503,7 @@ The **Textures** section of the right dock fills with thumbnails after game data
 
 Clicking a thumbnail sets the **current texture** and applies it immediately: to the picked faces when the Texture tool has a face selection, or to every face of the selected brushes otherwise. Brushes inside a selected group or brush entity are textured as a whole. The change is one undo step. With nothing selected, clicking only sets the current texture. **Edit → Apply Texture** applies the current texture again without browsing.
 
-Textures are converted lazily in a worker and cached in browser storage. Missing or not-yet-loaded textures use a checker fallback in views.
+Textures are converted lazily in a worker and cached in browser storage. Missing or not-yet-loaded textures use a checker fallback in views. Texture chains — water, lava, slime and conveyor animations — cycle in the textured 3D view at the Quake 2 engine's rate of two frames per second, exactly as the game plays them; **Settings → Animated textures** turns the cycling off. The animation is power-conscious: the views redraw for it only while an animated texture is actually visible in the map.
 
 ### Texture bookmarks
 
