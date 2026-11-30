@@ -18,7 +18,7 @@
 | ------- | ------------------------------------------------------- | ---------- |
 | T375.0  | Scope and work order docs                               | –          |
 | T375.1  | Stale fly-mode manual caveat fix — done                 | T375.0     |
-| T375.2  | Configurable hollow wall thickness                      | T375.0     |
+| T375.2  | Configurable hollow wall thickness — done               | T375.0     |
 | T375.3  | Configurable rotation snap                              | T375.0     |
 | T375.4  | Shift-drag axis constraint                              | T375.0     |
 | T375.5  | Align selection to grid                                 | T375.0     |

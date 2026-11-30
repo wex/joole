@@ -149,6 +149,7 @@ The dialog has three tabs. **General** holds the theme, the view and grid option
 | -------------------------- | --------------------------------------------------------------------------------- |
 | **Theme**                  | Dark or light window chrome. The viewport colors stay the editing colors in both. |
 | **3D wheel step**          | How far one mouse-wheel notch moves the 3D camera, in units.                      |
+| **Hollow wall thickness**  | The wall thickness Hollow Inward/Outward produce, in units (1–64).                |
 | **Mouse-look sensitivity** | Degrees of turn per pixel of mouse movement in fly mode.                          |
 | **Grid size at start-up**  | The snap grid a new session starts with.                                          |
 | **Thumbnail size**         | The texture thumbnail size, the same slider as in the Textures section.           |
@@ -456,7 +457,7 @@ This is useful for trimming irregular overlaps down to a clean convex solid. It 
 
 ### Hollow
 
-**Hollow Inward** and **Hollow Outward** turn exactly one selected solid brush into a shell made from wall fragments. The fixed shell thickness is 8 units.
+**Hollow Inward** and **Hollow Outward** turn exactly one selected solid brush into a shell made from wall fragments. The shell thickness is the **Hollow wall thickness** value in the settings, 8 units by default.
 
 - **Inward** removes volume from the inside of the original brush; the outside dimensions stay unchanged. This is the toolbar button's behavior.
 - **Outward** expands the shell outside the original volume.

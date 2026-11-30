@@ -324,6 +324,7 @@ mountEditorShell(
       thumbSize: settings.thumbSize,
       theme: settings.theme,
       wheelStep: settings.wheelStep,
+      hollowThickness: settings.hollowThickness,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,

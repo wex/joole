@@ -21,6 +21,7 @@ import styles from './SettingsDialog.module.css';
 export interface SettingsDialogValues {
   readonly theme: 'dark' | 'light';
   readonly wheelStep: number;
+  readonly hollowThickness: number;
   readonly mouseLookSensitivity: number;
   readonly gridSize: number;
   readonly thumbSize: number;
@@ -504,6 +505,20 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onChange={(event) => {
                   const value = Number(event.currentTarget.value);
                   if (value >= 8 && value <= 512) props.onChange({ wheelStep: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Hollow wall thickness</span>
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={props.values.hollowThickness}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (value >= 1 && value <= 64) props.onChange({ hollowThickness: value });
                 }}
               />
             </label>

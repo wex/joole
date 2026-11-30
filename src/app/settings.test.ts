@@ -9,6 +9,15 @@ describe('bottomCollapsed (T15.9)', () => {
   });
 });
 
+describe('hollowThickness (T375.2)', () => {
+  it('defaults to 8 and validates the range', () => {
+    expect(parseSettings(null).hollowThickness).toBe(8);
+    expect(parseSettings({ hollowThickness: 16 }).hollowThickness).toBe(16);
+    expect(parseSettings({ hollowThickness: 0 }).hollowThickness).toBe(8);
+    expect(parseSettings({ hollowThickness: 100 }).hollowThickness).toBe(8);
+  });
+});
+
 describe('settings (T1.12)', () => {
   it('falls back to the defaults for missing and invalid values', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);

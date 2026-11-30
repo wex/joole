@@ -30,6 +30,8 @@ export interface EditorSettings {
   readonly theme: 'dark' | 'light';
   /** The 3D wheel step in units per notch (T1.15). */
   readonly wheelStep: number;
+  /** The wall thickness hollow operations use, in units (T375.2). */
+  readonly hollowThickness: number;
   /** The mouse-look sensitivity in degrees per pixel (T1.15). */
   readonly mouseLookSensitivity: number;
   /** The tool overlay is visible (T1.16). */
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   showToolOverlay: true,
   groupCsgResults: true,
   handleSize: 14,
+  hollowThickness: 8,
   toolbarScale: 1,
   texturePreview: true,
   bottomCollapsed: true,
@@ -113,6 +116,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   showToolOverlay: (value) => typeof value === 'boolean',
   groupCsgResults: (value) => typeof value === 'boolean',
   handleSize: num(7, 28),
+  hollowThickness: num(1, 64),
   toolbarScale: num(1, 3),
   texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',

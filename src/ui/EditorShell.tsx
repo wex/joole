@@ -70,6 +70,7 @@ export interface EditorShellProps {
     readonly thumbSize: number;
     readonly theme: 'dark' | 'light';
     readonly wheelStep: number;
+    readonly hollowThickness: number;
     readonly mouseLookSensitivity: number;
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
@@ -232,6 +233,7 @@ export function EditorShell(props: EditorShellProps) {
   // The dialog settings (T1.15).
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
+  const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [mouseLook, setMouseLook] = createSignal(initialSettings?.mouseLookSensitivity ?? 0.15);
   const [showToolOverlay, setShowToolOverlay] = createSignal(
     initialSettings?.showToolOverlay ?? true,
@@ -262,6 +264,8 @@ export function EditorShell(props: EditorShellProps) {
     }
     if (typeof partial['thumbSize'] === 'number') setThumbSize(partial['thumbSize']);
     if (typeof partial['wheelStep'] === 'number') setWheelStep(partial['wheelStep']);
+    if (typeof partial['hollowThickness'] === 'number')
+      setHollowThickness(partial['hollowThickness']);
     if (typeof partial['mouseLookSensitivity'] === 'number') {
       setMouseLook(partial['mouseLookSensitivity']);
     }
@@ -1467,7 +1471,7 @@ export function EditorShell(props: EditorShellProps) {
         groupPick={groupPick}
         onCsgSubtract={() => app.csgSubtract()}
         onCsgIntersect={() => app.csgIntersect()}
-        onHollow={(direction) => app.hollowSelection(direction)}
+        onHollow={(direction) => app.hollowSelection(direction, hollowThickness())}
         onFlip={(axis) => app.flipSelection(axis)}
         onMirror={(axis) => app.mirrorSelection(axis)}
         onRotate90={() => app.rotate90Selection()}
@@ -1938,6 +1942,7 @@ export function EditorShell(props: EditorShellProps) {
           values={{
             theme: theme(),
             wheelStep: wheelStep(),
+            hollowThickness: hollowThickness(),
             mouseLookSensitivity: mouseLook(),
             gridSize: gridSize(),
             thumbSize: thumbSize(),
