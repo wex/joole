@@ -77,11 +77,7 @@ describe('EditorApp brush primitives', () => {
 });
 
 describe('EditorApp align to grid (T375.5)', () => {
-  const setup = (
-    app: EditorApp,
-    min: number[],
-    max: number[],
-  ) => {
+  const setup = (app: EditorApp, min: number[], max: number[]) => {
     const box = { ...makeBox([min[0]!, min[1]!, min[2]!], [max[0]!, max[1]!, max[2]!]), id: 'box' };
     app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
     app.setSelection(['box']);

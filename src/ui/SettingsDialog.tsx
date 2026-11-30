@@ -23,6 +23,7 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly showEntities: boolean;
   readonly mouseLookSensitivity: number;
   readonly gridSize: number;
   readonly thumbSize: number;
@@ -521,6 +522,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   const value = Number(event.currentTarget.value);
                   if (value >= 1 && value <= 64) props.onChange({ hollowThickness: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Show entities</span>
+              <input
+                type="checkbox"
+                checked={props.values.showEntities}
+                onChange={(event) => props.onChange({ showEntities: event.currentTarget.checked })}
               />
             </label>
             <label class={styles.row}>

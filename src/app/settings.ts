@@ -34,6 +34,8 @@ export interface EditorSettings {
   readonly hollowThickness: number;
   /** The rotation snap angle in degrees; zero disables snapping (T375.3). */
   readonly rotationSnap: number;
+  /** Point-entity wireframes render in the views (T375.7). */
+  readonly showEntities: boolean;
   /** The mouse-look sensitivity in degrees per pixel (T1.15). */
   readonly mouseLookSensitivity: number;
   /** The tool overlay is visible (T1.16). */
@@ -78,6 +80,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   handleSize: 14,
   hollowThickness: 8,
   rotationSnap: 15,
+  showEntities: true,
   toolbarScale: 1,
   texturePreview: true,
   bottomCollapsed: true,
@@ -121,6 +124,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   handleSize: num(7, 28),
   hollowThickness: num(1, 64),
   rotationSnap: num(0, 180),
+  showEntities: (value) => typeof value === 'boolean',
   toolbarScale: num(1, 3),
   texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',

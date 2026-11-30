@@ -23,7 +23,7 @@
 | T375.4  | Shift-drag axis constraint — done                       | T375.0     |
 | T375.5  | Align selection to grid — done                          | T375.0     |
 | T375.6  | Texture bookmarks                                       | T375.0     |
-| T375.7  | Entity display toggle                                   | T375.0     |
+| T375.7  | Entity display toggle — done                            | T375.0     |
 | T375.8  | View depth clipping                                     | T375.0     |
 | T375.9  | Plane mirror mode                                       | T375.0     |
 | T375.10 | Fly speed setting + rebindable fly keys                 | T375.0     |

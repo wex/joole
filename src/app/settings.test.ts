@@ -28,6 +28,14 @@ describe('rotationSnap (T375.3)', () => {
   });
 });
 
+describe('showEntities (T375.7)', () => {
+  it('defaults to true and validates as boolean', () => {
+    expect(parseSettings(null).showEntities).toBe(true);
+    expect(parseSettings({ showEntities: false }).showEntities).toBe(false);
+    expect(parseSettings({ showEntities: 'no' }).showEntities).toBe(true);
+  });
+});
+
 describe('settings (T1.12)', () => {
   it('falls back to the defaults for missing and invalid values', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);

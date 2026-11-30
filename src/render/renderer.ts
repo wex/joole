@@ -234,7 +234,17 @@ export class Renderer {
     this.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio));
   }
 
+  /** Toggles point-entity wireframe rendering (T375.7) and resyncs the cache. */
+  setShowEntities(show: boolean): void {
+    if (this.cache.showEntities === show) return;
+    this.cache.showEntities = show;
+    if (this.lastDocument) this.setDocument(this.lastDocument);
+  }
+
+  private lastDocument: Readonly<MapDocument> | null = null;
+
   setDocument(doc: Readonly<MapDocument>): void {
+    this.lastDocument = doc;
     this.doc = doc;
     this.cache.setDocument(doc);
     this.invalidate();

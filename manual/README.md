@@ -537,7 +537,7 @@ Joole ships with Quake 2 entity definitions generated from the GPL game source. 
 - documented keys;
 - spawnflag labels.
 
-Known model classes can additionally display a frame-0 md2 wireframe loaded from the game data. Other point entities are drawn as colored boxes in their definition bounding box. Red is reserved for selection, so entity classes whose definition color is red or red-orange — `info_player_start` and most monsters, for example — are displayed with their hue rotated towards green-cyan instead; the definition data itself is not changed. `target`/`targetname` relationships are drawn as link lines in the orthographic views.
+Known model classes can additionally display a frame-0 md2 wireframe loaded from the game data. Press `h` or uncheck **Settings → Show entities** to hide all point-entity wireframes, boxes and angle arrows when they clutter the views; brushes — including brush entities' geometry — always render, and hidden entities remain selectable in the Tree. The choice is remembered. Other point entities are drawn as colored boxes in their definition bounding box. Red is reserved for selection, so entity classes whose definition color is red or red-orange — `info_player_start` and most monsters, for example — are displayed with their hue rotated towards green-cyan instead; the definition data itself is not changed. `target`/`targetname` relationships are drawn as link lines in the orthographic views.
 
 ### Adding point entities
 

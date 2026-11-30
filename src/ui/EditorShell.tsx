@@ -72,6 +72,7 @@ export interface EditorShellProps {
     readonly wheelStep: number;
     readonly hollowThickness: number;
     readonly rotationSnap: number;
+    readonly showEntities: boolean;
     readonly mouseLookSensitivity: number;
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
@@ -236,6 +237,7 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
   const [mouseLook, setMouseLook] = createSignal(initialSettings?.mouseLookSensitivity ?? 0.15);
   const [showToolOverlay, setShowToolOverlay] = createSignal(
     initialSettings?.showToolOverlay ?? true,
@@ -271,6 +273,10 @@ export function EditorShell(props: EditorShellProps) {
     if (typeof partial['rotationSnap'] === 'number') {
       setRotationSnap(partial['rotationSnap']);
       app.rotationSnapDegrees = partial['rotationSnap'];
+    }
+    if (typeof partial['showEntities'] === 'boolean') {
+      setShowEntities(partial['showEntities']);
+      renderer.setShowEntities(partial['showEntities']);
     }
     if (typeof partial['mouseLookSensitivity'] === 'number') {
       setMouseLook(partial['mouseLookSensitivity']);
@@ -1005,6 +1011,11 @@ export function EditorShell(props: EditorShellProps) {
         }
         return;
       }
+      if (event.key === 'h' && !event.ctrlKey && !event.metaKey && !pointerLocked) {
+        event.preventDefault();
+        applySettingsChange({ showEntities: !showEntities() });
+        return;
+      }
       // Tab steps through the faces in the texture tool (T15.6) — the same
       // wrap-around order as the Properties ◀ ▶ buttons. The focus rule
       // keeps Tab for keyboard-focused controls.
@@ -1482,7 +1493,10 @@ export function EditorShell(props: EditorShellProps) {
         onMirror={(axis) => app.mirrorSelection(axis)}
         onAlign={(mode) => {
           const view = activeView();
-          app.alignSelection(mode, view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side']);
+          app.alignSelection(
+            mode,
+            view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'],
+          );
         }}
         onRotate90={() => app.rotate90Selection()}
         onApplyTexture={() => app.applyCurrentTexture()}
@@ -1954,6 +1968,7 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            showEntities: showEntities(),
             mouseLookSensitivity: mouseLook(),
             gridSize: gridSize(),
             thumbSize: thumbSize(),

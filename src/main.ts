@@ -190,6 +190,7 @@ if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = setting
 renderer.setHandleSize(settings.handleSize);
 if (typeof settings?.gridSize === 'number') app.setGridSize(settings.gridSize);
 renderer.setGridSize(app.gridSize);
+if (typeof settings.showEntities === 'boolean') renderer.setShowEntities(settings.showEntities);
 
 /** Recomputes the target–targetname link lines after document changes. */
 function updateTargetLinks(): void {
@@ -327,6 +328,7 @@ mountEditorShell(
       wheelStep: settings.wheelStep,
       hollowThickness: settings.hollowThickness,
       rotationSnap: settings.rotationSnap,
+      showEntities: settings.showEntities,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,
