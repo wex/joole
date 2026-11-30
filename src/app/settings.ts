@@ -40,6 +40,8 @@ export interface EditorSettings {
   readonly handleSize: number;
   /** The whole-toolbar scale factor, 1–3 (T3.9). */
   readonly toolbarScale: number;
+  /** The Properties texture preview is visible (T35.4). */
+  readonly texturePreview: boolean;
   /** The bottom panel shows only its tab strip (T15.9). */
   readonly bottomCollapsed: boolean;
   /** The bounded arrangement of docks, sections, tabs and maximized viewport (T2.7). */
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   groupCsgResults: true,
   handleSize: 14,
   toolbarScale: 1,
+  texturePreview: true,
   bottomCollapsed: true,
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
@@ -111,6 +114,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   groupCsgResults: (value) => typeof value === 'boolean',
   handleSize: num(7, 28),
   toolbarScale: num(1, 3),
+  texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',
   layouts: (value) => Array.isArray(value),
   activeLayoutId: (value) => typeof value === 'string' || value === null,

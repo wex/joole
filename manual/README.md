@@ -511,7 +511,7 @@ Unloaded texture dimensions are treated as 64 × 64 until the `.wal` has been co
 
 ![Surface properties for the selected face](images/properties-surface.png)
 
-The right panel shows the texture preview and the per-face surface attributes of the target faces. Mixed values use indeterminate checkboxes or a `mixed` placeholder. A dot marks a value that differs from the `.wal` file's default attributes.
+The right panel shows a small texture preview and the per-face surface attributes of the target faces. The **Hide preview** toggle next to the Selection heading collapses the preview; the choice is remembered across sessions. Mixed values use indeterminate checkboxes or a `mixed` placeholder. A dot marks a value that differs from the `.wal` file's default attributes.
 
 Surface flag checkboxes:
 

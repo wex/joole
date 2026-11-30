@@ -10,6 +10,9 @@ export interface PropertiesPanelProps {
   readonly gameOpen: boolean;
   /** Bumped by the shell on selection/document/tool events; re-reads the app. */
   readonly version: () => number;
+  /** The texture preview is visible (T35.4); the toggle is persisted in settings. */
+  readonly texturePreview: boolean;
+  readonly onToggleTexturePreview: () => void;
 }
 
 const texPropFields = [
@@ -166,24 +169,46 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
             </button>
           </div>
         </Show>
-        <span class={styles.groupLabel}>Selection</span>
+        <div class={styles.selectionHeader}>
+          <span class={styles.groupLabel}>Selection</span>
+          <button
+            type="button"
+            class={styles.previewToggle}
+            data-testid="texture-preview-toggle"
+            title={props.texturePreview ? 'Hide the texture preview' : 'Show the texture preview'}
+            onClick={() => props.onToggleTexturePreview()}
+          >
+            {props.texturePreview ? 'Hide preview' : 'Show preview'}
+          </button>
+        </div>
         <Show
           when={textureNames().length > 0}
-          fallback={<div class={styles.previewEmpty}>No selection</div>}
-        >
-          <div class={styles.preview} data-testid="object-preview">
-            <Show
-              when={singleTexture()}
-              fallback={<span class={styles.multiple}>Multiple textures</span>}
-            >
-              {(name) => (
-                <>
-                  <canvas width={128} height={128} class={styles.previewCanvas} ref={drawPreview} />
-                  <span class={styles.previewLabel}>{name()}</span>
-                </>
-              )}
+          fallback={
+            <Show when={props.texturePreview}>
+              <div class={styles.previewEmpty}>No selection</div>
             </Show>
-          </div>
+          }
+        >
+          <Show when={props.texturePreview}>
+            <div class={styles.preview} data-testid="object-preview">
+              <Show
+                when={singleTexture()}
+                fallback={<span class={styles.multiple}>Multiple textures</span>}
+              >
+                {(name) => (
+                  <>
+                    <canvas
+                      width={128}
+                      height={128}
+                      class={styles.previewCanvas}
+                      ref={drawPreview}
+                    />
+                    <span class={styles.previewLabel}>{name()}</span>
+                  </>
+                )}
+              </Show>
+            </div>
+          </Show>
         </Show>
         <Show when={state()}>
           <>

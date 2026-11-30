@@ -329,6 +329,7 @@ mountEditorShell(
       groupCsgResults: settings.groupCsgResults,
       handleSize: settings.handleSize,
       toolbarScale: settings.toolbarScale,
+      texturePreview: settings.texturePreview,
       bottomCollapsed: settings.bottomCollapsed,
       layout: settings.layout,
       layouts: settings.layouts,

@@ -66,9 +66,31 @@
 .preview {
   position: relative;
   display: grid;
-  aspect-ratio: 1;
+  width: 64px;
+  height: 64px;
   place-items: center;
   background: var(--vp-bg);
+}
+
+.selectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.previewToggle {
+  padding: 0 var(--space-xs);
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  font: var(--text-ui-small);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.previewToggle:hover {
+  color: var(--ink);
 }
 
 .previewCanvas {
