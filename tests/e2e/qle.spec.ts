@@ -67,7 +67,7 @@ test('a .qle scene opens with baked transforms, groups and entities', async ({ p
   const nodes = project.document.nodes as {
     kind: string;
     props?: [string, string][];
-    faces?: { points: number[][] }[];
+    faces?: { points: [number, number, number][]; tex: { scale: [number, number] } }[];
   }[];
   const light = nodes.find(
     (n) => n.kind === 'entity' && n.props?.some(([k, v]) => k === 'classname' && v === 'light'),
