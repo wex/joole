@@ -537,7 +537,7 @@ The implementation proceeds in five phases. Each phase ends with a usable versio
 - **Content-Security-Policy:** a strict CSP in production enforces the no-external-requests rule.
 - **Shortcuts:** WASD works only in fly mode. V switches between vertex and edge editing.
 - **Autosave recovery:** based on an unsaved-changes flag, not on timestamps.
-- **Qoole `.qle` import** moves to a phase after v1. The reader can be based on the source code's `LoadObjFile` and `ReadBoundGeometry` functions.
+- [x] **Qoole `.qle` import** — implemented in T35.5 (see the decisions of 29.11.2026).
 - **Technology stack:** the UI library is Solid 2, the language TypeScript 7 (native `tsc`), the development environment Node 26 LTS and the package manager pnpm. The reasoning and versions are in [10-stack.md](10-stack.md).
 - **TypeScript project references:** TS 7.0 does not allow `--noEmit` in referenced composite projects (TS6310), so type checking emits declaration files only into the ignored `.tsbuild/` cache. The details are in [10-stack.md](10-stack.md).
 - **Layered architecture:** the layer order, dependency rules, the `core/types` module, `src/main.ts` and the split of tools between the `app/` and `ui/` layers were refined (see Architecture).
@@ -591,6 +591,8 @@ The implementation proceeds in five phases. Each phase ends with a usable versio
 - **Scale handles follow the drag-preview state (29.11.2026):** the T15.3 no-lag pattern applies to scale mode — during a drag, bbox handles are computed from the in-progress drag state rather than the unchanged document, and they refresh after every document/selection/tool event (T35.1).
 - **Texture preview size and toggle (29.11.2026):** the Properties texture preview is a fixed small size (64x64 CSS px) with a show/hide toggle persisted in settings (T35.4).
 - **`.qle` import only (29.11.2026, owner decision):** Qoole's `.qle` files are imported but never exported. The object tree becomes nested groups; object transforms (Position, Euler orientation, Scale) compose down the tree and are baked into world geometry because no local transform matrices are used. Texture names and parameters import as-is; missing wal resolution is the user's data concern, not an import error (T35.5).
+
+- **`.qle` format characterized from the Qoole source (29.11.2026, `ext/qoole/source`):** the file is a `// QOOLE` header with `// Brushes/Entities/Objects` counts, then the blocks in order. Brush faces are plane-point triples with integer offsets, float rotation/scales, optional trailing surface-attribute integers and an optional `QLE_TexLock` marker. A texture scale of `0` is qoole's unset value and means unscaled (`FaceTex` applies only nonzero scales) — it imports as `1.0`. Object transforms compose as T x Rz(-yaw) x Rx(pitch) x Ry(roll) x S, multiplied parent x child down the tree (`Math3D.cpp`); the same baking qoole itself applies in its own `.map` export (`MapIO::WriteMap`) is applied on import. Entities keep their stored keys verbatim, including `origin` — the exact pivot adjustment qoole applies on export needs game-specific wireframe bbox data (`Need2AdjPos`) that does not exist for arbitrary content, so the stored origin wins when present and an entity without one is placed at its transformed object pivot. This is exact for unmanipulated entities and an approximation for objects moved in qoole after a `.map` import; brushes, the substance of the map, are always exact.
 
 **To be refined later:**
 

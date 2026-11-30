@@ -2024,7 +2024,7 @@ export function EditorShell(props: EditorShellProps) {
         ref={(el) => (mapInput = el)}
         class={styles.fileInput}
         type="file"
-        accept=".map,.joole.json"
+        accept=".map,.qle,.joole.json"
         aria-label="Choose map"
         data-testid="map-input"
         onChange={(event) => {

@@ -36,7 +36,7 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 
 1. Open Joole in a supported browser.
 2. Choose **File → Open Game Folder…** and select the Quake 2 installation directory — the directory that contains `baseq2/`. In browsers without a directory picker, use the folder upload fallback or **File → Open pak0.pak…** and select `baseq2/pak0.pak`.
-3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map.
+3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
 4. Edit in the four views. Press `B` and drag in Top, Front or Side to create a brush; press `S` and click a brush to select it.
 5. Save often with `Ctrl+S` (`Cmd+S` on macOS). This writes a `.joole.json` project, the primary lossless format.
 6. Use **File → Export .map…** when the map is needed by another editor or by external compile tools.

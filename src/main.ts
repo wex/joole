@@ -52,8 +52,8 @@ async function pickMapFile(): Promise<File | null> {
       multiple: false,
       types: [
         {
-          description: 'Quake 2 maps',
-          accept: { 'text/plain': ['.map'] },
+          description: 'Quake maps',
+          accept: { 'text/plain': ['.map', '.qle', '.json'] },
         },
       ],
     });

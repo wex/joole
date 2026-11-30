@@ -93,6 +93,63 @@ describe('EditorApp', () => {
     expect(app.logEntries().at(-1)?.text).toContain('Opened map simple.map');
   });
 
+  it('opens a qoole .qle scene with baked transforms and groups', async () => {
+    const { app } = makeApp();
+    const qle = [
+      '// QOOLE',
+      '// Brushes: 1',
+      '// Entities: 1',
+      '// Objects: 2',
+      '',
+      '{ // Brush 0',
+      '  ( 0 0 0 ) ( 0 64 0 ) ( 0 64 64 ) tex1 0 0 0 0.0000 0.0000',
+      '  ( 64 0 0 ) ( 64 64 0 ) ( 64 64 64 ) tex1 0 0 0 1.0000 1.0000',
+      '  ( 0 0 0 ) ( 64 0 0 ) ( 64 0 64 ) tex1 0 0 0 1.0000 1.0000',
+      '  ( 0 64 0 ) ( 64 64 0 ) ( 64 64 64 ) tex1 0 0 0 1.0000 1.0000',
+      '  ( 0 0 0 ) ( 0 64 0 ) ( 64 64 0 ) tex1 0 0 0 1.0000 1.0000',
+      '  ( 0 0 64 ) ( 0 64 64 ) ( 64 64 64 ) tex1 0 0 0 1.0000 1.0000',
+      '} // Brush 0',
+      '',
+      '{ // Entity 0',
+      '  "classname" "worldspawn"',
+      '} // Entity 0',
+      '',
+      '{ // Object 0 :',
+      '  Position: (0.000000, 0.000000, 0.000000)',
+      '  Orientation (rad): (0.000000, 0.000000, 0.000000)',
+      '  Scale: (1.000000, 1.000000, 1.000000)',
+      '  Objects: 1',
+      '  Entity: 0',
+      '} // Object 0',
+      '{ // Object 1 :room',
+      '  Position: (32.000000, 0.000000, 0.000000)',
+      '  Orientation (rad): (0.000000, 0.000000, 0.000000)',
+      '  Scale: (1.000000, 1.000000, 2.000000)',
+      '  Brush: 0',
+      '} // Object 1',
+    ].join('\n');
+
+    expect(await app.openQleText('scene.qle', qle)).toBe(true);
+
+    expect(app.mapName).toBe('scene.qle');
+    const brush = [...app.document.nodes.values()].find((n) => n.kind === 'brush');
+    expect(brush).toBeDefined();
+    // x shifted by 32, z scaled by 2 → max z is 128.
+    const zs = brush!.faces.flatMap((f) => f.points.map((p) => p[2]));
+    expect(Math.max(...zs)).toBeCloseTo(128);
+    const xs = brush!.faces.flatMap((f) => f.points.map((p) => p[0]));
+    expect(Math.min(...xs)).toBeCloseTo(32);
+    // Zero scales in the file became unscaled 1.0.
+    expect(brush!.faces[0]!.tex.scale).toEqual([1, 1]);
+    expect(app.logEntries().at(-1)?.text).toContain('Opened qoole scene scene.qle');
+  });
+
+  it('rejects a malformed .qle without throwing', async () => {
+    const { app } = makeApp();
+    expect(await app.openQleText('bad.qle', 'not qoole')).toBe(false);
+    expect(app.logEntries().at(-1)?.level).toBe('error');
+  });
+
   it('rejects an invalid map without replacing the current document', async () => {
     const { app } = makeApp();
     const before = app.document;

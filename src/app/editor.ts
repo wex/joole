@@ -12,6 +12,8 @@ import {
   mergeEntityDefs,
   parseQuakedBlocks,
   parseMap,
+  parseQle,
+  qleToDocument,
   readPcxPalette,
   readProject,
   readWalHeader,
@@ -774,6 +776,7 @@ export class EditorApp {
     try {
       const text = await file.text();
       if (/\.joole\.json$/i.test(file.name)) return await this.openProjectText(file.name, text);
+      if (/\.qle$/i.test(file.name)) return await this.openQleText(file.name, text);
       return await this.openMapText(file.name, text);
     } catch (error) {
       this.log('error', `Map failed to open: ${errorText(error)}`);
@@ -791,6 +794,33 @@ export class EditorApp {
       this.map = name;
       this.emit({ type: 'document' });
       this.log('ok', `Opened map ${name} (${plural(doc.nodes.size, 'node')}).`);
+      return true;
+    } catch (error) {
+      this.log('error', `Map failed to open: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Opens a qoole `.qle` scene. Object transforms bake into world geometry,
+   * the object tree becomes nested groups and parse problems surface as log
+   * errors instead of throws.
+   */
+  async openQleText(name: string, text: string): Promise<boolean> {
+    const result = parseQle(text);
+    if (!result.ok) {
+      this.log('error', `Map failed to open: ${result.error} (line ${result.line})`);
+      return false;
+    }
+    try {
+      const doc = qleToDocument(result.file);
+      this.bus.reset(doc);
+      this.selectionManager.clear();
+      this.selectTool.syncDocument(doc);
+      this.textureTool.syncDocument(doc);
+      this.map = name;
+      this.emit({ type: 'document' });
+      this.log('ok', `Opened qoole scene ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
     } catch (error) {
       this.log('error', `Map failed to open: ${errorText(error)}`);
