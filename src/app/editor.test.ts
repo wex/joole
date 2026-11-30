@@ -78,7 +78,7 @@ describe('EditorApp brush primitives', () => {
 
 describe('EditorApp align to grid (T375.5)', () => {
   const setup = (
-    app: InstanceType<typeof import('./editor').EditorApp>,
+    app: EditorApp,
     min: number[],
     max: number[],
   ) => {
