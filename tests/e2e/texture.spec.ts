@@ -226,7 +226,8 @@ test('the focus buttons step through the brush and its faces (T1.6)', async ({ p
   await expect(row).toBeVisible();
   await expect(row).toContainText('Brush (6 faces)');
 
-  // Seven steps forward cycle through faces 1–6 and back to the brush.
+  // Six steps forward reach face 6; the seventh continues face-to-face
+  // back to face 1 — the brush is no longer a mid-cycle stop (T35.3).
   for (const label of [
     'Face 1 of 6',
     'Face 2 of 6',
@@ -234,12 +235,12 @@ test('the focus buttons step through the brush and its faces (T1.6)', async ({ p
     'Face 4 of 6',
     'Face 5 of 6',
     'Face 6 of 6',
-    'Brush (6 faces)',
+    'Face 1 of 6',
   ]) {
     await page.getByRole('button', { name: 'Next face' }).click();
     await expect(row).toContainText(label);
   }
-  // Backward from the brush wraps to the last face.
+  // Backward from a face wraps to the last face, again without the brush.
   await page.getByRole('button', { name: 'Previous face' }).click();
   await expect(row).toContainText('Face 6 of 6');
   // The face picks follow: one face picked, highlight active.

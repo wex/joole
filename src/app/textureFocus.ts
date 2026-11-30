@@ -73,10 +73,23 @@ export function textureFocus(
   return { brush: anchor, faces, position, length };
 }
 
-/** The step target: -1 clears the face picks (whole brush), otherwise the face index. */
+/**
+ * The step target: -1 clears the face picks (whole brush), otherwise the
+ * face index. Stepping from a single face cycles face-to-face forever in
+ * both directions (T35.3): the whole-brush stop is skipped mid-cycle. Only
+ * stepping from the brush itself (or a multi-face pick, which has no single
+ * position) enters at the first or last face; the brush focus remains
+ * reachable by clicking the brush.
+ */
 export function stepTextureFocus(focus: TextureFocus, direction: 1 | -1): number {
   if (!focus.brush || focus.length === 0) {
     return -1;
+  }
+  const faceCount = focus.length - 1;
+  if (focus.position > 0 && faceCount > 0) {
+    const index = focus.position - 1;
+    const next = (index + direction + faceCount) % faceCount;
+    return focus.faces[next]!;
   }
   const next = (focus.position + direction + focus.length) % focus.length;
   return next === 0 ? -1 : focus.faces[next - 1]!;

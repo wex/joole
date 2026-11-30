@@ -37,20 +37,50 @@ describe('textureFocus (T1.6)', () => {
     ).toBeNull();
   });
 
-  it('steps wrap around through brush and faces', () => {
+  it('steps from the brush enter the face cycle at the first or last face', () => {
     const { doc, id } = docWithBox();
-    // forward from the brush: face 0, 1, …, 5, back to the brush
-    let focus = textureFocus(doc, new Set([id]), []);
-    const sequence: number[] = [];
-    for (let i = 0; i < 7; i++) {
+    const atBrush = textureFocus(doc, new Set([id]), []);
+    expect(stepTextureFocus(atBrush, 1)).toBe(0);
+    expect(stepTextureFocus(atBrush, -1)).toBe(5);
+  });
+
+  it('steps from a single face cycle face-to-face forever (T35.3)', () => {
+    const { doc, id } = docWithBox();
+    // The cycle starting at face 0 visits every face and returns to face 0
+    // without ever stopping at the whole brush (-1).
+    let picks = [{ brush: id, face: 0 }];
+    const forward: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const focus = textureFocus(doc, new Set([id]), picks);
       const target = stepTextureFocus(focus, 1);
-      sequence.push(target);
-      focus = textureFocus(doc, new Set([id]), target === -1 ? [] : [{ brush: id, face: target }]);
+      forward.push(target);
+      picks = [{ brush: id, face: target }];
     }
-    expect(sequence).toEqual([0, 1, 2, 3, 4, 5, -1]);
-    // backward from the brush: the last face
-    const first = textureFocus(doc, new Set([id]), []);
-    expect(stepTextureFocus(first, -1)).toBe(5);
+    expect(forward).toEqual([1, 2, 3, 4, 5, 0]);
+    // Backwards from face 0 the next stop is face 5, not the brush.
+    const atFace0 = textureFocus(doc, new Set([id]), [{ brush: id, face: 0 }]);
+    expect(stepTextureFocus(atFace0, -1)).toBe(5);
+    // And backwards from face 5 continues to face 4.
+    const atFace5 = textureFocus(doc, new Set([id]), [{ brush: id, face: 5 }]);
+    expect(stepTextureFocus(atFace5, -1)).toBe(4);
+  });
+
+  it('steps never return the brush mid-cycle (T35.3)', () => {
+    const { doc, id } = docWithBox();
+    // Six steps in either direction from any face must complete the full
+    // face cycle without a single -1.
+    for (const direction of [1, -1] as const) {
+      let picks = [{ brush: id, face: 2 }];
+      const seen: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const focus = textureFocus(doc, new Set([id]), picks);
+        const target = stepTextureFocus(focus, direction);
+        expect(target).not.toBe(-1);
+        seen.push(target);
+        picks = [{ brush: id, face: target }];
+      }
+      expect(new Set(seen).size).toBe(6);
+    }
   });
 
   it('returns -1 without an anchor', () => {

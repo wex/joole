@@ -74,7 +74,7 @@ The owner clarified the Phase-3.5 scope as follows.
 | T35.0 | Phase-3.5 scope and build-7 work order                  | –           |
 | T35.1 | Scale-mode dots lag fix — done                          | T35.0       |
 | T35.2 | Texture properties auto-apply live per keystroke — done | T35.0       |
-| T35.3 | Face-to-face stepping wrap                              | T35.0       |
+| T35.3 | Face-to-face stepping wrap — done                       | T35.0       |
 | T35.4 | Texture preview size and persisted toggle               | T35.0       |
 | T35.5 | `.qle` import                                           | T35.0       |
 | T35.6 | Final integration, documentation sweep and verification | T35.1–T35.5 |
