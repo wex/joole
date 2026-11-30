@@ -66,6 +66,51 @@ function handleCount(page: Page): Promise<number> {
   );
 }
 
+function handlePositions(page: Page): Promise<{ x: number; y: number }[]> {
+  return page.evaluate(() =>
+    (window as unknown as { joole: { handles(): { point: number[] }[] } }).joole
+      .handles()
+      .map((h) => ({ x: h.point[0]!, y: h.point[1]! })),
+  );
+}
+
+test('scale handles track the drag state mid-drag and after undo (T35.1)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+  await page.getByRole('button', { name: 'Brush (B)' }).click();
+  const a = await worldScreen(page, [0, 0, 0]);
+  const b = await worldScreen(page, [64, 64, 0]);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.press('x');
+  await expect.poll(() => handleCount(page)).toBe(20);
+
+  // Drag the (64,64) corner towards (32,32) and hold the button down:
+  // mid-drag the handles must already sit at the drag-preview bounds, not
+  // at the original box — the T15.3-class lag.
+  const corner = await worldScreen(page, [64, 64, 0]);
+  const target = await worldScreen(page, [32, 32, 0]);
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 6 });
+
+  await expect
+    .poll(async () => Math.max(...(await handlePositions(page)).map((h) => h.x)))
+    .toBeCloseTo(32, 0);
+  const mid = await handlePositions(page);
+  expect(Math.max(...mid.map((h) => h.y))).toBeCloseTo(32, 0);
+  expect(mid.some((h) => h.x > 33)).toBe(false);
+
+  await page.mouse.up();
+  await page.keyboard.press('Control+z');
+  // After undo the handles match the restored original box exactly.
+  await expect
+    .poll(async () => Math.max(...(await handlePositions(page)).map((h) => h.x)))
+    .toBeCloseTo(64, 0);
+});
+
 test('the scale tool scales a brush by its bounding-box handles (T3.4)', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
