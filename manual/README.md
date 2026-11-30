@@ -81,7 +81,7 @@ Press the key again to restore the four-view grid. The view buttons are repeated
 | Left mouse button                    | use the active tool                                                  |
 | Right-click in Top, Front or Side    | open the view context menu                                           |
 
-Fly mode is intended to own `W`, `A`, `S` and `D`, and tool shortcuts are ignored while it is active. In the current implementation `S` is still intercepted by the Select-tool shortcut path before movement is recorded, so backward movement does not work; `W`, `A` and `D` do. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys.
+Fly mode owns `W`, `A`, `S` and `D` while it is active: they move forward, left, backward and right relative to the camera's horizontal facing, and tool shortcuts are ignored. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys.
 
 ### Panels and splitters
 
