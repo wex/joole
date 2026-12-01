@@ -115,6 +115,8 @@ List of items to implement or fix:
   - [x] Open standard Quake 2 IBSP38 `.bsp` files through Open Map as explicitly lossy recovered editable documents
 
 - Phase 4: Entities
+  - Toolbar size does not rescale the UI - components below toolbar stay behind toolbar
+  - When rendering yellow highlight for selected entities, the highlight is drawn behind the selection color (red)
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
