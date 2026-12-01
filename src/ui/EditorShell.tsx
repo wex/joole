@@ -210,6 +210,10 @@ export function EditorShell(props: EditorShellProps) {
   const [compileLighting, setCompileLighting] = createSignal<'off' | 'normal' | 'final'>('normal');
   const [compiling, setCompiling] = createSignal(app.isCompiling);
   const [compileStage, setCompileStage] = createSignal<string | null>(app.compileStage);
+  const startCompile = () => {
+    setCompileMenuOpen(false);
+    void app.compileMap({ vis: compileVis(), lighting: compileLighting() });
+  };
   const [bottomTab, setBottomTab] = createSignal<BottomTab>(
     untrack(workspaceLayout).bottomActiveTab,
   );
@@ -1750,7 +1754,12 @@ export function EditorShell(props: EditorShellProps) {
             }}
           >
             <Show when={compileMenuOpen()}>
-              <div class={styles.compileMenu} role="menu" aria-label="Compile options">
+              <div
+                class={styles.compileMenu}
+                role="menu"
+                aria-label="Compile options"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
                 <label class={styles.compileOption}>
                   VIS
                   <select
@@ -1785,9 +1794,14 @@ export function EditorShell(props: EditorShellProps) {
                   class={styles.contextMenuItem}
                   data-testid="compile-start"
                   disabled={compiling()}
-                  onClick={() => {
-                    setCompileMenuOpen(false);
-                    void app.compileMap({ vis: compileVis(), lighting: compileLighting() });
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    startCompile();
+                  }}
+                  onClick={(event) => {
+                    if (event.detail === 0) startCompile();
                   }}
                 >
                   Compile
@@ -1795,7 +1809,11 @@ export function EditorShell(props: EditorShellProps) {
               </div>
             </Show>
             <Show when={compiling()}>
-              <div class={styles.compileStatus} data-testid="compile-status">
+              <div
+                class={styles.compileStatus}
+                data-testid="compile-status"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
                 <span class={styles.compileSpinner} aria-hidden="true" />
                 <span>Compiling: {compileStage() ?? 'preparing'}</span>
                 <button

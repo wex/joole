@@ -1,6 +1,6 @@
 # Release notes
 
-## 2.0.0 — release candidate (unreleased)
+## 2.0.0 — 01.12.2026
 
 Joole 2.0 builds on the 1.x editor with Qoole-parity interaction features, much stronger entity editing, configurable compile control, qoole scene import and lossy Quake 2 BSP recovery.
 
