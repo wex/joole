@@ -36,7 +36,7 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 
 1. Open Joole in a supported browser.
 2. Choose **File → Open Game Folder…** and select the Quake 2 installation directory — the directory that contains `baseq2/`. In browsers without a directory picker, use the folder upload fallback or **File → Open pak0.pak…** and select `baseq2/pak0.pak`.
-3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
+3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes, Quake 2 `.bsp` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
 4. Edit in the four views. Press `B` and drag in Top, Front or Side to create a brush; press `S` and click a brush to select it.
 5. Save often with `Ctrl+S` (`Cmd+S` on macOS). This writes a `.joole.json` project, the primary lossless format.
 6. Use **File → Export .map…** when the map is needed by another editor or by external compile tools.
@@ -108,7 +108,7 @@ _The light theme changes the window chrome. Viewport colors deliberately remain 
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Open Game Folder…** | Indexes loose files, `.pak` files and `.pkz` files below `baseq2/`. Select the installation root that contains `baseq2/`, not a map directory. |
 | **Open pak0.pak…**    | Uses one picked `pak0.pak` as the whole game-data source. This is the most reliable fallback when directory picking is unavailable.            |
-| **Open Map…**         | Opens a `.map` file or a `.joole.json` project. Opening replaces the current document.                                                         |
+| **Open Map…**         | Opens a `.map`, `.qle`, `.bsp` or `.joole.json` project. Opening replaces the current document.                                                |
 | **Export .map…**      | Writes the current document in Quake 2 `.map` format for other editors and external compilers.                                                 |
 | **Settings…**         | Opens the settings dialog (`Ctrl+,`).                                                                                                          |
 
@@ -125,6 +125,12 @@ The `.map` export is compile-oriented:
 - unknown entity keys and key order are preserved.
 
 Texture offsets and rotations are written as stored, including fractional values imported from another file. The original qbsp3 still reads those two fields with integer conversion, so their fractional parts are truncated at compile time even though the current exporter does not warn about them. Joole's own texture operations produce integer offsets and rotations.
+
+### BSP recovery
+
+Opening a Quake 2 `.bsp` decompiles it into editable geometry. This is best understood as forensic recovery, not as getting the original `.map` back. Quake 2 stores collision-brush planes in the BSP, so most brush volumes, entities, brush entities, contents, surface flags and texture alignment can be recovered well. Compilation still destroys information: original grouping, CSG order, comments, per-face contents distinctions, origin-brush shapes and exact source formatting cannot be reconstructed. Joole reports recovery losses in the Log tab. Only standard Quake 2 `IBSP` version-38 files are supported; other BSP variants are rejected.
+
+Save recovered work as a `.joole.json` project before editing. Export `.map` when the recovered map needs to be compiled again, and inspect the geometry before shipping a derivative map.
 
 ### Browser differences
 

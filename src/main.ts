@@ -53,7 +53,7 @@ async function pickMapFile(): Promise<File | null> {
       types: [
         {
           description: 'Quake maps',
-          accept: { 'text/plain': ['.map', '.qle', '.json'] },
+          accept: { 'text/plain': ['.map', '.qle', '.json'], 'application/octet-stream': ['.bsp'] },
         },
       ],
     });
