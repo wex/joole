@@ -618,6 +618,12 @@ The implementation proceeds in five phases. Each phase ends with a usable versio
 - **Reliable entity recovery only (01.12.2026, owner decision):** brush entities are restored by model tree/leafbrush ownership; generated `*N` model keys are removed when their geometry is attached; func_areaportal brushes are rewired only when qbsp3's one-based style ordering matches unambiguously; origin keys are preserved and origin-helper brushes are not synthesized.
 - **Controlled round-trip corpus (01.12.2026, owner decision):** correctness is tested by compiling synthetic/self-made maps with the real qbsp3 WASM oracle, importing the BSP, exporting and compiling again. Vanilla/id-source comparison remains optional local diagnostics behind `JOOLE_Q2_DIR`/`JOOLE_MAPS_DIR`, never committed game data.
 
+**Decisions 01.12.2026 (phase 3.9 and v2.0 scope):**
+
+- **Phase 3.9 is release hardening only (01.12.2026):** the scope is the toolbar-scale layout bug, the yellow-highlight layering bug, the documentation sweep, release verification and the v2.0.0 launch mechanics. Phase 4 entity semantics and Phase 5 renderer playtest artifacts remain out of scope.
+- **v2.0.0 covers the post-v1.5.0 editor work (01.12.2026):** TODO phases 2, 3, 3.5, 3.75, 3.8 and 3.9 form the release. `package.json` remains the version source of truth. The missing v1.5.0 entry in `RELEASES.md` is backfilled as a documentation correction so the release history is complete.
+- **Production verification precedes the tag (01.12.2026):** the launch order is merge to `main`, Cloudflare production deployment, production smoke verification, and only then the `v2.0.0` tag and GitHub release. The production smoke coverage must include a real small compile in addition to boot and security-header checks before the release is tagged.
+
 **To be refined later:**
 
 - [ ] **Performance-panel measurement of the texture pipeline (P1.9):** the 512-texture batch conversion was verified as a single-threaded Node measurement in the unit tests (24.11.2026), well within budget. The browser Performance-panel measurement needs a larger real game-data corpus and is made at Gate 1 when `JOOLE_Q2_DIR` is configured. The E2E test of a texture arriving in the renderer through the worker was added with P1.10 (25.11.2026). The E2E test of the game-data fallback path (P1.8) was added with P1.11 (25.11.2026).
