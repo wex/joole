@@ -31,6 +31,7 @@ import { PrefabBrowser } from './PrefabBrowser';
 import { PropertiesPanel } from './PropertiesPanel';
 import { DockSection } from './DockSection';
 import { GameDataDialog } from './GameDataDialog';
+import { ExportResourcesDialog } from './ExportResourcesDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolHint } from './ToolHint';
 import { DEFAULT_SETTINGS } from '@app/settings';
@@ -186,6 +187,7 @@ export function EditorShell(props: EditorShellProps) {
   const [mapName, setMapName] = createSignal(app.mapName);
   const [gameOpen, setGameOpen] = createSignal(app.gameOpen);
   const [gameDataOpen, setGameDataOpen] = createSignal(false);
+  const [exportOpen, setExportOpen] = createSignal(false);
   const [gameSources, setGameSources] = createSignal(app.gameSourceList());
   const [gameGhosts, setGameGhosts] = createSignal(app.registryGhosts());
   const [textureList, setTextureList] = createSignal(app.textureList());
@@ -1669,6 +1671,7 @@ export function EditorShell(props: EditorShellProps) {
         scale={toolbarScale()}
         theme={theme()}
         onOpenGameData={() => setGameDataOpen(true)}
+        onExportResources={() => setExportOpen(true)}
         onOpenMap={chooseMap}
         onExportMap={() => void app.exportMap()}
         onSaveProject={() => void app.saveProject()}
@@ -2229,6 +2232,13 @@ export function EditorShell(props: EditorShellProps) {
             Reload
           </button>
         </div>
+      </Show>
+      <Show when={exportOpen()}>
+        <ExportResourcesDialog
+          summary={app.resourceSummary()}
+          onClose={() => setExportOpen(false)}
+          onExport={(options) => void app.exportResources(options)}
+        />
       </Show>
       <Show when={gameDataOpen()}>
         <GameDataDialog

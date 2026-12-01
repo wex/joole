@@ -24,6 +24,7 @@ export interface ToolbarProps {
   readonly brushPrimitive: PrimitiveKind;
   readonly brushSides: number;
   readonly onOpenGameData: () => void;
+  readonly onExportResources: () => void;
   readonly onOpenMap: () => void;
   readonly onOpenSettings: () => void;
   readonly onExportMap: () => void;
@@ -191,6 +192,16 @@ export function Toolbar(props: ToolbarProps) {
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onExportMap)}>
                 Export .map…
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-export-resources"
+                onClick={() => choose(props.onExportResources)}
+              >
+                Export Resources…
               </button>
             </li>
             <li role="none">

@@ -148,7 +148,7 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | T4.8  | Start-up flow, status, refresh and failure handling — done             | T4.6, T4.7 |
 | T4.9  | ZIP writer in `core/formats` — done                                    | T4.0       |
 | T4.10 | Resource collector                                                     | T4.2, T4.9 |
-| T4.11 | Export Resources command and UI                                        | T4.10      |
+| T4.11 | Export Resources command and UI — done                                 | T4.10      |
 | T4.12 | Final sweep, measurements and verification                             | T4.3–T4.11 |
 
 ```mermaid
@@ -348,7 +348,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.11 – Export Resources
+### T4.11 – Export Resources — DONE
 
 **Goal:** R4 for the user.
 

@@ -2635,6 +2635,41 @@ export class EditorApp {
     return wire.edges;
   }
 
+  /** A cheap pre-write summary for the export dialog (T4.11). */
+  resourceSummary(): { textures: number; sounds: number; sky: boolean; bspBytes: number | null } {
+    let sounds = 0;
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      if (
+        node.props.find(([k]) => k === 'classname')?.[1] === 'target_speaker' &&
+        node.props.find(([k]) => k === 'noise')?.[1]
+      ) {
+        sounds++;
+      }
+    }
+    let sky = false;
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      if (
+        node.props.find(([k]) => k === 'classname')?.[1] === 'worldspawn' &&
+        node.props.find(([k]) => k === 'sky')?.[1]?.trim()
+      ) {
+        sky = true;
+        break;
+      }
+    }
+    return {
+      textures: this.texturesInUse().size,
+      sounds,
+      sky,
+      bspBytes: this.lastCompiledBsp ? this.lastCompiledBsp.bytes.byteLength : null,
+    };
+  }
+
   /**
    * Exports the resources the document uses as one ZIP (T4.10). By
    * default only custom resources are written: anything resolving from a

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const fixtures = path.dirname(fileURLToPath(new URL('../fixtures/room.map', import.meta.url)));
+const gameDirFixture = path.join(fixtures, 'game-browser');
 
 /** Builds a minimal .pak file in memory: PACK header, file data, directory. */
 function buildPak(files: Record<string, Buffer>): Buffer {
@@ -198,4 +199,37 @@ test('a start with a missing source still opens the editor and names the ghost',
   // Forgetting the ghost clears it.
   await page.getByRole('button', { name: 'Forget missing.pak' }).click();
   await expect(page.locator('[data-testid=game-source-ghosts] li')).toHaveCount(0);
+});
+
+test('export resources writes a readable zip with the used textures', async ({ page }) => {
+  test.setTimeout(90000);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await openShell(page);
+  await page.locator('[data-testid=game-directory-input]').setInputFiles(gameDirFixture);
+  await expect(page.locator('[data-testid=texture-browser]')).toBeVisible();
+
+  // Paint a brush so a texture is in use: open the room fixture map.
+  await page.locator('[data-testid=map-input]').setInputFiles(path.join(fixtures, 'room.map'));
+  await page.waitForTimeout(1000);
+
+  const downloadPromise = page.waitForEvent('download', { timeout: 20000 });
+  await page.getByRole('button', { name: 'File' }).click();
+  await page.locator('[data-testid=menu-export-resources]').click();
+  await expect(page.locator('[data-testid=export-resources-dialog]')).toBeVisible();
+  await page.locator('[data-testid=export-include-stock]').check();
+  await page.locator('[data-testid=export-resources-go]').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) {
+    chunks.push(chunk as Buffer);
+  }
+  const zip = Buffer.concat(chunks);
+  // The archive is a zip: PK signature, and the central directory names
+  // the resources at game-relative paths.
+  expect(zip[0]).toBe(0x50); // P
+  expect(zip[1]).toBe(0x4b); // K
+  const text = zip.toString('latin1');
+  expect(text).toContain('textures/');
+  expect(text).toContain('.wal');
 });
