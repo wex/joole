@@ -111,6 +111,9 @@ List of items to implement or fix:
   - [x] Manual bug: the fly-mode backward-movement (S) caveat is stale — fly keys correctly own WASD while pointer-locked since T15.2; verify and remove the caveat
   - Entity-related gaps from the same analysis stay in Phase 4: per-mod entity sets (Action Quake 2), entity angle rewriting on rotation, mission-pack definitions
 
+- Phase 3.8: BSP import (work order `docs/50-build9.md`)
+  - [x] Open standard Quake 2 IBSP38 `.bsp` files through Open Map as explicitly lossy recovered editable documents
+
 - Phase 4: Entities
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
