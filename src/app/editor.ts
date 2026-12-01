@@ -14,6 +14,7 @@ import {
   parseMap,
   parseQle,
   qleToDocument,
+  importBsp,
   readPcxPalette,
   readProject,
   readWalHeader,
@@ -796,6 +797,8 @@ export class EditorApp {
 
   async openMapFile(file: File): Promise<boolean> {
     try {
+      if (/\.bsp$/i.test(file.name))
+        return await this.openBspBytes(file.name, new Uint8Array(await file.arrayBuffer()));
       const text = await file.text();
       if (/\.joole\.json$/i.test(file.name)) return await this.openProjectText(file.name, text);
       if (/\.qle$/i.test(file.name)) return await this.openQleText(file.name, text);
@@ -843,6 +846,38 @@ export class EditorApp {
       this.map = name;
       this.emit({ type: 'document' });
       this.log('ok', `Opened qoole scene ${name} (${plural(doc.nodes.size, 'node')}).`);
+      return true;
+    } catch (error) {
+      this.log('error', `Map failed to open: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Opens a Quake 2 BSP38 as a recovered editable document. Recovery is
+   * deliberately transactional: the current document is replaced only after
+   * parsing and conversion have both succeeded.
+   */
+  async openBspBytes(name: string, bytes: Uint8Array): Promise<boolean> {
+    try {
+      const result = importBsp(bytes);
+      const doc = result.document;
+      this.bus.reset(doc);
+      this.selectionManager.clear();
+      this.selectTool.syncDocument(doc);
+      this.textureTool.syncDocument(doc);
+      this.map = name;
+      this.emit({ type: 'document' });
+      this.log(
+        'ok',
+        `Opened BSP ${name} as recovered map (${plural(result.stats.importedBrushes, 'brush')}, ${plural(result.stats.entities, 'entity')}).`,
+      );
+      for (const warning of result.warnings.slice(0, 12)) this.log('warning', warning);
+      if (result.warnings.length > 12)
+        this.log(
+          'warning',
+          `${result.warnings.length - 12} further BSP recovery warnings omitted.`,
+        );
       return true;
     } catch (error) {
       this.log('error', `Map failed to open: ${errorText(error)}`);
@@ -1547,7 +1582,7 @@ export class EditorApp {
       this.log('warning', 'A compile is already running.');
       return false;
     }
-    const mapName = (this.map?.replace(/\.(map|joole\.json)$/i, '') || 'untitled') + '.map';
+    const mapName = (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') || 'untitled') + '.map';
     // The .wal headers of every texture the map uses. Loading them before
     // export lets the writer emit edited surface flags and light values.
     await this.loadWalAttribs([...this.texturesInUse()]);
@@ -1622,7 +1657,8 @@ export class EditorApp {
 
   async saveProject(): Promise<boolean> {
     if (!this.saveProjectText) return false;
-    const name = (this.map?.replace(/\.(map|joole\.json)$/i, '') ?? 'untitled') + '.joole.json';
+    const name =
+      (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') ?? 'untitled') + '.joole.json';
     const saved = await this.saveProjectText(name, this.projectText());
     if (saved) {
       this.dirty = false;
@@ -2022,7 +2058,7 @@ export class EditorApp {
     await this.loadWalAttribs([...this.texturesInUse()]);
     const result = this.exportMapText();
     for (const warning of result.warnings) this.log('warning', warning);
-    const name = (this.map?.replace(/\.(map|joole\.json)$/i, '') ?? 'untitled') + '.map';
+    const name = (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') ?? 'untitled') + '.map';
     return this.saveMapText(name, result.text);
   }
 

@@ -12,3 +12,12 @@ export * from './quaked';
 export * from './entityMerge';
 export { parseMd2, type Md2Wireframe } from './md2';
 export { parsePts } from './pts';
+export {
+  parseBsp,
+  bspToDocument,
+  importBsp,
+  BspFormatError,
+  type BspFile,
+  type BspImportResult,
+  type BspImportStats,
+} from './bsp';
