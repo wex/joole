@@ -16,11 +16,12 @@ BSP import is explicitly lossy forensic recovery, not lossless decompilation. Th
 - [x] **TBSP.5 — areaportal recovery.** qbsp3 one-based style-order rewiring for unambiguous `func_areaportal` brushes; generated style removal.
 - [x] **TBSP.6 — app/UI integration.** Binary routing in `openMapFile`, `.bsp` picker/fallback acceptance, transactional document replacement, concise recovery diagnostics and extension-aware export naming.
 - [x] **TBSP.7 — correctness tests.** Parser negative tests, qbsp3 compile → import → export/recompile tests, texture inversion, brush entity, origin entity, areaportal tests and browser open-flow E2E coverage.
+- [x] **TBSP.8 — bounds and performance hardening.** Input-size/count/complexity limits, child-reference validation, duplicate model-ownership protection, generated zero-origin cleanup and texture matrix-equivalence coverage.
 
 ## Deliberately deferred
 
 - Visible-face overlap matching as a repair layer for rare incorrect direct brushside texinfo references. Direct brushside texinfo is authoritative in this implementation.
-- Worker isolation/progress UI. The implementation is bounded and pure core first; measurements did not justify speculative worker complexity in Build 9.
+- Worker isolation/progress UI. The implementation is bounded and pure core first. A 01.12.2026 Node measurement on the WSL2 development machine imported a qbsp3-generated 1,000-box BSP in about 51 ms after warm-up, so speculative worker complexity was not justified in Build 9.
 - Non-Q2 BSP variants, BSP merging into the current document, advanced decompiler options, texture extraction, byte-exact recompilation and source-exact recovery.
 - Optional vanilla/id-source corpus gates. Controlled compiler-oracle fixtures are the committed correctness corpus; game data remains local-only.
 

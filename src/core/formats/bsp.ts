@@ -39,9 +39,12 @@ const LUMPS = {
 const CONTENTS_AREAPORTAL = 0x8000;
 const CONTENTS_PLAYERCLIP = 0x10000;
 const CONTENTS_MONSTERCLIP = 0x20000;
-const MAX_BRUSHES = 1_000_000;
+const MAX_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_BRUSHES = 256_000;
+const MAX_BRUSHSIDES = 1_000_000;
 const MAX_NODES = 1_000_000;
-const MAX_PLANES = 2_000_000;
+const MAX_PLANES = 1_000_000;
+const MAX_CLIPPING_OPERATIONS = 20_000_000;
 const MAX_TRAVERSAL_DEPTH = 4096;
 
 export class BspFormatError extends Error {}
@@ -212,6 +215,10 @@ function parseEntities(text: string): BspEntity[] {
 export function parseBsp(input: Uint8Array | ArrayBuffer): BspFile {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const view = viewOf(bytes);
+  if (view.byteLength > MAX_FILE_BYTES)
+    fail(
+      `BSP file size ${view.byteLength} exceeds the ${MAX_FILE_BYTES}-byte importer safety limit.`,
+    );
   if (view.byteLength < 160) fail('Not a Quake 2 BSP38 file: the header is truncated.');
   if (view.getInt32(0, true) !== 0x50534249) fail('Not a Quake 2 BSP file: missing IBSP magic.');
   if (view.getInt32(4, true) !== VERSION)
@@ -300,6 +307,8 @@ export function parseBsp(input: Uint8Array | ArrayBuffer): BspFile {
     plane: view.getUint16(at, true),
     texinfo: view.getInt16(at + 2, true),
   }));
+  if (brushsides.length > MAX_BRUSHSIDES)
+    fail(`BSP brushside count ${brushsides.length} exceeds the importer safety limit.`);
   const entityText = latin1(
     bytes,
     get(LUMPS.entities).offset,
@@ -339,11 +348,35 @@ export function parseBsp(input: Uint8Array | ArrayBuffer): BspFile {
   }
   for (const [i, side] of brushsides.entries()) {
     if (side.plane >= planes.length) fail(`Brushside ${i} references invalid plane ${side.plane}.`);
+    if (side.texinfo < -1 || side.texinfo >= texinfo.length)
+      fail(`Brushside ${i} references invalid texinfo ${side.texinfo}.`);
   }
   for (const [i, node] of nodes.entries()) {
     if (node.plane < 0 || node.plane >= planes.length)
       fail(`Node ${i} references invalid plane ${node.plane}.`);
+    for (const child of node.children) {
+      if (child >= nodes.length) fail(`Node ${i} references invalid child node ${child}.`);
+      if (child < 0 && -child - 1 >= leafs.length)
+        fail(`Node ${i} references invalid child leaf ${-child - 1}.`);
+    }
   }
+  for (const [i, model] of models.entries()) {
+    if (
+      model.headnode >= nodes.length ||
+      (model.headnode < 0 && -model.headnode - 1 >= leafs.length)
+    )
+      fail(`Model ${i} references invalid headnode ${model.headnode}.`);
+    if (
+      model.firstFace < 0 ||
+      model.faceCount < 0 ||
+      model.firstFace + model.faceCount > faces.length
+    )
+      fail(`Model ${i} references faces outside the face lump.`);
+  }
+  let clippingOperations = 0;
+  for (const brush of brushes) clippingOperations += brush.sideCount * brush.sideCount;
+  if (clippingOperations > MAX_CLIPPING_OPERATIONS)
+    fail(`BSP brush complexity ${clippingOperations} exceeds the importer safety limit.`);
   return {
     entities,
     planes,
@@ -498,9 +531,10 @@ function convertBrush(
   for (let i = 0; i < source.sideCount; i++) {
     const side = bsp.brushsides[source.firstSide + i]!;
     const p = bsp.planes[side.plane]!;
-    const n = normalize(p.n);
-    if (!Number.isFinite(n[0] + n[1] + n[2] + p.d) || length(n) < 0.5) return null;
-    raw.push({ plane: { n, d: p.d }, texinfo: side.texinfo });
+    const normalLength = length(p.n);
+    if (!Number.isFinite(normalLength + p.d) || normalLength < 1e-6) return null;
+    const n = scale(p.n, 1 / normalLength);
+    raw.push({ plane: { n, d: p.d / normalLength }, texinfo: side.texinfo });
   }
   const sides: typeof raw = [];
   for (const candidate of raw) {
@@ -602,6 +636,13 @@ function cleanProps(
   const reversed = [...entity.props].reverse();
   return reversed.filter(([key, value]) => {
     if (modelAttached && key === 'model' && value.startsWith('*')) return false;
+    if (
+      modelAttached &&
+      key === 'origin' &&
+      value.trim() !== '' &&
+      parseOriginText(value).every((part) => part === 0)
+    )
+      return false;
     if (areaportalAttached && key === 'style') return false;
     const classname = prop(entity, 'classname') ?? '';
     const style = Number(key === 'style' ? value : NaN);
@@ -617,19 +658,18 @@ export function bspToDocument(input: BspFile | Uint8Array | ArrayBuffer): BspImp
   if (!bsp.entities.length || !bsp.models.length) fail('BSP has no entities or models to import.');
   const warnings: string[] = [];
   const counters = { fallbackTextureSides: 0, textureResidualWarnings: 0 };
-  const modelClaims = new Map<number, number>();
   const claimsByModel = new Map<number, Set<number>>();
+  const claimCounts = new Map<number, number>();
   for (let i = 0; i < bsp.models.length; i++) {
     const set = collectModelBrushes(bsp, i);
     claimsByModel.set(i, set);
-    for (const brush of set) {
-      if (modelClaims.has(brush) && modelClaims.get(brush) !== i)
-        warnings.push(
-          `Brush ${brush} is claimed by both model ${modelClaims.get(brush)} and model ${i}; the first claim was used.`,
-        );
-      else modelClaims.set(brush, i);
-    }
+    for (const brush of set) claimCounts.set(brush, (claimCounts.get(brush) ?? 0) + 1);
   }
+  const ambiguousClaims = [...claimCounts.values()].filter((count) => count > 1).length;
+  if (ambiguousClaims)
+    warnings.push(
+      `${ambiguousClaims} brush${ambiguousClaims === 1 ? '' : 'es'} were claimed by multiple model BSP trees; the first attached model uses them and duplicate attachments are skipped.`,
+    );
   const areaportalBrushes = bsp.brushes
     .map((b, i) => (b.contents & CONTENTS_AREAPORTAL ? i : -1))
     .filter((i) => i >= 0);
@@ -680,11 +720,14 @@ export function bspToDocument(input: BspFile | Uint8Array | ArrayBuffer): BspImp
 
   // Non-world models first; world brushes are the world model claim minus submodel claims.
   const nonWorldClaimed = new Set<number>();
+  const attachedBrushes = new Set<number>();
   for (const { node, origin, entity } of modelEntities.values()) {
     const modelText = prop(entity, 'model')!;
     const modelNumber = Number(modelText.slice(1));
     for (const brushIndex of [...claimsByModel.get(modelNumber)!].sort((a, b) => a - b)) {
       nonWorldClaimed.add(brushIndex);
+      if (attachedBrushes.has(brushIndex)) continue;
+      attachedBrushes.add(brushIndex);
       makeBrush(brushIndex, origin, node);
     }
   }

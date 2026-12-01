@@ -78,6 +78,7 @@ describe('BSP38 parser', () => {
     if (door!.kind !== 'entity') throw new Error('unreachable');
     expect(door!.children.length).toBeGreaterThan(0);
     expect(door!.props.some(([k]) => k === 'model')).toBe(false);
+    expect(door!.props.some(([k]) => k === 'origin')).toBe(false);
     expect(imported.stats.skippedBrushes).toBe(0);
   }, 30000);
 
@@ -170,5 +171,85 @@ describe('BSP38 parser', () => {
     expect(inverse.scale[1]).toBeCloseTo(2, 5);
     expect(inverse.rotation).toBe(45);
     expect(inverse.offset).toEqual([8, -4]);
+  });
+
+  it('inverts texture axes to compile-equivalent matrices across orientations and sign combinations', () => {
+    const normals = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [0.70710678, 0.70710678, 0],
+      [0.3, -0.5, 0.8124],
+    ] as const;
+    const rotations = [0, 1, 45, 90, 135, 180, 270, 359, -45];
+    const scales = [
+      [1, 1],
+      [0.5, 2],
+      [1.5, 0.75],
+      [-1, 1],
+      [1, -1],
+      [-0.5, 2],
+    ] as const;
+    for (const n of normals)
+      for (const rotation of rotations)
+        for (const scale of scales) {
+          const source = {
+            offset: [8.9, -4.2] as [number, number],
+            rotation,
+            scale: [...scale] as [number, number],
+          };
+          const axes = texAxes({ n: [...n] as [number, number, number], d: 0 }, source);
+          const inverse = invertTexinfo([...n] as [number, number, number], {
+            vecs: [
+              [axes.s[0], axes.s[1], axes.s[2], axes.shiftS],
+              [axes.t[0], axes.t[1], axes.t[2], axes.shiftT],
+            ],
+            flags: 0,
+            value: 0,
+            texture: 'e2u1/mine10_1',
+            next: -1,
+          });
+          const roundTrip = texAxes(
+            { n: [...n] as [number, number, number], d: 0 },
+            { offset: inverse.offset, rotation: inverse.rotation, scale: inverse.scale },
+          );
+          for (let axis = 0; axis < 3; axis++) {
+            expect(Math.abs(roundTrip.s[axis]! - axes.s[axis]!)).toBeLessThan(1e-9);
+            expect(Math.abs(roundTrip.t[axis]! - axes.t[axis]!)).toBeLessThan(1e-9);
+          }
+          expect(roundTrip.shiftS).toBe(axes.shiftS);
+          expect(roundTrip.shiftT).toBe(axes.shiftT);
+        }
+  });
+
+  it('subtracts entity-origin texture shifts with the unrotated qbsp base axes', () => {
+    const normal = [1, 0, 0] as [number, number, number];
+    const source = {
+      offset: [8, -4] as [number, number],
+      rotation: 45,
+      scale: [0.5, 2] as [number, number],
+    };
+    const axes = texAxes({ n: normal, d: 0 }, source);
+    const origin = [10, 20, 30] as [number, number, number];
+    // For the west-wall base frame bs is +Y and bt is -Z.
+    const storedS = axes.shiftS + 20;
+    const storedT = axes.shiftT - 30;
+    const inverse = invertTexinfo(
+      normal,
+      {
+        vecs: [
+          [axes.s[0], axes.s[1], axes.s[2], storedS],
+          [axes.t[0], axes.t[1], axes.t[2], storedT],
+        ],
+        flags: 0,
+        value: 0,
+        texture: 'e2u1/mine10_1',
+        next: -1,
+      },
+      origin,
+    );
+    expect(inverse.offset).toEqual(source.offset);
+    expect(inverse.rotation).toBe(45);
+    expect(inverse.scale).toEqual(source.scale);
   });
 });
