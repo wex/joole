@@ -1,5 +1,6 @@
 export * from './pak';
 export * from './pkz';
+export * from './zipWrite';
 export * from './wal';
 export * from './pcx';
 export * from './mapTokenize';

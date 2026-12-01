@@ -105,7 +105,7 @@ The modules are listed in dependency order: each may import only the ones above 
 | `core/types`   | data model types (`Id`, `Vec3`, `Plane`, `FaceTexture`, `Face`, node types, `MapDocument`, `Patch`), no runtime code | –                                                                                                  |
 | `core/geom`    | vector and matrix math, planes, windings, CSG, picking, BVH, tolerances (`PLANE_EPS`, `POINT_EPS`)                   | Qoole `source/Objects/Geometry.cpp`, Quake-2-Tools `common/polylib.c`                              |
 | `core/doc`     | creating nodes (nanoid), command implementations (`Command.run` → `Patch`), applying patches                         | Qoole `source/Qoole/QooleOp.cpp`                                                                   |
-| `core/formats` | `.map`, `.pak`, `.pkz` (ZIP), `.wal`, `.pcx`, `.md2`, entity definitions, `.pts`, `.joole.json`                      | q2pro `inc/format/*.h` and `src/common/files.c` (`load_zip_file`), Quake-2-Tools `common/qfiles.h` |
+| `core/formats` | `.map`, `.pak`, `.pkz` (ZIP read and write), `.wal`, `.pcx`, `.md2`, entity definitions, `.pts`, `.joole.json`       | q2pro `inc/format/*.h` and `src/common/files.c` (`load_zip_file`), Quake-2-Tools `common/qfiles.h` |
 | `game/q2`      | palette, surface and contents flags, directories, compile profiles, default texture                                  | Qoole `source/Game/Quake2.cpp`                                                                     |
 
 The CommandBus, undo history (merging, memory limit) and selection live in the `app/` layer. They use the pure functions of the `core/doc` module.
