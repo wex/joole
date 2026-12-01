@@ -553,6 +553,7 @@ export class Renderer {
       if (camera.kind === 'ortho') {
         this.drawGrid(camera, x, y, w, h);
         this.drawLines(vp, w, h, false);
+        this.drawFaceLines(vp, w, h);
         this.drawHandles(vp, w, h);
       } else {
         this.draw3d(vp, w, h);
@@ -613,8 +614,10 @@ export class Renderer {
     h: number,
     entitiesOnly: boolean,
     selectedOnly = false,
+    lines = this.cache.lines,
+    passes: readonly number[] = [0, 1],
   ): void {
-    const count = this.cache.lines.drawCount;
+    const count = lines.drawCount;
     if (count === 0) {
       return;
     }
@@ -634,16 +637,22 @@ export class Renderer {
     gl.uniform4fv(u.uHandleColor, this.colors['vp-handle']);
     gl.uniform4fv(u.uLeakColor, this.colors['vp-leak']);
     gl.uniform4fv(u.uFaceColor, this.colors['vp-face']);
-    gl.bindVertexArray(this.cache.lines.vao);
-    for (const pass of [0, 1]) {
+    gl.bindVertexArray(lines.vao);
+    for (const pass of passes) {
       gl.uniform1i(u.uPass, pass);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
   }
 
+  /** The texture-tool face outlines always draw after the ordinary line passes. */
+  private drawFaceLines(vp: Mat4, w: number, h: number): void {
+    this.drawLines(vp, w, h, false, false, this.cache.faceLines, [1]);
+  }
+
   private draw3d(vp: Mat4, w: number, h: number): void {
     if (this.mode3d === 'wireframe') {
       this.drawLines(vp, w, h, false);
+      this.drawFaceLines(vp, w, h);
       return;
     }
     const gl = this.gl;
@@ -706,6 +715,7 @@ export class Renderer {
     // outlines, the paint ghost, the clip line, handles and the cursor —
     // depth-tested so walls in front still hide them.
     this.drawLines(vp, w, h, false, true);
+    this.drawFaceLines(vp, w, h);
     gl.disable(gl.DEPTH_TEST);
     // The handle dots float over everything, in the textured view too.
     this.drawHandles(vp, w, h);

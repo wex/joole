@@ -39,7 +39,7 @@
 | ----- | ------------------------------------------------------------------ | ---------- |
 | T39.0 | Phase-3.9 scope and build-10 work order — done                     | –          |
 | T39.1 | Toolbar-scale shell layout fix — done                              | T39.0      |
-| T39.2 | Yellow-highlight layering fix                                      | T39.0      |
+| T39.2 | Yellow-highlight layering fix — done                               | T39.0      |
 | T39.3 | v2.0 documentation sweep and release-notes draft                   | T39.1–2    |
 | T39.4 | Version bump, production-smoke coverage and release-candidate gate | T39.3      |
 | T39.5 | v2.0.0 launch and post-deployment verification                     | T39.4      |
@@ -113,7 +113,7 @@ T39.1 and T39.2 are independent and may be implemented in either order. T39.3 co
 
 ---
 
-### T39.2 – Yellow-highlight layering fix
+### T39.2 – Yellow-highlight layering fix — DONE
 
 **TODO item:** _When rendering yellow highlight for selected entities, the highlight is drawn behind the selection color (red)._
 
