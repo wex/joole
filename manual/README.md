@@ -98,6 +98,33 @@ Fly mode owns `W`, `A`, `S` and `D` while it is active: they move forward, left,
 
 _The light theme changes the window chrome. Viewport colors deliberately remain the Qoole-style dark editing colors in both themes._
 
+## Game data
+
+Textures, the palette and other game content come from the **source list** in **File → Game Data…**. The list is global to the editor, remembered in browser storage and restored at every start, whatever map is open.
+
+### Sources and priority
+
+Three kinds of sources can be mixed freely:
+
+- **Game folder** — the Quake 2 installation directory (or `baseq2/` itself). Exactly one can be in the list; setting a new one replaces the old in place. Inside it, the engine's own order holds: `.pak`/`.pkz` files beat loose files, and later-numbered paks shadow earlier ones. Everything under its `baseq2` is **stock** data.
+- **Pak files** — individual `.pak` or `.pkz` files, multi-selectable. Packs named `pak0`–`pak9` count as stock even when added on their own.
+- **Directories** — any loose directory. One containing `textures/`, `pics/`, `env/`, `models/` or `sound/` mounts at the root; a bare tree of `.wal` files mounts at `textures/`; anything else is rejected. The mount point is editable in the list.
+
+Sources are searched **in list order, highest first**: a texture in a higher source shadows the same name below. Use the arrow buttons to reorder. The checkbox disables a source without removing it — useful for switching texture sets. Mod directories found next to `baseq2` appear as optional sources, off until ticked.
+
+### Linked and cached sources
+
+Each source is **linked** or **cached**:
+
+- **Linked** (Chromium only): the file or directory handle is remembered. At start-up the source is re-read from disk, so changes on disk are picked up. If the browser needs permission again, the editor says so once and the dialog's **Reconnect** button grants it for all linked sources with one click. **⟳** re-reads a linked source on demand.
+- **Cached** (every browser): the bytes are copied into browser storage and come back with no prompt. Before copying, the editor asks and shows the size and the remaining quota; a copy that fails or is refused leaves the source usable for the session. Removing a cached source deletes its copy; **Clear cached game data** in the dialog removes them all.
+
+In Firefox and Safari there are no file handles, so caching is the only way for sources to survive a reload. Sources that could not be restored stay in the list greyed as "not loaded" or "reconnect needed"; forgetting them with **✕** removes them from the list.
+
+### Exporting resources
+
+**File → Export Resources…** writes one `.zip` of everything the map references: textures in use plus their animation frames, the sky images named by worldspawn `sky`, and `target_speaker` sounds, all at game-relative paths. Stock data is skipped unless the checkbox is ticked, and the compiled `.bsp` is opt-in. Unpack the archive into a game directory — or rename it to `.pkz` for q2pro — and the map finds every custom resource it uses.
+
 ## Files, saving and autosave
 
 ![File menu](images/file-menu.png)

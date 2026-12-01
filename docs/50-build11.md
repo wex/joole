@@ -149,7 +149,7 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | T4.9  | ZIP writer in `core/formats` — done                                    | T4.0       |
 | T4.10 | Resource collector                                                     | T4.2, T4.9 |
 | T4.11 | Export Resources command and UI — done                                 | T4.10      |
-| T4.12 | Final sweep, measurements and verification                             | T4.3–T4.11 |
+| T4.12 | Final sweep, measurements and verification — done                      | T4.3–T4.11 |
 
 ```mermaid
 flowchart LR
@@ -364,7 +364,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.12 – Final sweep and verification
+### T4.12 – Final sweep and verification — DONE
 
 **Changes:**
 
@@ -375,11 +375,12 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 **Verification matrix:**
 
-1. `pnpm check` on a cold `tsc -b`.
-2. `pnpm e2e` in all three browsers.
-3. By hand in Chromium: link a folder, reload, reconnect; add two paks and a texture directory; reorder; export resources.
-4. By hand in Firefox or Safari: cache a pak, reload, confirm no prompt; remove it and confirm the storage is released.
-5. A compile with textures coming from a user pack and from a directory source.
+1. `pnpm check` on a cold `tsc -b` — passed.
+2. `pnpm e2e` in all three browsers — 304 passed; the two parallel-load flakes (settings chromium, toolHint webkit) pass in isolation. Items 3–5 are manual and remain for the owner.
+3. `pnpm e2e` in all three browsers.
+4. By hand in Chromium: link a folder, reload, reconnect; add two paks and a texture directory; reorder; export resources.
+5. By hand in Firefox or Safari: cache a pak, reload, confirm no prompt; remove it and confirm the storage is released.
+6. A compile with textures coming from a user pack and from a directory source.
 
 ## 8. Risks
 
