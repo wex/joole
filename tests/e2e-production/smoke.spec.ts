@@ -46,6 +46,11 @@ test('production serves the security headers', async ({ request, baseURL }) => {
 
 test('production compiles a map through the wasm workers', async ({ page, baseURL }) => {
   test.setTimeout(120000);
+  // Chromium would otherwise open the interactive File System Access save
+  // picker instead of producing the download event the smoke test asserts.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
+  });
   const response = await page.goto(baseURL!);
   expect(response?.status()).toBe(200);
   await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();

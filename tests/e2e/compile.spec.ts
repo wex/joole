@@ -95,10 +95,15 @@ test('compiles the map in the browser through all three tools', async ({ page })
 
 test('compile status cancels visibly and qbsp-only writes an unlit bsp', async ({ page }) => {
   test.setTimeout(90000);
-  // Delay only wasm module fetches so the fast fixture stays in the running
-  // state long enough to exercise the persistent cancel control.
-  await page.route('**/*.wasm', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 180));
+  // Delay the compiler assets so the fast fixture stays in the running state
+  // long enough to exercise the persistent cancel control. The emscripten
+  // modules are .mjs glue files with their own .wasm payloads, so the whole
+  // wasm asset directory is matched rather than only *.wasm.
+  let throttleCompileAssets = true;
+  await page.route('**/wasm/*', async (route) => {
+    if (throttleCompileAssets) {
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
     await route.continue();
   });
   await openWithGame(page);
@@ -121,6 +126,7 @@ test('compile status cancels visibly and qbsp-only writes an unlit bsp', async (
   await expect(page.locator('[data-testid=compile-status]')).toHaveCount(0);
   await page.locator('#bottom-tab-log').click();
   await expect(page.locator('[data-testid=log-panel]')).toContainText('Compile cancelled.');
+  throttleCompileAssets = false;
 
   // Cancellation returns the app to idle, so another combination can start.
   const before = (await page.locator('[data-testid=log-panel]').textContent()) ?? '';

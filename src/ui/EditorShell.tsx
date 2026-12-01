@@ -876,7 +876,13 @@ export function EditorShell(props: EditorShellProps) {
       return true;
     };
 
+    const viewportOverlayTarget = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-viewport-overlay]') !== null;
+
     const pointerDown = (event: PointerEvent) => {
+      if (viewportOverlayTarget(event.target)) {
+        return;
+      }
       const hit = hitView(event.clientX, event.clientY);
       if (!hit) {
         return;
@@ -1758,7 +1764,7 @@ export function EditorShell(props: EditorShellProps) {
                 class={styles.compileMenu}
                 role="menu"
                 aria-label="Compile options"
-                onPointerDown={(event) => event.stopPropagation()}
+                data-viewport-overlay
               >
                 <label class={styles.compileOption}>
                   VIS
@@ -1794,26 +1800,14 @@ export function EditorShell(props: EditorShellProps) {
                   class={styles.contextMenuItem}
                   data-testid="compile-start"
                   disabled={compiling()}
-                  onPointerDown={(event) => {
-                    if (event.button !== 0) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    startCompile();
-                  }}
-                  onClick={(event) => {
-                    if (event.detail === 0) startCompile();
-                  }}
+                  onClick={() => startCompile()}
                 >
                   Compile
                 </button>
               </div>
             </Show>
             <Show when={compiling()}>
-              <div
-                class={styles.compileStatus}
-                data-testid="compile-status"
-                onPointerDown={(event) => event.stopPropagation()}
-              >
+              <div class={styles.compileStatus} data-testid="compile-status" data-viewport-overlay>
                 <span class={styles.compileSpinner} aria-hidden="true" />
                 <span>Compiling: {compileStage() ?? 'preparing'}</span>
                 <button
