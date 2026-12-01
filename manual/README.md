@@ -74,6 +74,7 @@ Press the key again to restore the four-view grid. The view buttons are repeated
 | Mouse wheel in Top, Front or Side    | zoom around the cursor; one notch multiplies or divides zoom by 1.32 |
 | Mouse wheel in 3D                    | move forward or backward, one notch is 64 units                      |
 | Middle-click in 3D                   | toggle pointer lock for mouse look                                   |
+| Right-drag in 3D                     | orbit the camera around the selection or content centre              |
 | Move mouse in pointer-lock mode      | look around                                                          |
 | `W` / `A` / `D` in pointer-lock mode | move forward, left and right at 256 units/s                          |
 | `S` in pointer-lock mode             | move backward                                                        |
@@ -81,7 +82,9 @@ Press the key again to restore the four-view grid. The view buttons are repeated
 | Left mouse button                    | use the active tool                                                  |
 | Right-click in Top, Front or Side    | open the view context menu                                           |
 
-Fly mode is intended to own `W`, `A`, `S` and `D`, and tool shortcuts are ignored while it is active. In the current implementation `S` is still intercepted by the Select-tool shortcut path before movement is recorded, so backward movement does not work; `W`, `A` and `D` do. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys.
+Right-dragging in the 3D view **orbits** the camera around the selection's centre — or the map content's centre when nothing is selected — keeping the current distance, which makes inspecting a subject from every angle a single gesture. The drag uses the mouse-look sensitivity, the wheel still moves closer or farther, and the orbit distance never collapses below 32 units.
+
+Fly mode owns `W`, `A`, `S` and `D` while it is active: they move forward, left, backward and right relative to the camera's horizontal facing, and tool shortcuts are ignored. `Space` moves straight up and `Ctrl` straight down in world Z, independent of the camera pitch; vertical movement joins the same diagonal normalization as the horizontal keys. The six keys are rebindable in **Settings → Fly keys**: click a key field and press the replacement key. **Settings → Fly speed** sets the movement speed in units per second (default 256).
 
 ### Panels and splitters
 
@@ -149,6 +152,7 @@ The dialog has three tabs. **General** holds the theme, the view and grid option
 | -------------------------- | --------------------------------------------------------------------------------- |
 | **Theme**                  | Dark or light window chrome. The viewport colors stay the editing colors in both. |
 | **3D wheel step**          | How far one mouse-wheel notch moves the 3D camera, in units.                      |
+| **Hollow wall thickness**  | The wall thickness Hollow Inward/Outward produce, in units (1–64).                |
 | **Mouse-look sensitivity** | Degrees of turn per pixel of mouse movement in fly mode.                          |
 | **Grid size at start-up**  | The snap grid a new session starts with.                                          |
 | **Thumbnail size**         | The texture thumbnail size, the same slider as in the Textures section.           |
@@ -180,6 +184,7 @@ The **Edit** menu contains the brush and texture operations that do not have ded
 - **Hollow Inward**
 - **Hollow Outward**
 - **Flip X**, **Flip Y**, **Flip Z**
+- **Align Center/Top/Bottom/Left/Right** — snap the selection bounding box's centre or the named edge onto the nearest grid line in the active view's axes, moving the whole selection by the difference. Useful for repairing geometry that drifted off the grid. The 3D view falls back to the top view's axes.
 - **Mirror X**, **Mirror Y**, **Mirror Z**
 - **Rotate 90°**
 - **Apply Texture**
@@ -218,7 +223,7 @@ The active tool is filled with the accent color.
 
 ### Rotate (`R`)
 
-The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to 15-degree steps; holding **Alt** while dragging rotates freely. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step. The same rotation is available in the Select tool as the Ctrl+drag gesture.
+The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to the **Rotation snap** angle from the settings — 15 degrees by default, zero disables snapping entirely; holding **Alt** while dragging rotates freely either way. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step. The same rotation is available in the Select tool as the Ctrl+drag gesture.
 
 ### Scale (`X`)
 
@@ -253,6 +258,8 @@ The slider and readout control the snap grid. The grid is always a power of two 
 
 The grid affects brush drawing, movement, vertex editing, entity placement and texture shifting. It does not automatically round existing rotated geometry.
 
+Press `,` in a 2D view to halve its **view depth** and `.` to double it, in powers of two from 32 to 65536 units. The view then shows only geometry inside a slab of that thickness centred on the view centre — everything nearer or farther along the view axis is clipped away, which makes it possible to see inside dense architecture. The active depth appears in the view's title bar, framing the view keeps the chosen depth, and the depth resets when the editor restarts. Qoole's `[`/`]` keys move to `,`/`.` here because the brackets already step the grid size.
+
 ### Texture lock
 
 The padlock button toggles **Texture lock**. When enabled, moving or rotating a brush recomputes texture offsets, rotation and scale so the texture sticks to the surface. Quake 2's texture representation cannot encode every transformed orientation exactly; if the residual error exceeds 0.5 texels, the edit is still applied but a warning is written to the log.
@@ -284,7 +291,7 @@ The Select tool picks and transforms whole brushes.
 
 **Transforms:**
 
-- Drag a selected brush to move it in the two axes of the orthographic view. Movement snaps to the grid. While a drag moves, rotates, resizes or reshapes brushes, they stay highlighted in red in every view, the 3D view included, so you can see exactly what the edit is changing.
+- Drag a selected brush to move it in the two axes of the orthographic view. Movement snaps to the grid. Holding **Shift** during the drag constrains movement to the dominant axis — the axis of the larger total displacement from where the drag started — so straight horizontal and vertical moves stay exactly straight. While a drag moves, rotates, resizes or reshapes brushes, they stay highlighted in red in every view, the 3D view included, so you can see exactly what the edit is changing.
 - `Ctrl+drag` (`Cmd+drag` on macOS) rotates around the selection center in that view's plane.
 - Drag close to a projected selection bounding-box corner to scale around the opposite corner. The dragged corner snaps to the grid: the resized brush's moved faces always land on grid lines, the size never drops below one grid step and the corner cannot cross its anchor — use Mirror to flip a brush instead.
 - Multi-brush selections move and rotate as one unit.
@@ -365,6 +372,17 @@ The Clip tool cuts selected brushes with a plane.
 Both clicks snap to the grid. Once the plane is defined, the preview line gains a direction arrow at its midpoint: the arrow points to the side **Enter** keeps, `Tab` reverses it, and the both-sides mode shows a double-headed arrow. A persistent guide at the top of the views explains the current step — which point to click next, or what Enter will do — in arrow-side terms. If the kept side is not the side you intended, press `Tab`; do not redraw the line unless the plane itself is wrong.
 
 Clipping replaces each selected brush by its fragment or fragments. The newly created cut face uses the target brush's first face texture and attributes in the current implementation. It is undoable like every other document edit.
+
+### Mirror (`I`)
+
+The Mirror tool flips the selection across an arbitrary plane — Qoole's plane mirror mode.
+
+1. Select one or more brushes or point entities with the Select tool.
+2. Press `I`.
+3. Click the first plane point in an orthographic view, then a second, different point in the same view. The two points and the view's depth axis define the mirror plane, exactly like the Clip tool's plane.
+4. `Enter` flips the selection across the plane in place. `Tab` switches to the copy mode — the originals stay and mirrored copies appear, selected — and back. `Escape` cancels.
+
+Both clicks snap to the grid, and a persistent guide at the top of the views explains the current step. Brushes mirror exactly: the winding is corrected so outward normals stay outward. Point entities mirror their origins; for vertical planes — the common case — the `angle` yaw reflects across the plane's horizontal trace, so a monster facing the plane ends up facing away from its mirror image correctly. Quake cannot represent mirrored models, so the facing is the approximation the original editor also made.
 
 ### Vertex/edge (`V`)
 
@@ -456,7 +474,7 @@ This is useful for trimming irregular overlaps down to a clean convex solid. It 
 
 ### Hollow
 
-**Hollow Inward** and **Hollow Outward** turn exactly one selected solid brush into a shell made from wall fragments. The fixed shell thickness is 8 units.
+**Hollow Inward** and **Hollow Outward** turn exactly one selected solid brush into a shell made from wall fragments. The shell thickness is the **Hollow wall thickness** value in the settings, 8 units by default.
 
 - **Inward** removes volume from the inside of the original brush; the outside dimensions stay unchanged. This is the toolbar button's behavior.
 - **Outward** expands the shell outside the original volume.
@@ -488,7 +506,11 @@ The **Textures** section of the right dock fills with thumbnails after game data
 
 Clicking a thumbnail sets the **current texture** and applies it immediately: to the picked faces when the Texture tool has a face selection, or to every face of the selected brushes otherwise. Brushes inside a selected group or brush entity are textured as a whole. The change is one undo step. With nothing selected, clicking only sets the current texture. **Edit → Apply Texture** applies the current texture again without browsing.
 
-Textures are converted lazily in a worker and cached in browser storage. Missing or not-yet-loaded textures use a checker fallback in views.
+Textures are converted lazily in a worker and cached in browser storage. Missing or not-yet-loaded textures use a checker fallback in views. Texture chains — water, lava, slime and conveyor animations — cycle in the textured 3D view at the Quake 2 engine's rate of two frames per second, exactly as the game plays them; **Settings → Animated textures** turns the cycling off. The animation is power-conscious: the views redraw for it only while an animated texture is actually visible in the map.
+
+### Texture bookmarks
+
+Eight bookmark slots sit above the texture grid for quick access to favourite textures. `Alt+1`–`Alt+8` (or Alt+click on a slot) stores the current texture in the slot; pressing `1`–`8` selects the slot's texture as the current texture without applying it, and the browser scrolls to reveal it — clearing an active search or folder filter when they would hide it. Clicking a slot swatch applies its texture exactly like a thumbnail click, and `Ctrl+click` on a slot clears it. The bookmarks are remembered between sessions.
 
 ### Applying and adjusting textures
 
@@ -535,7 +557,7 @@ Joole ships with Quake 2 entity definitions generated from the GPL game source. 
 - documented keys;
 - spawnflag labels.
 
-Known model classes can additionally display a frame-0 md2 wireframe loaded from the game data. Other point entities are drawn as colored boxes in their definition bounding box. Red is reserved for selection, so entity classes whose definition color is red or red-orange — `info_player_start` and most monsters, for example — are displayed with their hue rotated towards green-cyan instead; the definition data itself is not changed. `target`/`targetname` relationships are drawn as link lines in the orthographic views.
+Known model classes can additionally display a frame-0 md2 wireframe loaded from the game data. Press `h` or uncheck **Settings → Show entities** to hide all point-entity wireframes, boxes and angle arrows when they clutter the views; brushes — including brush entities' geometry — always render, and hidden entities remain selectable in the Tree. The choice is remembered. Other point entities are drawn as colored boxes in their definition bounding box. Red is reserved for selection, so entity classes whose definition color is red or red-orange — `info_player_start` and most monsters, for example — are displayed with their hue rotated towards green-cyan instead; the definition data itself is not changed. `target`/`targetname` relationships are drawn as link lines in the orthographic views.
 
 ### Adding point entities
 
@@ -615,6 +637,8 @@ The current tree UI does not provide a rename field; newly created groups use th
 ![The prefab browser with one saved prefab](images/prefabs.png)
 
 Prefabs are reusable `.map` snippets stored locally in OPFS.
+
+The **starter library** ships with the editor: `library/archway`, `library/doorframe`, `library/stairs-straight`, `library/stairs-spiral`, `library/pillar` and `library/crates`. They are original shapes built with Joole's own brush primitives — there is no external content and no licensing question — and they insert exactly like saved prefabs, by drag-and-drop or the + button. Library rows are always present and cannot be deleted; copying one under a new name makes it editable like any saved prefab.
 
 **Save a prefab:**
 
@@ -723,6 +747,10 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 | `]`            | double grid size                                                           |
 | `N`            | go to the next leak-path point after a leaking compile                     |
 | `Tab`          | in the texture tool, step to the next face (`Shift+Tab` back)              |
+| `,`            | halve the active 2D view's depth slab                                      |
+| `.`            | double the active 2D view's depth slab                                     |
+| `H`            | hide or show all entity wireframes                                         |
+| `1`–`8`        | select the texture bookmarked in that slot (`Alt+digit` stores)            |
 
 `Ctrl+H` and `Ctrl+L` are present in the key map as reserved hide/lock commands, but they currently do not execute an editing command. Use the `H` and `L` buttons on group rows in the Tree tab.
 
@@ -747,22 +775,24 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 
 ### Mouse actions
 
-| Pointer action             | Context                   | Action                        |
-| -------------------------- | ------------------------- | ----------------------------- |
-| Left-click                 | any view                  | use active tool               |
-| `Shift+left-click`         | Select tool               | add/remove brush in selection |
-| `Ctrl+drag`                | Select tool on selection  | rotate selection              |
-| Left-drag empty space      | Select tool, orthographic | box selection                 |
-| Left-drag selection        | Select tool               | move selection                |
-| Left-drag selection corner | Select tool, orthographic | scale selection               |
-| Middle-drag                | orthographic              | pan                           |
-| Mouse wheel                | orthographic              | zoom around cursor            |
-| Mouse wheel                | 3D                        | move forward/backward         |
-| Middle-click               | 3D                        | toggle pointer lock           |
-| `W/A/D`                    | in pointer-lock mode      | move in 3D                    |
-| Right-click                | orthographic              | view context menu             |
-| `Shift+click`              | Texture tool in 3D        | add/remove face               |
-| `Ctrl+click`               | Texture tool in 3D        | texture eyedropper            |
+| Pointer action             | Context                   | Action                         |
+| -------------------------- | ------------------------- | ------------------------------ |
+| Left-click                 | any view                  | use active tool                |
+| `Shift+left-click`         | Select tool               | add/remove brush in selection  |
+| `Ctrl+drag`                | Select tool on selection  | rotate selection               |
+| Left-drag empty space      | Select tool, orthographic | box selection                  |
+| Left-drag selection        | Select tool               | move selection                 |
+| Left-drag selection corner | Select tool, orthographic | scale selection                |
+| Middle-drag                | orthographic              | pan                            |
+| Mouse wheel                | orthographic              | zoom around cursor             |
+| Mouse wheel                | 3D                        | move forward/backward          |
+| Middle-click               | 3D                        | toggle pointer lock            |
+| `W/A/D`                    | in pointer-lock mode      | move in 3D                     |
+| Right-click                | orthographic              | view context menu              |
+| Right-drag                 | 3D                        | orbit around selection centre  |
+| `Shift+left-drag`          | Select tool, moving       | constrain to the dominant axis |
+| `Shift+click`              | Texture tool in 3D        | add/remove face                |
+| `Ctrl+click`               | Texture tool in 3D        | texture eyedropper             |
 
 ## Troubleshooting and current limitations
 

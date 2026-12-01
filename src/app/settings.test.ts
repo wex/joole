@@ -9,6 +9,84 @@ describe('bottomCollapsed (T15.9)', () => {
   });
 });
 
+describe('hollowThickness (T375.2)', () => {
+  it('defaults to 8 and validates the range', () => {
+    expect(parseSettings(null).hollowThickness).toBe(8);
+    expect(parseSettings({ hollowThickness: 16 }).hollowThickness).toBe(16);
+    expect(parseSettings({ hollowThickness: 0 }).hollowThickness).toBe(8);
+    expect(parseSettings({ hollowThickness: 100 }).hollowThickness).toBe(8);
+  });
+});
+
+describe('rotationSnap (T375.3)', () => {
+  it('defaults to 15 and accepts zero as snap-off', () => {
+    expect(parseSettings(null).rotationSnap).toBe(15);
+    expect(parseSettings({ rotationSnap: 45 }).rotationSnap).toBe(45);
+    expect(parseSettings({ rotationSnap: 0 }).rotationSnap).toBe(0);
+    expect(parseSettings({ rotationSnap: -5 }).rotationSnap).toBe(15);
+    expect(parseSettings({ rotationSnap: 200 }).rotationSnap).toBe(15);
+  });
+});
+
+describe('fly settings (T375.10)', () => {
+  it('defaults to 256 units/s and the classic wasd bindings', () => {
+    const parsed = parseSettings(null);
+    expect(parsed.flySpeed).toBe(256);
+    expect(parsed.flyKeys).toEqual({
+      forward: 'w',
+      back: 's',
+      left: 'a',
+      right: 'd',
+      up: ' ',
+      down: 'control',
+    });
+  });
+
+  it('rejects incomplete bindings and out-of-range speeds', () => {
+    expect(parseSettings({ flySpeed: 4 }).flySpeed).toBe(256);
+    expect(parseSettings({ flyKeys: { forward: 'w' } }).flyKeys.forward).toBe('w');
+    // Incomplete bindings fall back to the default object's values.
+    const fallback = parseSettings({ flyKeys: { forward: 1 } }).flyKeys;
+    expect(fallback.forward).toBe('w');
+    expect(fallback.down).toBe('control');
+  });
+});
+
+describe('textureBookmarks (T375.6)', () => {
+  it('defaults to eight empty slots and validates string arrays', () => {
+    expect(parseSettings(null).textureBookmarks).toEqual(['', '', '', '', '', '', '', '']);
+    expect(parseSettings({ textureBookmarks: ['a/b'] }).textureBookmarks).toEqual(['a/b']);
+    expect(parseSettings({ textureBookmarks: 'x' }).textureBookmarks).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+    expect(parseSettings({ textureBookmarks: [1] }).textureBookmarks).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+  });
+});
+
+describe('showEntities (T375.7)', () => {
+  it('defaults to true and validates as boolean', () => {
+    expect(parseSettings(null).showEntities).toBe(true);
+    expect(parseSettings({ showEntities: false }).showEntities).toBe(false);
+    expect(parseSettings({ showEntities: 'no' }).showEntities).toBe(true);
+  });
+});
+
 describe('settings (T1.12)', () => {
   it('falls back to the defaults for missing and invalid values', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);

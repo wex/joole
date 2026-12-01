@@ -191,8 +191,11 @@ test('2D pan and zoom and 3D fly change the rendered views', async ({ page }) =>
     framesBeforeIgnoredKeys,
   );
 
-  // Right-hold fly is gone (T1.4): a right-drag in 3D must not change the view.
+  // Right-hold fly is gone since T1.4; since T375.12 a right-drag in 3D orbits
+  // the camera around the content instead: the view changes and redraws, but
+  // pointer lock is not entered.
   const fly = await viewPoint(page, '3d');
+  const beforeOrbit = await canvasScreenshot(page);
   const framesBeforeRightDrag = await page.evaluate(
     () => (window as unknown as JooleWindow).joole!.stats().frames,
   );
@@ -201,9 +204,12 @@ test('2D pan and zoom and 3D fly change the rendered views', async ({ page }) =>
   await page.mouse.move(fly.x + 48, fly.y + 8, { steps: 3 });
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('[data-testid=view-title-3d]')).toContainText('Textured');
-  expect(await page.evaluate(() => (window as unknown as JooleWindow).joole!.stats().frames)).toBe(
-    framesBeforeRightDrag,
-  );
+  await page.evaluate(() => (window as unknown as JooleWindow).joole!.whenIdle());
+  expect(
+    await page.evaluate(() => (window as unknown as JooleWindow).joole!.stats().frames),
+  ).toBeGreaterThan(framesBeforeRightDrag);
+  const orbited = await canvasScreenshot(page);
+  expect(orbited.equals(beforeOrbit)).toBe(false);
 
   // The wheel moves the 3D camera forward and backward (T1.5).
   await page.mouse.move(fly.x, fly.y);

@@ -21,6 +21,19 @@ import styles from './SettingsDialog.module.css';
 export interface SettingsDialogValues {
   readonly theme: 'dark' | 'light';
   readonly wheelStep: number;
+  readonly hollowThickness: number;
+  readonly rotationSnap: number;
+  readonly showEntities: boolean;
+  readonly flySpeed: number;
+  readonly animatedTextures: boolean;
+  readonly flyKeys: {
+    readonly forward: string;
+    readonly back: string;
+    readonly left: string;
+    readonly right: string;
+    readonly up: string;
+    readonly down: string;
+  };
   readonly mouseLookSensitivity: number;
   readonly gridSize: number;
   readonly thumbSize: number;
@@ -56,6 +69,14 @@ const gridSizes = [1, 2, 4, 8, 16, 32, 64, 128, 256];
  * The Settings dialog (T1.15). Every change applies immediately and persists;
  * there is no OK/Cancel step.
  */
+
+/** The display name of a fly key binding: Space and Ctrl instead of ' ' and 'control'. */
+function displayKey(key: string): string {
+  if (key === ' ') return 'Space';
+  if (key === 'control') return 'Ctrl';
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
 export function SettingsDialog(props: SettingsDialogProps) {
   const [tab, setTab] = createSignal<'general' | 'layout' | 'colors'>('general');
   const [selectedLayout, setSelectedLayout] = createSignal(
@@ -507,6 +528,90 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 }}
               />
             </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Hollow wall thickness</span>
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={props.values.hollowThickness}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (value >= 1 && value <= 64) props.onChange({ hollowThickness: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Show entities</span>
+              <input
+                type="checkbox"
+                checked={props.values.showEntities}
+                onChange={(event) => props.onChange({ showEntities: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Rotation snap</span>
+              <input
+                type="number"
+                min="0"
+                max="180"
+                step="1"
+                value={props.values.rotationSnap}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Animated textures</span>
+              <input
+                type="checkbox"
+                checked={props.values.animatedTextures}
+                onChange={(event) =>
+                  props.onChange({ animatedTextures: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Fly speed</span>
+              <input
+                type="number"
+                min="16"
+                max="4096"
+                step="16"
+                value={props.values.flySpeed}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (value >= 16 && value <= 4096) props.onChange({ flySpeed: value });
+                }}
+              />
+            </label>
+            <div class={styles.row} data-testid="fly-key-bindings">
+              <span class={styles.label}>Fly keys</span>
+              <span class={styles.flykeys}>
+                <For each={['forward', 'back', 'left', 'right', 'up', 'down'] as const}>
+                  {(action) => (
+                    <label class={styles.flykey}>
+                      <span>{action}</span>
+                      <input
+                        type="text"
+                        readonly
+                        value={displayKey(props.values.flyKeys[action])}
+                        data-testid={`fly-key-${action}`}
+                        onKeyDown={(event) => {
+                          event.preventDefault();
+                          if (event.key === 'Escape') return;
+                          const key = event.key.toLowerCase();
+                          props.onChange({ flyKeys: { ...props.values.flyKeys, [action]: key } });
+                        }}
+                      />
+                    </label>
+                  )}
+                </For>
+              </span>
+            </div>
             <label class={styles.row}>
               <span class={styles.label}>Mouse-look sensitivity</span>
               <input

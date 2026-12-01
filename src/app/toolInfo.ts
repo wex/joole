@@ -51,6 +51,13 @@ export const TOOL_INFO: readonly ToolInfo[] = [
     description: 'Click two points in a 2D view. Tab picks the side to keep, Enter clips.',
   },
   {
+    id: 'mirror',
+    name: 'Mirror',
+    shortcut: 'I',
+    description:
+      'Click two points in a 2D view to define the mirror plane. Enter flips the selection across it, Tab mirrors a copy instead.',
+  },
+  {
     id: 'vertex',
     name: 'Vertex',
     shortcut: 'V',

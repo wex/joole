@@ -182,12 +182,39 @@ export function dollyPerspective(camera: PerspectiveCamera, distance: number): P
   return { ...camera, position: ma(camera.position, forward, distance) };
 }
 
+/**
+ * Orbits the camera around a pivot (T375.12): yaw and pitch change by the
+ * drag deltas at the mouse-look sensitivity, and the position swings to keep
+ * the pivot-centred distance. The pivot itself is chosen by the caller —
+ * the selection centre, or the framed content.
+ */
+export function orbitPerspective(
+  camera: PerspectiveCamera,
+  pivot: Vec3,
+  distance: number,
+  dx: number,
+  dy: number,
+  sensitivity: number,
+): PerspectiveCamera {
+  const yaw = camera.yaw + dx * sensitivity;
+  const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camera.pitch - dy * sensitivity));
+  const forward = forwardFromAngles(yaw, pitch);
+  const d = Math.max(32, distance);
+  const position: Vec3 = [
+    pivot[0] - forward[0] * d,
+    pivot[1] - forward[1] * d,
+    pivot[2] - forward[2] * d,
+  ];
+  return { ...camera, position, yaw, pitch };
+}
+
 /** Fly movement for one frame, with diagonal movement normalised. */
 export function movePerspective(
   camera: PerspectiveCamera,
   keys: ReadonlySet<string>,
   seconds: number,
   speed = FLY_SPEED_UNITS_PER_SECOND,
+  bindings: FlyBindings = DEFAULT_FLY_BINDINGS,
 ): PerspectiveCamera {
   if (keys.size === 0 || seconds <= 0) {
     return camera;
@@ -195,24 +222,24 @@ export function movePerspective(
   const forward = forwardFromAngles(camera.yaw, camera.pitch);
   const right = normalize(cross(forward, [0, 0, 1]));
   let direction: Vec3 = [0, 0, 0];
-  if (keys.has('w')) {
+  if (keys.has(bindings.forward)) {
     direction = ma(direction, forward, 1);
   }
-  if (keys.has('s')) {
+  if (keys.has(bindings.back)) {
     direction = ma(direction, forward, -1);
   }
-  if (keys.has('d')) {
+  if (keys.has(bindings.right)) {
     direction = ma(direction, right, 1);
   }
-  if (keys.has('a')) {
+  if (keys.has(bindings.left)) {
     direction = ma(direction, right, -1);
   }
   // Space/Ctrl move along world Z, independent of the camera pitch (T3.7),
   // and take part in the same diagonal normalization.
-  if (keys.has(' ')) {
+  if (keys.has(bindings.up)) {
     direction = ma(direction, [0, 0, 1], 1);
   }
-  if (keys.has('control')) {
+  if (keys.has(bindings.down)) {
     direction = ma(direction, [0, 0, 1], -1);
   }
   if (length(direction) === 0) {
@@ -255,6 +282,23 @@ export class CameraController {
     this.onChange(view, camera);
   }
 
+  /** Steps the 2D view depth slab by a power of two in [32, 65536] (T375.8). */
+  adjustDepth(view: ViewId, direction: -1 | 1): number | null {
+    const camera = this.cameras[view];
+    if (camera.kind !== 'ortho') return null;
+    const current = camera.depth ?? 65536;
+    const power = Math.max(5, Math.min(16, Math.round(Math.log2(current)) + direction));
+    const depth = 2 ** power;
+    this.setCamera(view, { ...camera, depth });
+    return depth;
+  }
+
+  /** The view depth of a 2D view, or null for unlimited/3D (T375.8). */
+  depthOf(view: ViewId): number | null {
+    const camera = this.cameras[view];
+    return camera.kind === 'ortho' ? (camera.depth ?? null) : null;
+  }
+
   /** Frames the document bounds in every visible view. */
   frame(bounds: Aabb | null, rects: ReadonlyMap<ViewId, ViewRect>): void {
     for (const view of VIEW_ORDER) {
@@ -265,10 +309,47 @@ export class CameraController {
       if (view === '3d') {
         this.setCamera(view, framePerspective(bounds, rect.width / Math.max(1, rect.height)));
       } else {
-        this.setCamera(view, frameOrtho(VIEW_AXES[view], bounds, rect.width, rect.height));
+        const previous = this.cameras[view];
+        const framed = frameOrtho(VIEW_AXES[view], bounds, rect.width, rect.height);
+        const depth = previous.kind === 'ortho' ? previous.depth : undefined;
+        this.setCamera(view, depth !== undefined ? { ...framed, depth } : framed);
       }
     }
   }
+}
+
+/** The fly-mode key bindings as lowercased KeyboardEvent.key values (T375.10). */
+export interface FlyBindings {
+  readonly forward: string;
+  readonly back: string;
+  readonly left: string;
+  readonly right: string;
+  readonly up: string;
+  readonly down: string;
+}
+
+export const DEFAULT_FLY_BINDINGS: FlyBindings = {
+  forward: 'w',
+  back: 's',
+  left: 'a',
+  right: 'd',
+  up: ' ',
+  down: 'control',
+};
+
+/**
+ * The key an event means in fly mode, or null. The check runs before every
+ * shortcut while the pointer is locked, so a movement key can coincide with
+ * a tool shortcut — the classic case being S and the Select tool (T15.2).
+ */
+export function flyKeyBinding(
+  key: string,
+  pointerLocked: boolean,
+  bindings: FlyBindings = DEFAULT_FLY_BINDINGS,
+): string | null {
+  if (!pointerLocked) return null;
+  const lower = key.toLowerCase();
+  return Object.values(bindings).includes(lower) ? lower : null;
 }
 
 /** The fly-movement keys of pointer-lock mode. */

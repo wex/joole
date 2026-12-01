@@ -13,6 +13,10 @@ export interface TextureBrowserProps {
   /** The thumbnail size in CSS pixels (T1.12); the cells are derived from it. */
   readonly thumbSize?: () => number;
   readonly onSelect: (name: string) => void;
+  /** Bookmark slots 1–8 (T375.6); empty strings are empty slots. */
+  readonly bookmarks?: () => readonly string[];
+  /** Assigns or clears a bookmark slot: name or '' (T375.6). */
+  readonly onBookmarkAssign?: (slot: number, name: string) => void;
   /** Loads and converts a texture, returning its rgba bitmap and size. */
   readonly load: (
     name: string,
@@ -136,6 +140,35 @@ export function TextureBrowser(props: TextureBrowserProps) {
     return () => observer.disconnect();
   });
 
+  // Scroll the selected texture into view when it is not visible (T375.6):
+  // bookmark keys change the selection externally. A selection hidden by the
+  // search or folder filter clears the filters so the jump target shows.
+  createEffect(
+    () => props.selected(),
+    (name) => {
+      if (!name || !scrollElement) return;
+      const items = filtered();
+      let index = items.findIndex((entry) => entry.name === name);
+      if (index < 0) {
+        if (!search() && folder() === null) return;
+        setSearch('');
+        setFolder(null);
+        index = filtered().findIndex((entry) => entry.name === name);
+        if (index < 0) return;
+      }
+      const row = Math.floor(index / columns());
+      const top = row * cellHeight();
+      const bottom = top + cellHeight();
+      const viewTop = scrollElement.scrollTop;
+      const viewBottom = viewTop + scrollElement.clientHeight;
+      if (top < viewTop) {
+        scrollElement.scrollTop = top;
+      } else if (bottom > viewBottom) {
+        scrollElement.scrollTop = bottom - scrollElement.clientHeight;
+      }
+    },
+  );
+
   return (
     <div class={styles.browser} data-testid="texture-browser">
       <div class={styles.controls}>
@@ -175,6 +208,41 @@ export function TextureBrowser(props: TextureBrowserProps) {
           In use
         </label>
       </div>
+      <Show when={props.bookmarks}>
+        {(bookmarks) => (
+          <div class={styles.bookmarks} data-testid="texture-bookmarks">
+            <For each={bookmarks()().slice(0, 8)}>
+              {(name, slot) => (
+                <button
+                  type="button"
+                  class={[
+                    styles.bookmark,
+                    { [styles.selected as string]: props.selected() === name && name !== '' },
+                  ]}
+                  title={
+                    name
+                      ? `${slot() + 1}: ${name} — click applies, Alt+click reassigns, Ctrl+click clears`
+                      : `${slot() + 1}: empty — Alt+click or Alt+${slot() + 1} stores the current texture`
+                  }
+                  onClick={(event) => {
+                    if (event.altKey) {
+                      props.onBookmarkAssign?.(slot(), props.selected());
+                    } else if (event.ctrlKey || event.metaKey) {
+                      props.onBookmarkAssign?.(slot(), '');
+                    } else if (name) {
+                      props.onSelect(name);
+                    }
+                  }}
+                >
+                  <Show when={name} fallback={<span class={styles.slotnum}>{slot() + 1}</span>}>
+                    <ThumbCanvas name={name} request={request} version={version} size={() => 20} />
+                  </Show>
+                </button>
+              )}
+            </For>
+          </div>
+        )}
+      </Show>
       <div
         class={styles.grid}
         ref={(el) => (scrollElement = el)}
@@ -198,6 +266,7 @@ export function TextureBrowser(props: TextureBrowserProps) {
               return (
                 <button
                   type="button"
+                  data-testid="texture-cell"
                   class={[
                     styles.cell,
                     { [styles.selected as string]: props.selected() === entry.name },

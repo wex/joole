@@ -186,9 +186,11 @@ updateTargetLinks();
 document.documentElement.dataset.theme = settings.theme;
 app.setCsgGrouping(settings.groupCsgResults);
 app.setHandleSize(settings.handleSize);
+if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = settings.rotationSnap;
 renderer.setHandleSize(settings.handleSize);
 if (typeof settings?.gridSize === 'number') app.setGridSize(settings.gridSize);
 renderer.setGridSize(app.gridSize);
+if (typeof settings.showEntities === 'boolean') renderer.setShowEntities(settings.showEntities);
 
 /** Recomputes the target–targetname link lines after document changes. */
 function updateTargetLinks(): void {
@@ -324,6 +326,13 @@ mountEditorShell(
       thumbSize: settings.thumbSize,
       theme: settings.theme,
       wheelStep: settings.wheelStep,
+      hollowThickness: settings.hollowThickness,
+      rotationSnap: settings.rotationSnap,
+      showEntities: settings.showEntities,
+      textureBookmarks: settings.textureBookmarks,
+      flySpeed: settings.flySpeed,
+      animatedTextures: settings.animatedTextures,
+      flyKeys: settings.flyKeys,
       mouseLookSensitivity: settings.mouseLookSensitivity,
       showToolOverlay: settings.showToolOverlay,
       groupCsgResults: settings.groupCsgResults,

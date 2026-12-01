@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { convertWalToRgba } from '@core/formats/index';
 import type { ByteSource, ConvertedTexture } from '@core/types/index';
 import { addNodePatch } from '@core/doc/index';
-import { analyzeBrush } from '@core/geom/index';
+import { analyzeBrush, validateBrush } from '@core/geom/index';
 import { makeBox } from '@core/geom/__tests__/helpers';
 import type { BrushNode } from '@core/types/index';
 import { EditorApp, type EditorAppOptions } from './editor';
@@ -73,6 +73,132 @@ describe('EditorApp brush primitives', () => {
     expect(app.brushSides).toBe(20);
     expect(app.setBrushPrimitive('cylinder', 8)).toBe(true);
     expect(app.brushSides).toBe(8);
+  });
+});
+
+describe('prefab starter library (T375.13)', () => {
+  it('every library snippet parses and inserts as valid brushes', async () => {
+    const { PREFAB_LIBRARY } = await import('./prefabLibrary');
+    const { app } = makeApp();
+    for (const prefab of PREFAB_LIBRARY) {
+      expect(prefab.text.length).toBeGreaterThan(100);
+      const before = app.document.nodes.size;
+      const inserted = await app.insertPrefab(prefab.name);
+      expect(inserted).toBe(true);
+      expect(app.document.nodes.size).toBeGreaterThan(before);
+      // Every inserted brush is valid convex geometry.
+      for (const id of app.selection) {
+        const node = app.document.nodes.get(id);
+        if (node?.kind !== 'brush') continue;
+        expect(validateBrush(analyzeBrush(node)).valid).toBe(true);
+      }
+    }
+  });
+
+  it('listPrefabs shows the library entries first', async () => {
+    const { app } = makeApp();
+    const entries = await app.listPrefabs();
+    expect(entries.length).toBeGreaterThanOrEqual(6);
+    expect(entries[0]!.name).toBe('library/archway');
+  });
+});
+
+describe('EditorApp texture animation chains (T375.11)', () => {
+  it('scanAnimLinks discovers chain links from wal headers', async () => {
+    const { app } = makeApp();
+    // Build a minimal wal: 100-byte header with name, nextname at offset 56.
+    const wal = new Uint8Array(100 + 4);
+    const view = new DataView(wal.buffer);
+    const writeStr = (offset: number, text: string) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    writeStr(0, 'chain1');
+    view.setUint32(32, 64, true); // width
+    view.setUint32(36, 64, true); // height
+    writeStr(56, 'chain2');
+    const vfs = {
+      readFile: async () => wal,
+      find: () => ({ read: async () => wal }),
+    };
+    (app as never as { vfs: unknown }).vfs = vfs;
+    app.scanAnimLinks(['chain1']);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(app.animLinks().get('chain1')).toBe('chain2');
+  });
+
+  it('self-links and empty links are not chains', async () => {
+    const { app } = makeApp();
+    const wal = new Uint8Array(100 + 4);
+    const view = new DataView(wal.buffer);
+    const writeStr = (offset: number, text: string) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    writeStr(0, 'still');
+    writeStr(56, 'still');
+    (app as never as { vfs: unknown }).vfs = {
+      readFile: async () => wal,
+      find: () => ({ read: async () => wal }),
+    };
+    app.scanAnimLinks(['still']);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(app.animLinks().has('still')).toBe(false);
+  });
+});
+
+describe('EditorApp align to grid (T375.5)', () => {
+  const setup = (app: EditorApp, min: number[], max: number[]) => {
+    const box = { ...makeBox([min[0]!, min[1]!, min[2]!], [max[0]!, max[1]!, max[2]!]), id: 'box' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection(['box']);
+  };
+
+  it('align center snaps the bbox centre onto the grid in both view axes', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [3, 5, 0], [67, 69, 64]);
+    expect(app.alignSelection('center', 'xy')).toBe(true);
+    const brush = app.document.nodes.get('box')!;
+    const aabb = analyzeBrush(brush as BrushNode).aabb!;
+    // centre x/y land on grid lines: 35→32+? centre was (35, 37); nearest 40/40 or 32/32.
+    expect(((aabb.min[0]! + aabb.max[0]!) / 2) % 8).toBeCloseTo(0, 6);
+    expect(((aabb.min[1]! + aabb.max[1]!) / 2) % 8).toBeCloseTo(0, 6);
+    // z untouched
+    expect(aabb.min[2]).toBeCloseTo(0, 9);
+  });
+
+  it('align left snaps only the x-min edge in the xy view', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [3, 5, 0], [67, 69, 64]);
+    expect(app.alignSelection('left', 'xy')).toBe(true);
+    const brush = app.document.nodes.get('box')!;
+    const aabb = analyzeBrush(brush as BrushNode).aabb!;
+    expect(aabb.min[0]! % 8).toBeCloseTo(0, 6);
+    expect(aabb.min[1]).toBeCloseTo(5, 9);
+  });
+
+  it('align top snaps the second axis max edge', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [0, 5, 0], [64, 69, 64]);
+    expect(app.alignSelection('top', 'xy')).toBe(true);
+    const brush = app.document.nodes.get('box')!;
+    const aabb = analyzeBrush(brush as BrushNode).aabb!;
+    expect(aabb.max[1]! % 8).toBeCloseTo(0, 6);
+  });
+
+  it('an already aligned selection is a no-op without a command', () => {
+    const { app } = makeApp();
+    app.setGridSize(8);
+    setup(app, [0, 0, 0], [64, 64, 64]);
+    const before = app.document;
+    expect(app.alignSelection('center', 'xy')).toBe(true);
+    expect(app.document).toBe(before);
+  });
+
+  it('warns without a selection', () => {
+    const { app } = makeApp();
+    expect(app.alignSelection('center', 'xy')).toBe(false);
   });
 });
 

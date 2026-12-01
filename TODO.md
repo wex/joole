@@ -94,6 +94,23 @@ List of items to implement or fix:
   - [x] Qoole's .qle format should be supported (import only: object tree becomes nested groups, object transforms baked into world geometry)
     - There are example files in `ext/examples/`
 
+- Phase 3.75: Qoole parity gaps (from the qoole source + installer analysis)
+  - [x] Texture bookmarks: assign favorite textures to slots and jump the browser to them (qoole: 8 slots, set/goto keys, save/load)
+  - [x] Align selection to grid: snap the selection bbox center or top/bottom/left/right edge onto the grid post-hoc — done as Edit → Align; the custom Set Mark pivot was deliberately dropped as the 5% case
+  - [x] Plane mirror mode: interactive two-click mirror plane like the clip tool, with Flip (mirror in place) and Mirror (mirrored copy) — axis-aligned Mirror X/Y/Z already exists
+  - [x] Movement constraints: done as the transient Shift-drag dominant-axis constraint per the owner's modifier-not-modal decision
+  - [x] View depth clipping: adjustable per-view depth range — done on ,/. since the brackets are the grid size in joole so dense maps can be inspected from outside
+  - [x] Configurable hollow wall thickness (qoole: settings + optional ask-every-time prompt; joole: fixed 8)
+  - [x] Configurable rotation snap angle (qoole: settings degrees + on/off; joole: fixed 15°, Alt disables transiently)
+  - [x] Entity display toggle: hide/show all entity wireframes at once to unclutter the views (qoole: Ctrl+F2)
+  - [x] Animated textures: wal animation chains (water/lava/conveyors) — needs a design decision against the draw-on-change frame loop
+  - [x] Rebindable fly-mode movement keys (qoole 99: all six keys rebindable)
+  - [x] Fly-mode movement speed setting (qoole: walk speed; joole: fixed)
+  - [x] Prefab starter library: done as an original starter library built with joole's own primitives per the owner's zero-licensing-risk decision — qoole's collections stay out
+  - [x] Orbit-style 3D navigation around the editing focus — done as the right-drag orbit gesture alongside the free camera
+  - [x] Manual bug: the fly-mode backward-movement (S) caveat is stale — fly keys correctly own WASD while pointer-locked since T15.2; verify and remove the caveat
+  - Entity-related gaps from the same analysis stay in Phase 4: per-mod entity sets (Action Quake 2), entity angle rewriting on rotation, mission-pack definitions
+
 - Phase 4: Entities
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.

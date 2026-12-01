@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@core/types/index';
 import { VIEW_ORDER, type Camera, type OrthoCamera, type ViewId } from '@render/index';
 import {
+  orbitPerspective,
   dollyPerspective,
   CameraController,
   flyKey,
@@ -190,5 +191,71 @@ describe('fly-mode vertical movement (T3.7)', () => {
     const length = Math.hypot(moved.position[0]!, moved.position[1]!, moved.position[2]!);
     expect(length).toBeCloseTo(100, 6);
     expect(moved.position[2]).toBeGreaterThan(0);
+  });
+});
+
+describe('view depth adjustment (T375.8)', () => {
+  it('halves and doubles the slab in powers of two, clamped to [32, 65536]', () => {
+    const controller = new CameraController(() => {});
+    expect(controller.adjustDepth('top', -1)).toBe(32768);
+    expect(controller.adjustDepth('top', -1)).toBe(16384);
+    for (let i = 0; i < 20; i++) controller.adjustDepth('top', -1);
+    expect(controller.depthOf('top')).toBe(32);
+    for (let i = 0; i < 30; i++) controller.adjustDepth('top', 1);
+    expect(controller.depthOf('top')).toBe(65536);
+  });
+
+  it('ignores the 3D view and reports unlimited depth as null', () => {
+    const controller = new CameraController(() => {});
+    expect(controller.adjustDepth('3d', -1)).toBeNull();
+    expect(controller.depthOf('front')).toBeNull();
+    controller.adjustDepth('front', -1);
+    expect(controller.depthOf('front')).toBe(32768);
+  });
+
+  it('framing preserves the depth slab', () => {
+    const controller = new CameraController(() => {});
+    controller.adjustDepth('top', -1);
+    controller.adjustDepth('top', -1);
+    const rects: never = new Map([['top', { x: 0, y: 0, width: 100, height: 100 }]]) as never;
+    controller.frame({ min: [0, 0, 0], max: [64, 64, 64] }, rects);
+    expect(controller.depthOf('top')).toBe(16384);
+  });
+});
+
+describe('orbitPerspective (T375.12)', () => {
+  it('keeps the pivot distance while swinging the camera around', () => {
+    const controller = new CameraController(() => {});
+    void controller;
+    const camera = {
+      kind: 'perspective' as const,
+      position: [100, 0, 0] as [number, number, number],
+      yaw: 180,
+      pitch: 0,
+      fovY: 60,
+      near: 1,
+      far: 65536,
+    };
+    const orbited = orbitPerspective(camera, [0, 0, 0], 100, 90, 0, 1);
+    // Yaw changed by 90 degrees: the camera keeps the distance from the pivot.
+    expect(orbited.yaw).toBeCloseTo(270, 5);
+    const distance = Math.hypot(orbited.position[0], orbited.position[1], orbited.position[2]);
+    expect(distance).toBeCloseTo(100, 4);
+  });
+
+  it('clamps the pitch and the minimum distance', () => {
+    const camera = {
+      kind: 'perspective' as const,
+      position: [100, 0, 0] as [number, number, number],
+      yaw: 180,
+      pitch: 80,
+      fovY: 60,
+      near: 1,
+      far: 65536,
+    };
+    const orbited = orbitPerspective(camera, [0, 0, 0], 4, 0, -1000, 1);
+    expect(orbited.pitch).toBeLessThanOrEqual(89);
+    const distance = Math.hypot(orbited.position[0], orbited.position[1], orbited.position[2]);
+    expect(distance).toBeCloseTo(32, 4);
   });
 });

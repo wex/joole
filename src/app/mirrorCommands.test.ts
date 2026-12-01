@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { addNodePatch, applyPatch, createEmptyDocument, invertPatch } from '@core/doc/index';
 import { analyzeBrush, validateBrush } from '@core/geom/index';
-import type { BrushNode, MapDocument } from '@core/types/index';
+import type { BrushNode, EntityNode, MapDocument } from '@core/types/index';
 import { makeBox } from '../core/geom/__tests__/helpers';
-import { createFlipCommand, createRotate90Command, mirrorSelectionPatch } from './mirrorCommands';
+import {
+  createFlipCommand,
+  createRotate90Command,
+  mirrorSelectionPatch,
+  planeMirrorPatch,
+} from './mirrorCommands';
 
 function brush(
   id: string,
@@ -92,3 +97,59 @@ describe('mirrorSelectionPatch', () => {
 function expectVecEqual(actual: readonly number[], expected: readonly number[]): void {
   for (let i = 0; i < 3; i++) expect(actual[i]).toBeCloseTo(expected[i]!, 6);
 }
+
+describe('planeMirrorPatch (T375.9)', () => {
+  function entity(id: string, origin: string, angle?: string): EntityNode {
+    const props: [string, string][] = [
+      ['classname', 'monster_soldier'],
+      ['origin', origin],
+    ];
+    if (angle !== undefined) props.push(['angle', angle]);
+    return { kind: 'entity', id, props, children: [] };
+  }
+
+  it('mirrors a point entity origin across a vertical plane and adjusts the yaw', () => {
+    let doc = documentWith([brush('a', [0, 0, 0], [64, 64, 64])]);
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, entity('e', '32 32 8', '0')));
+    // Plane x=80: normal +X through (80,0,0).
+    const result = planeMirrorPatch(doc, new Set(['e']), [80, 0, 0], [1, 0, 0], false);
+    expect(result).not.toBeNull();
+    const edited = applyPatch(doc, result!.patch);
+    const mirrored = edited.nodes.get('e') as EntityNode;
+    const origin = mirrored.props.find(([key]) => key === 'origin')?.[1];
+    expect(origin).toBe('128 32 8');
+    // Facing +X (yaw 0) across the x=80 plane turns to yaw 180.
+    expect(mirrored.props.find(([key]) => key === 'angle')?.[1]).toBe('180');
+  });
+
+  it('mirrors across the diagonal x=y plane with correct yaw rotation', () => {
+    let doc = documentWith([brush('a', [0, 0, 0], [64, 64, 64])]);
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, entity('e', '64 0 8', '0')));
+    // Plane x=y through the origin: normal (1,-1,0).
+    const result = planeMirrorPatch(doc, new Set(['e']), [0, 0, 0], [1, -1, 0], false);
+    const edited = applyPatch(doc, result!.patch);
+    const mirrored = edited.nodes.get('e') as EntityNode;
+    expect(mirrored.props.find(([key]) => key === 'origin')?.[1]).toBe('0 64 8');
+    // phi = atan2(-1,1) + 90 = 45; yaw 0 reflects to 90 (facing +X becomes +Y).
+    expect(mirrored.props.find(([key]) => key === 'angle')?.[1]).toBe('90');
+  });
+
+  it('copy mode duplicates the entity beside the original', () => {
+    let doc = documentWith([brush('a', [0, 0, 0], [64, 64, 64])]);
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, entity('e', '32 32 8', '90')));
+    const result = planeMirrorPatch(doc, new Set(['e']), [80, 0, 0], [1, 0, 0], true);
+    const edited = applyPatch(doc, result!.patch);
+    expect(edited.nodes.get('e')).toBeTruthy();
+    const copyId = result!.ids.find((id) => id !== 'e')!;
+    const copy = edited.nodes.get(copyId) as EntityNode;
+    expect(copy.props.find(([key]) => key === 'origin')?.[1]).toBe('128 32 8');
+  });
+
+  it('undo restores the in-place flip exactly', () => {
+    const doc = documentWith([brush('a', [0, 0, 0], [64, 32, 16])]);
+    const result = planeMirrorPatch(doc, new Set(['a']), [80, 0, 0], [1, 0, 0], false);
+    const edited = applyPatch(doc, result!.patch);
+    const undone = applyPatch(edited, invertPatch(result!.patch));
+    expect(undone.nodes.get('a')).toEqual(doc.nodes.get('a'));
+  });
+});

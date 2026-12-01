@@ -165,3 +165,22 @@
   background: var(--surface-2);
   color: var(--ink);
 }
+
+.flykeys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  flex: 1;
+}
+
+.flykey {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.flykey input {
+  width: 52px;
+  text-align: center;
+}
