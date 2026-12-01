@@ -45,23 +45,29 @@ test('the app starts and compiles fully offline', async ({ page, context }) => {
   await openGameAndMap(page);
 
   // Go offline and reload: the whole app must come back from the precache.
+  // The network restoration lives in a finally: a failure or timeout in the
+  // offline section must not leave the worker browser offline for the tests
+  // that share it.
   await context.setOffline(true);
-  await page.reload();
-  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible({
-    timeout: 30000,
-  });
+  try {
+    await page.reload();
+    await expect(page.locator('[data-testid=editor-shell]')).toBeVisible({
+      timeout: 30000,
+    });
 
-  // The game data and map are local files, so reopening them works offline.
-  await openGameAndMap(page);
+    // The game data and map are local files, so reopening them works offline.
+    await openGameAndMap(page);
 
-  // Compile offline through all three tools.
-  await page.locator('[data-testid=compile-button]').click();
-  const download = page.waitForEvent('download', { timeout: 60000 });
-  await page.locator('[data-testid=compile-start]').click();
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/\.bsp$/);
-  const filePath = await file.path();
-  const { statSync } = await import('node:fs');
-  expect(statSync(filePath!).size).toBeGreaterThan(5000);
-  await context.setOffline(false);
+    // Compile offline through all three tools.
+    await page.locator('[data-testid=compile-button]').click();
+    const download = page.waitForEvent('download', { timeout: 60000 });
+    await page.locator('[data-testid=compile-start]').click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.bsp$/);
+    const filePath = await file.path();
+    const { statSync } = await import('node:fs');
+    expect(statSync(filePath!).size).toBeGreaterThan(5000);
+  } finally {
+    await context.setOffline(false);
+  }
 });
