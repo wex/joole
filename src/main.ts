@@ -169,6 +169,27 @@ const app = new EditorApp({
   reconnectGameData: () => reconnectGameData(),
   cacheSourceCopy: (source) => void cacheSource(source),
   cacheSourceDrop: (id) => void dropCachedSource(id),
+  refreshSource: async (id) => {
+    const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+    const entry = entries.find((e) => e.id === id);
+    if (!entry) {
+      return;
+    }
+    try {
+      const source = await openLinkedEntry(entry);
+      if (source !== 'prompt' && source !== 'missing') {
+        await app.replaceSourceContent(id, {
+          loose: new Map(source.loose),
+          packs: new Map(source.packs),
+        });
+        app.log('ok', `${entry.name} refreshed.`);
+      } else {
+        app.log('warning', `${entry.name}: not available for refresh.`);
+      }
+    } catch {
+      app.log('error', `${entry.name}: refresh failed.`);
+    }
+  },
   clearCachedGameData: async () => {
     for (const controller of copyControllers.values()) {
       controller.abort();
@@ -390,6 +411,15 @@ async function restoreLinkedSources(): Promise<GameSource[]> {
     }
   }
   const plan = planLinkedRestore(entries, (id) => states.get(id) ?? 'missing');
+  for (const id of plan.unavailable) {
+    const entry = entries.find((e) => e.id === id);
+    if (entry) {
+      app.log(
+        'warning',
+        `${entry.name} is not available; open File → Game Data… to remove or re-add it.`,
+      );
+    }
+  }
   const restored: GameSource[] = [];
   for (const id of plan.openNow) {
     const entry = entries.find((e) => e.id === id)!;

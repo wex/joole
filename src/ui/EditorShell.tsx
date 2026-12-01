@@ -2237,6 +2237,7 @@ export function EditorShell(props: EditorShellProps) {
           onRemoveGhost={(id) => app.removeRegistryGhost(id)}
           onReconnect={app.hasReconnect ? () => void app.reconnectGameData() : undefined}
           onClearCached={app.hasClearCached ? () => void app.clearCachedGameData() : undefined}
+          onRefresh={app.hasRefresh ? (id) => void app.refreshGameSource(id) : undefined}
           onClose={() => setGameDataOpen(false)}
           onAddGameFolder={chooseGameFolder}
           onAddPaks={() => {

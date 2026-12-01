@@ -145,7 +145,7 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | T4.5  | Persisted source registry and handle-store migration                   | T4.2       |
 | T4.6  | Linked sources: restore and reconnect at start-up                      | T4.5       |
 | T4.7  | Cached sources: streamed copy, range reads, quota                      | T4.5       |
-| T4.8  | Start-up flow, status, refresh and failure handling                    | T4.6, T4.7 |
+| T4.8  | Start-up flow, status, refresh and failure handling — done             | T4.6, T4.7 |
 | T4.9  | ZIP writer in `core/formats`                                           | T4.0       |
 | T4.10 | Resource collector                                                     | T4.2, T4.9 |
 | T4.11 | Export Resources command and UI                                        | T4.10      |
@@ -300,13 +300,13 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.8 – Start-up flow, status and failures
+### T4.8 – Start-up flow, status and failures — DONE
 
 **Goal:** make restoring unattended and honest.
 
 **Changes:**
 
-- Start-up order: cached sources, then linked sources with permission, then the reconnect action for the rest. The editor is usable throughout; a map opened before its textures arrive shows the existing checker fallback and fills in.
+- Start-up order: one batch in registry order — cached bytes and granted linked handles restore together, then the reconnect action for the rest, then the reconnect action for the rest. The editor is usable throughout; a map opened before its textures arrive shows the existing checker fallback and fills in.
 - Per-source status in the dialog and a summary in the Properties panel's **Game data** row; unavailable sources are named in the log once, not on every start.
 - **Refresh** re-reads a linked source on demand.
 - Autosave recovery and game-data restore must not fight over the start-up prompt area; both are non-modal and can be answered in either order.

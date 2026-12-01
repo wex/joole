@@ -784,3 +784,16 @@ describe('source registry persistence (T4.5)', () => {
     expect(app.registryGhosts()).toEqual([]);
   });
 });
+
+describe('replaceSourceContent (T4.8)', () => {
+  it('replaces content in place, keeping id and position', async () => {
+    const { app } = makeApp();
+    await app.openGameEntries(textureGameEntries(), 'fixture game');
+    const id = app.gameSourceList()[0]!.id;
+    const empty = { loose: new Map(), packs: new Map() };
+    await app.replaceSourceContent(id, empty);
+    expect(app.gameSourceList()[0]!.id).toBe(id);
+    expect(app.textureList()).toHaveLength(0);
+    expect(app.gameOpen).toBe(false);
+  });
+});

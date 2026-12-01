@@ -207,6 +207,8 @@ export interface EditorAppOptions {
   readonly cacheSourceDrop?: (id: string) => void;
   /** Clears every cached copy (T4.7); the live session is unaffected. */
   readonly clearCachedGameData?: () => Promise<void>;
+  /** Re-reads a linked source from its handle on demand (T4.8). */
+  readonly refreshSource?: (id: string) => Promise<void>;
   /** Persists a linked source's handle under its id; drops it on removal. */
   readonly saveSourceHandle?: (id: string, handle: FileSystemHandle) => Promise<void>;
   readonly deleteSourceHandle?: (id: string) => Promise<void>;
@@ -279,6 +281,7 @@ export class EditorApp {
   private cacheSourceCopy?: (source: GameSource) => void;
   private cacheSourceDrop?: (id: string) => void;
   private clearCachedGameDataCb?: () => Promise<void>;
+  private refreshSourceCb?: (id: string) => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
   private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
@@ -324,6 +327,7 @@ export class EditorApp {
     this.cacheSourceCopy = options.cacheSourceCopy;
     this.cacheSourceDrop = options.cacheSourceDrop;
     this.clearCachedGameDataCb = options.clearCachedGameData;
+    this.refreshSourceCb = options.refreshSource;
     this.deleteSourceHandleCb = options.deleteSourceHandle;
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
@@ -877,6 +881,29 @@ export class EditorApp {
       }
     }
     return added;
+  }
+
+  /** Refresh button for linked rows in the dialog (T4.8). */
+  async refreshGameSource(id: string): Promise<void> {
+    await this.refreshSourceCb?.(id);
+  }
+
+  get hasRefresh(): boolean {
+    return this.refreshSourceCb !== undefined;
+  }
+
+  /**
+   * Replaces a live source's content in place, keeping its id and
+   * position — the target of Refresh and Reconnect (T4.8).
+   */
+  async replaceSourceContent(
+    id: string,
+    content: { loose: Map<string, ByteSource>; packs: Map<string, ByteSource> },
+  ): Promise<void> {
+    this.gameSources = this.gameSources.map((s) =>
+      s.id === id ? { ...s, loose: content.loose, packs: content.packs } : s,
+    );
+    await this.rebuildGameData();
   }
 
   /** Clear cached game data button in the dialog (T4.7). */

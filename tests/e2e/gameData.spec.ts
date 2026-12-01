@@ -162,3 +162,40 @@ test('a cached pak comes back after a reload with no file input', async ({ page 
     timeout: 15000,
   });
 });
+
+test('a start with a missing source still opens the editor and names the ghost', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'joole.game-data-sources',
+      JSON.stringify({
+        version: 1,
+        sources: [
+          {
+            id: 'ghostpack',
+            kind: 'pack',
+            name: 'missing.pak',
+            mode: 'cached',
+            enabled: true,
+            mount: '',
+            fingerprint: '',
+          },
+        ],
+      }),
+    );
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
+  });
+  await page.goto('/');
+  // The editor starts normally despite the missing source.
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Brush (B)' })).toBeEnabled();
+  await openDialog(page);
+  await expect(page.locator('[data-testid=game-source-ghosts] li')).toHaveCount(1);
+  await expect(page.locator('[data-testid=game-source-ghosts]')).toContainText('missing.pak');
+  await expect(page.locator('[data-testid=game-source-ghosts]')).toContainText('not cached');
+  // Forgetting the ghost clears it.
+  await page.getByRole('button', { name: 'Forget missing.pak' }).click();
+  await expect(page.locator('[data-testid=game-source-ghosts] li')).toHaveCount(0);
+});

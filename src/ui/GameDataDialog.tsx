@@ -17,6 +17,7 @@ export interface GameDataDialogProps {
   readonly onSetMount: (id: string, mount: string) => void;
   readonly onReconnect?: () => void;
   readonly onClearCached?: () => void;
+  readonly onRefresh?: (id: string) => void;
   readonly onRemove: (id: string) => void;
   readonly onMove: (id: string, direction: -1 | 1) => void;
   readonly onSetEnabled: (id: string, enabled: boolean) => void;
@@ -77,7 +78,9 @@ export function GameDataDialog(props: GameDataDialogProps) {
                   {ghost.name}
                 </span>
                 <span class={styles.kind}>{kindLabels[ghost.kind]}</span>
-                <span class={styles.stock}>not loaded</span>
+                <span class={styles.stock}>
+                  {ghost.mode === 'linked' ? 'reconnect needed' : 'not cached'}
+                </span>
                 <span class={styles.buttons}>
                   <button
                     type="button"
@@ -140,6 +143,15 @@ export function GameDataDialog(props: GameDataDialogProps) {
                   >
                     ↓
                   </button>
+                  <Show when={source.mode === 'linked' && props.onRefresh}>
+                    <button
+                      type="button"
+                      aria-label={`Refresh ${source.name}`}
+                      onClick={() => props.onRefresh?.(source.id)}
+                    >
+                      ⟳
+                    </button>
+                  </Show>
                   <button
                     type="button"
                     aria-label={`Remove ${source.name}`}
