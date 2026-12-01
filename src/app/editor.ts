@@ -123,6 +123,7 @@ import {
   collectGameDirectory,
   detectPickedRoot,
   normalizePickedEntries,
+  detectDirectoryMount,
 } from '@platform/gameFiles';
 import {
   addSource,
@@ -832,8 +833,7 @@ export class EditorApp {
     const content = baseq2Content(entries);
     // The source is named after the picked directory: the common root
     // segment of the picked paths, or the picker's label as a fallback.
-    const roots = new Set(entries.map((e) => e.path.replace(/\\/g, '/').split('/')[0]));
-    const name = roots.size === 1 && [...roots][0] ? [...roots][0]! : label;
+    const name = label;
     const source = createSource({
       kind: 'game-folder',
       name,
@@ -886,6 +886,56 @@ export class EditorApp {
       });
       this.gameSources = [...this.gameSources, modSource];
     }
+  }
+
+  /**
+   * Adds a picked directory of loose files as a directory source (T4.4).
+   * The mount point is detected by content (build order 3.2): game
+   * directories mount at the root, bare texture trees at `textures/`.
+   */
+  async addDirectoryFiles(files: FileList): Promise<boolean> {
+    const first = files[0] as File & { webkitRelativePath?: string };
+    const root = first?.webkitRelativePath?.split('/')[0];
+    return this.addDirectoryEntries(entriesFromFileList(files), root ?? 'directory');
+  }
+
+  async addDirectoryEntries(entries: GameFileEntry[], label: string): Promise<boolean> {
+    if (entries.length === 0) {
+      return false;
+    }
+    const relative = entries;
+    const decision = detectDirectoryMount(relative.map((e) => e.path));
+    if ('error' in decision) {
+      this.log('error', `${label}: ${decision.error}`);
+      return false;
+    }
+    const loose = new Map<string, ByteSource>();
+    for (const entry of relative) {
+      if (entry.path) {
+        loose.set(entry.path.toLowerCase(), entry.source);
+      }
+    }
+    const name = label;
+    const source = createSource({
+      kind: 'directory',
+      name,
+      mount: decision.mount,
+      loose,
+      packs: new Map(),
+    });
+    this.gameSources = addSource(this.gameSources, source);
+    await this.rebuildGameData();
+    this.log(
+      'ok',
+      `Added ${name}${decision.mount ? ' mounted at textures/' : ''}: ${plural(loose.size, 'file')}.`,
+    );
+    return true;
+  }
+
+  /** Edits the mount point of a directory source (T4.4). */
+  async setGameSourceMount(id: string, mount: string): Promise<void> {
+    this.gameSources = this.gameSources.map((s) => (s.id === id ? { ...s, mount } : s));
+    await this.rebuildGameData();
   }
 
   /** Source-list operations for the Game Data dialog (T4.3). */

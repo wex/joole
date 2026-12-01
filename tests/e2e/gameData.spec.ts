@@ -109,3 +109,33 @@ test('two separately picked paks are usable together, removable and reorderable'
   await cell('e2u1/conflict').click();
   await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('bbb.pak');
 });
+
+test('a loose textures tree added as a directory appears in the browser', async ({ page }) => {
+  test.setTimeout(60000);
+  await openShell(page);
+  await openDialog(page);
+  await page
+    .locator('[data-testid=directory-input]')
+    .setInputFiles(path.join(fixtures, 'game-browser/baseq2'));
+  await expect(page.locator('[data-testid=game-source-list] li')).toHaveCount(1);
+  await expect(page.locator('[data-testid=game-source-list] li').first()).toContainText('baseq2');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-testid=texture-cell][title="e2u1/mine10_1"]')).toHaveCount(1);
+});
+
+test('a bare texture directory mounts at textures/', async ({ page }) => {
+  test.setTimeout(60000);
+  // Palette first so the browser can open, then the bare wal tree.
+  await openShell(page);
+  await openDialog(page);
+  const pak = pakFile('pak0.pak', {
+    'pics/colormap.pcx': readFileSync(path.join(fixtures, 'game-browser/baseq2/pics/colormap.pcx')),
+  });
+  await page.locator('[data-testid=pak-input]').setInputFiles([pak]);
+  await page
+    .locator('[data-testid=directory-input]')
+    .setInputFiles(path.join(fixtures, 'game-browser/baseq2/textures'));
+  await page.keyboard.press('Escape');
+  // Picking the textures folder strips its name; the e2u1 tree lands under textures/.
+  await expect(page.locator('[data-testid=texture-cell][title="e2u1/mine10_1"]')).toHaveCount(1);
+});

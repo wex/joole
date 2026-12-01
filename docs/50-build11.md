@@ -141,7 +141,7 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | T4.1  | Characterize current loading; accept `baseq2` itself; lazy folder walk | T4.0       |
 | T4.2  | Source list, N-layer search order, VFS rebuild and invalidation        | T4.1       |
 | T4.3  | Multiple pak files and the Game Data dialog                            | T4.2       |
-| T4.4  | Directory sources and mount rules                                      | T4.2       |
+| T4.4  | Directory sources and mount rules — done                               | T4.2       |
 | T4.5  | Persisted source registry and handle-store migration                   | T4.2       |
 | T4.6  | Linked sources: restore and reconnect at start-up                      | T4.5       |
 | T4.7  | Cached sources: streamed copy, range reads, quota                      | T4.5       |
@@ -234,13 +234,13 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.4 – Directory sources
+### T4.4 – Directory sources — DONE
 
 **Goal:** R3's loading half.
 
 **Changes:**
 
-- **Add directory** in the dialog: `showDirectoryPicker` in Chromium, `webkitdirectory` elsewhere.
+- **Add directory** in the dialog: `webkitdirectory` everywhere for now; the Chromium `showDirectoryPicker` path lands with the linked handles of T4.6, since the fallback input cannot produce a handle.
 - The mount rules of 3.2, with the detected mount point shown and editable.
 - Only game-relevant files are indexed; everything else in the directory is ignored without reading it.
 

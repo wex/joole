@@ -9,6 +9,8 @@ export interface GameDataDialogProps {
   readonly onClose: () => void;
   readonly onAddGameFolder: () => void;
   readonly onAddPaks: () => void;
+  readonly onAddDirectory: () => void;
+  readonly onSetMount: (id: string, mount: string) => void;
   readonly onRemove: (id: string) => void;
   readonly onMove: (id: string, direction: -1 | 1) => void;
   readonly onSetEnabled: (id: string, enabled: boolean) => void;
@@ -38,6 +40,9 @@ export function GameDataDialog(props: GameDataDialogProps) {
         <button type="button" data-testid="add-pak-files" onClick={() => props.onAddPaks()}>
           Add pak files…
         </button>
+        <button type="button" data-testid="add-directory" onClick={() => props.onAddDirectory()}>
+          Add directory…
+        </button>
       </div>
       <Show
         when={props.sources.length > 0}
@@ -57,6 +62,16 @@ export function GameDataDialog(props: GameDataDialogProps) {
                   {source.name}
                 </span>
                 <span class={styles.kind}>{kindLabels[source.kind]}</span>
+                <Show when={source.kind === 'directory'}>
+                  <input
+                    class={styles.mount}
+                    type="text"
+                    value={source.mount}
+                    placeholder="mount point"
+                    aria-label={`Mount point of ${source.name}`}
+                    onChange={(e) => props.onSetMount(source.id, e.currentTarget.value)}
+                  />
+                </Show>
                 <Show when={isStockSource(source)}>
                   <span class={styles.stock}>stock</span>
                 </Show>

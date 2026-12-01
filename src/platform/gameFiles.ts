@@ -90,3 +90,36 @@ export function baseq2Content(entries: GameFileEntry[]): {
 } {
   return collectGameDirectory(normalizePickedEntries(entries), BASE_GAME_DIR);
 }
+
+/**
+ * The mount decision for a picked directory (T4.4, build order 3.2):
+ * a game directory mounts at the root, a bare texture directory mounts at
+ * `textures/`, anything else is rejected.
+ */
+export function detectDirectoryMount(
+  paths: readonly string[],
+): { mount: '' | 'textures/' } | { error: string } {
+  const topDirs = new Set<string>();
+  let walCount = 0;
+  for (const raw of paths) {
+    const parts = raw.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().split('/');
+    if (parts.length > 1) {
+      topDirs.add(parts[0]!);
+    }
+    if (parts[parts.length - 1]!.endsWith('.wal')) {
+      walCount += 1;
+    }
+  }
+  for (const dir of ['textures', 'pics', 'env', 'models', 'sound']) {
+    if (topDirs.has(dir)) {
+      return { mount: '' };
+    }
+  }
+  if (walCount > 0) {
+    return { mount: 'textures/' };
+  }
+  return {
+    error:
+      'No game content found. A directory is mounted when it contains textures/, pics/, env/, models/ or sound/, or .wal texture files.',
+  };
+}

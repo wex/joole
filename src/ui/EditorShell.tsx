@@ -493,6 +493,7 @@ export function EditorShell(props: EditorShellProps) {
   let centerElement: HTMLDivElement | undefined;
   let gameInput: HTMLInputElement | undefined;
   let pakInput: HTMLInputElement | undefined;
+  let dirInput: HTMLInputElement | undefined;
   let mapInput: HTMLInputElement | undefined;
 
   const controller = new CameraController((view, camera) => {
@@ -2236,6 +2237,8 @@ export function EditorShell(props: EditorShellProps) {
           onRemove={(id) => void app.removeGameSource(id)}
           onMove={(id, direction) => void app.moveGameSource(id, direction)}
           onSetEnabled={(id, enabled) => void app.setGameSourceEnabled(id, enabled)}
+          onAddDirectory={() => dirInput?.click()}
+          onSetMount={(id, mount) => void app.setGameSourceMount(id, mount)}
         />
       </Show>
       <input
@@ -2265,6 +2268,21 @@ export function EditorShell(props: EditorShellProps) {
           const input = event.currentTarget;
           if (input.files && input.files.length > 0) {
             void app.openPakFiles(input.files);
+          }
+          input.value = '';
+        }}
+      />
+      <input
+        ref={(el) => (dirInput = el)}
+        class={styles.fileInput}
+        type="file"
+        aria-label="Choose texture directory"
+        data-testid="directory-input"
+        webkitdirectory=""
+        onChange={(event) => {
+          const input = event.currentTarget;
+          if (input.files && input.files.length > 0) {
+            void app.addDirectoryFiles(input.files);
           }
           input.value = '';
         }}
