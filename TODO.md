@@ -122,7 +122,7 @@ List of items to implement or fix:
   - [x] T39.5 v2.0 launch: merge, verify the Cloudflare production deployment with `pnpm e2e:production`, tag `v2.0.0`, and publish the GitHub release
 
 - Phase 4: Pak loading and persistence (work order `docs/50-build11.md`)
-  - Multiple pak files should be possible to load at the same time
+  - [ ] Multiple pak files should be possible to load at the same time
   - Pak file contents should be cached locally or be loaded every time when application is started
   - Paths with textures should also be possible to load from local file system - these should also be cached locally or be loaded every time when application is started
   - Application should be able to build a zip file containing all the used textures and other resources with relative and correct paths

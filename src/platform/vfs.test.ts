@@ -109,3 +109,78 @@ describe('VirtualFileSystem', () => {
     expect(await vfs.readFile('textures/nope.wal')).toBeNull();
   });
 });
+
+describe('search order characterization (T4.1)', () => {
+  /** Builds a minimal valid .pak in memory. */
+  function makePak(files: Record<string, string>): ByteSource {
+    const encoder = new TextEncoder();
+    const parts: Uint8Array[] = [];
+    const entries: { name: string; offset: number; length: number }[] = [];
+    let offset = 12;
+    const chunks: Uint8Array[] = [];
+    for (const [name, content] of Object.entries(files)) {
+      const data = encoder.encode(content);
+      entries.push({ name, offset, length: data.byteLength });
+      chunks.push(data);
+      offset += data.byteLength;
+    }
+    const dirOfs = offset;
+    const dirLen = entries.length * 64;
+    const total = dirOfs + dirLen;
+    const out = new Uint8Array(total);
+    const view = new DataView(out.buffer);
+    out.set(encoder.encode('PACK'), 0);
+    view.setInt32(4, dirOfs, true);
+    view.setInt32(8, dirLen, true);
+    let cursor = 12;
+    for (const chunk of chunks) {
+      out.set(chunk, cursor);
+      cursor += chunk.byteLength;
+    }
+    entries.forEach((entry, i) => {
+      const base = dirOfs + i * 64;
+      const nameBytes = encoder.encode(entry.name);
+      out.set(nameBytes.slice(0, 55), base);
+      view.setInt32(base + 56, entry.offset, true);
+      view.setInt32(base + 60, entry.length, true);
+    });
+    void parts;
+    return mem(out);
+  }
+
+  it('the chain is later pak, then earlier pak, then loose files', async () => {
+    const input = {
+      gameDir: 'baseq2' as const,
+      loose: new Map([
+        ['test/chain.txt', mem(new TextEncoder().encode('loose'))],
+        ['test/looseonly.txt', mem(new TextEncoder().encode('loose only'))],
+      ]),
+      packs: new Map([
+        ['pak0.pak', makePak({ 'test/chain.txt': 'pak0', 'test/pak0only.txt': 'pak0 only' })],
+        ['pak1.pak', makePak({ 'test/chain.txt': 'pak1' })],
+      ]),
+    };
+    const vfs = await VirtualFileSystem.open([input], inflate);
+    expect(text(await vfs.find('test/chain.txt')!.read())).toBe('pak1');
+    expect(vfs.find('test/chain.txt')!.source).toEqual({
+      kind: 'pack',
+      gameDir: 'baseq2',
+      packFile: 'pak1.pak',
+    });
+    expect(text(await vfs.find('test/pak0only.txt')!.read())).toBe('pak0 only');
+    expect(text(await vfs.find('test/looseonly.txt')!.read())).toBe('loose only');
+  });
+
+  it('a pkz sorts alphabetically after the numbered paks and is searched first', async () => {
+    const input = {
+      gameDir: 'baseq2' as const,
+      loose: new Map<string, ByteSource>(),
+      packs: new Map([
+        ['pak0.pak', makePak({ 'test/chain.txt': 'pak0' })],
+        ['pak9.pak', makePak({ 'test/chain.txt': 'pak9' })],
+      ]),
+    };
+    const vfs = await VirtualFileSystem.open([input], inflate);
+    expect(text(await vfs.find('test/chain.txt')!.read())).toBe('pak9');
+  });
+});

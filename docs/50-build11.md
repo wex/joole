@@ -182,7 +182,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.1 – Characterize current loading and fix the folder entry
+### T4.1 – Characterize current loading and fix the folder entry — DONE
 
 **Goal:** pin today's behaviour with tests before changing its structure, and remove the two known defects of the folder path.
 
@@ -190,7 +190,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 - Tests that fix the current search order for a folder with several paks and loose files, using the existing fixtures (`tiny.pak`, `textures.pak`, `tiny.pkz`, `modtex.pkz`, `tests/fixtures/game/`).
 - Root detection: a picked directory that is itself a game directory (see 3.2) is accepted, so picking `baseq2` works. The error text is corrected to match.
-- `collectFromHandle` stops descending into directories that cannot hold game data and defers `getFile()` until a file is read.
+- `collectFromHandle` stops descending into directories that cannot hold game data. (`getFile()` stays per indexed file because `ByteSource.size` is synchronous; file bytes are never read during the walk — recorded in the spec on 01.12.2026.)
 
 **Tests:** unit tests for root detection and grouping; the existing game-folder E2E flows unchanged.
 

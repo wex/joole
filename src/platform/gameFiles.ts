@@ -9,6 +9,52 @@ export interface GameFileEntry {
   source: ByteSource;
 }
 
+export type PickedRootKind = 'game-folder' | 'game-dir' | 'unknown';
+
+const GAME_CONTENT_DIRS = new Set(['pics', 'textures', 'env', 'models', 'sound']);
+
+function normalizeEntryPath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+}
+
+/**
+ * What the picked directory is, judged by the paths inside it (T4.1). A tree
+ * containing `baseq2/` is a Quake 2 installation folder. Game content at the
+ * root — the content directories or root-level pack files — means the user
+ * picked a game directory such as `baseq2` itself. Anything else is unknown.
+ */
+export function detectPickedRoot(paths: readonly string[]): PickedRootKind {
+  let gameDir = false;
+  for (const raw of paths) {
+    const path = normalizeEntryPath(raw);
+    if (path.startsWith(`${BASE_GAME_DIR}/`)) {
+      return 'game-folder';
+    }
+    const first = path.split('/')[0]!;
+    if (GAME_CONTENT_DIRS.has(first)) {
+      gameDir = true;
+    } else if (!path.includes('/') && (path.endsWith('.pak') || path.endsWith('.pkz'))) {
+      gameDir = true;
+    }
+  }
+  return gameDir ? 'game-dir' : 'unknown';
+}
+
+/**
+ * Rebases the entries of a picked game directory under `baseq2/`, so picking
+ * the `baseq2` directory itself opens the same data as picking its parent
+ * (T4.1). Game-folder and unknown trees are returned unchanged.
+ */
+export function normalizePickedEntries(entries: GameFileEntry[]): GameFileEntry[] {
+  if (detectPickedRoot(entries.map((e) => e.path)) !== 'game-dir') {
+    return entries;
+  }
+  return entries.map((entry) => ({
+    path: `${BASE_GAME_DIR}/${entry.path.replace(/\\/g, '/').replace(/^\/+/, '')}`,
+    source: entry.source,
+  }));
+}
+
 /**
  * Groups the files of a picked directory tree into the mod and baseq2
  * inputs of the virtual filesystem. Files outside the two game

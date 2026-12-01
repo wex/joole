@@ -1,7 +1,7 @@
 import type { Inflate } from '@core/types/index';
 import { blobByteSource } from './blobByteSource';
 import type { GameFileEntry } from './gameFiles';
-import { groupGameFiles } from './gameFiles';
+import { groupGameFiles, normalizePickedEntries } from './gameFiles';
 import { VirtualFileSystem } from './vfs';
 
 /**
@@ -68,11 +68,33 @@ export async function pickGameDirectory(): Promise<FileSystemDirectoryHandle | n
   }
 }
 
-/** Reads every file of a picked directory tree, recursively. */
+/**
+ * Reads the game files of a picked directory tree, recursively (T4.1).
+ *
+ * When the picked root contains a `baseq2` directory it is a Quake 2
+ * installation folder, and only that directory is walked: everything else at
+ * the root — the engine binaries, mod directories, documentation — cannot be
+ * `baseq2` game data. Mod directories next to it become separately added
+ * sources instead. Without a `baseq2` child the root may be a game directory
+ * itself, so the whole tree is walked. File contents stay unread; the byte
+ * sources slice the blob lazily when a file is actually read.
+ */
 export async function collectFromHandle(
   root: FileSystemDirectoryHandle,
   prefix = '',
 ): Promise<GameFileEntry[]> {
+  if (prefix === '') {
+    const top: [string, FileSystemDirectoryHandle | FileSystemFileHandle][] = [];
+    for await (const [name, child] of root.entries()) {
+      top.push([name, child]);
+    }
+    const base = top.find(
+      ([name, child]) => child.kind === 'directory' && name.toLowerCase() === 'baseq2',
+    );
+    if (base) {
+      return collectFromHandle(base[1] as FileSystemDirectoryHandle, base[0]);
+    }
+  }
   const out: GameFileEntry[] = [];
   for await (const [name, child] of root.entries()) {
     const path = prefix ? `${prefix}/${name}` : name;
@@ -110,7 +132,7 @@ export async function openGameVfs(
   modDir: string | null,
   inflate: Inflate,
 ): Promise<VirtualFileSystem> {
-  const groups = groupGameFiles(entries, modDir);
+  const groups = groupGameFiles(normalizePickedEntries(entries), modDir);
   const base = groups.get('baseq2');
   if (!base) {
     throw new Error('no baseq2 directory found in the picked files');

@@ -46,3 +46,59 @@ describe('groupGameFiles', () => {
     expect(groups.get('baseq2')!.loose.size).toBe(1);
   });
 });
+
+describe('detectPickedRoot', () => {
+  it('a tree containing baseq2/ is a game folder', async () => {
+    const { detectPickedRoot } = await import('./gameFiles');
+    expect(detectPickedRoot(['baseq2/pak0.pak', 'quake2.exe'])).toBe('game-folder');
+    expect(detectPickedRoot(['BaseQ2\\pics\\colormap.pcx'])).toBe('game-folder');
+  });
+
+  it('game content at the root means the root itself is a game directory', async () => {
+    const { detectPickedRoot } = await import('./gameFiles');
+    expect(detectPickedRoot(['pics/colormap.pcx', 'textures/e2u1/mine10_1.wal'])).toBe('game-dir');
+    expect(detectPickedRoot(['pak0.pak'])).toBe('game-dir');
+    expect(detectPickedRoot(['models/tris.md2'])).toBe('game-dir');
+    expect(detectPickedRoot(['env/unit1_rt.pcx'])).toBe('game-dir');
+    expect(detectPickedRoot(['sound/misc/water1.wav'])).toBe('game-dir');
+  });
+
+  it('unrelated content is unknown', async () => {
+    const { detectPickedRoot } = await import('./gameFiles');
+    expect(detectPickedRoot(['readme.txt', 'e2u1/mine10_1.wal'])).toBe('unknown');
+    expect(detectPickedRoot([])).toBe('unknown');
+  });
+});
+
+describe('normalizePickedEntries', () => {
+  it('rebases a picked game directory under baseq2/', async () => {
+    const { normalizePickedEntries } = await import('./gameFiles');
+    const out = normalizePickedEntries([entry('pics/colormap.pcx'), entry('pak0.pak')]);
+    expect(out.map((e) => e.path)).toEqual(['baseq2/pics/colormap.pcx', 'baseq2/pak0.pak']);
+  });
+
+  it('leaves a game folder tree unchanged', async () => {
+    const { normalizePickedEntries } = await import('./gameFiles');
+    const out = normalizePickedEntries([entry('baseq2/pak0.pak'), entry('quake2.exe')]);
+    expect(out.map((e) => e.path)).toEqual(['baseq2/pak0.pak', 'quake2.exe']);
+  });
+
+  it('leaves unknown trees unchanged', async () => {
+    const { normalizePickedEntries } = await import('./gameFiles');
+    const out = normalizePickedEntries([entry('readme.txt')]);
+    expect(out.map((e) => e.path)).toEqual(['readme.txt']);
+  });
+
+  it('a rebased baseq2 pick opens as game data', async () => {
+    const { normalizePickedEntries, groupGameFiles } = await import('./gameFiles');
+    const entries = normalizePickedEntries([
+      entry('pics/colormap.pcx'),
+      entry('textures/e2u1/mine10_1.wal'),
+    ]);
+    const groups = groupGameFiles(entries, null);
+    expect([...groups.get('baseq2')!.loose.keys()].sort()).toEqual([
+      'pics/colormap.pcx',
+      'textures/e2u1/mine10_1.wal',
+    ]);
+  });
+});

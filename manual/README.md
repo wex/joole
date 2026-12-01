@@ -804,7 +804,7 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 
 ### Game data does not open
 
-- Select the directory that contains `baseq2/`. In the current implementation, picking the `baseq2` directory itself can fail even though the error message suggests it; pick its parent or use **Open pak0.pak…** instead.
+- Select the directory that contains `baseq2/`, or the `baseq2` directory itself; both open the same data.
 - The picker must include `baseq2/pics/colormap.pcx` and the texture files or packages.
 - Only the `baseq2` tree is exposed by the current folder-opening UI. Mod-directory selection and mod `.def` loading are not yet user-facing workflows.
 
