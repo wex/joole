@@ -113,7 +113,7 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | #      | Question                             | Decision                                                                                                                                                                          | Affects                                                                                                                                                                                         |
 | ------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1     | Default mode when both are possible  | **Linked in Chromium, cached elsewhere.** Switchable per source.                                                                                                                  | T4.6                                                                                                                                                                                            |
-| D2     | Large copies into the cache          | **No cap, always confirm.** Show the source size and the remaining quota and ask before copying; a failed copy leaves the source usable for the session.                          | T4.7                                                                                                                                                                                            |
+| — done | D2                                   | Large copies into the cache                                                                                                                                                       | **No cap, always confirm.** Show the source size and the remaining quota and ask before copying; a failed copy leaves the source usable for the session.                                        | T4.7  |
 | D3     | Priority of separately added sources | **Fully manual order.** One flat reorderable list that includes the game folder, so a user source can also sit below it. Engine order is kept inside a game folder.               | T4.2, T4.3                                                                                                                                                                                      |
 | D4     | "Other resources" in the zip         | **Textures with animation frames, sky images and entity sounds by default; the compiled `.bsp` as an opt-in checkbox.** The `.map` source is not offered; models stay in Phase X. | T4.10, T4.11                                                                                                                                                                                    |
 | D5     | Stock game data in the zip           | **Custom only by default**, with an "include everything" checkbox. Stock is everything based on `baseq2`, as defined in 3.1.                                                      | T4.10, T4.11                                                                                                                                                                                    |
@@ -266,7 +266,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.6 – Linked sources
+### T4.6 – Linked sources — DONE
 
 **Goal:** the "loaded every time the application starts" branch of R2 and R3 — and the behaviour the spec already claims.
 
@@ -275,7 +275,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 - At start-up, linked sources with granted permission open without any prompt.
 - Otherwise a non-modal **Reconnect game data** action requests permission for all linked sources from one click.
 - Fingerprints are compared on reconnect; a changed source is re-indexed and its cached conversions are dropped.
-- `loadGameDirectoryHandle` is replaced by the registry path rather than left unused.
+- `loadGameDirectoryHandle` is replaced by the registry path rather than left unused. Texture-cache entries are salted with the source fingerprint, so a changed source re-indexes and never hits the stale conversions (orphaned cache entries age out with quota eviction). The Reconnect action lives in the Game Data dialog and is announced in the log.
 
 **Tests:** unit tests of the restore state machine with a fake permission API (granted, prompt, denied, handle gone); the E2E coverage is limited to what Playwright's Chromium can drive without a real picker, and the manual checklist in T4.12 covers the rest.
 

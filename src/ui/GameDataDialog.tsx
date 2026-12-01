@@ -15,6 +15,7 @@ export interface GameDataDialogProps {
   readonly onAddPaks: () => void;
   readonly onAddDirectory: () => void;
   readonly onSetMount: (id: string, mount: string) => void;
+  readonly onReconnect?: () => void;
   readonly onRemove: (id: string) => void;
   readonly onMove: (id: string, direction: -1 | 1) => void;
   readonly onSetEnabled: (id: string, enabled: boolean) => void;
@@ -47,6 +48,15 @@ export function GameDataDialog(props: GameDataDialogProps) {
         <button type="button" data-testid="add-directory" onClick={() => props.onAddDirectory()}>
           Add directory…
         </button>
+        <Show when={props.onReconnect && (props.ghosts ?? []).some((g) => g.mode === 'linked')}>
+          <button
+            type="button"
+            data-testid="reconnect-game-data"
+            onClick={() => props.onReconnect?.()}
+          >
+            Reconnect
+          </button>
+        </Show>
       </div>
       <Show when={(props.ghosts?.length ?? 0) > 0}>
         <ul class={styles.list} data-testid="game-source-ghosts">

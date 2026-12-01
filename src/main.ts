@@ -1,5 +1,5 @@
 import '@ui/fonts.css';
-import type { Vec3 } from '@core/types/index';
+import type { ByteSource, Vec3 } from '@core/types/index';
 import '../docs/design-system/tokens.css';
 import '@ui/global.css';
 import { nanoid } from 'nanoid';
@@ -7,14 +7,24 @@ import { EditorApp } from '@app/index';
 import { sanitizeEntityColor } from '@app/entityColors';
 import { parseSettings, updateSettings } from '@app/settings';
 import { parseRegistry, serializeRegistry, type SourceRegistry } from '@app/sourceRegistry';
+import { planLinkedRestore } from '@app/linkedRestore';
+import { createSource, sourceFingerprint, type GameSource } from '@app/gameSources';
 import {
+  baseq2Content,
+  blobByteSource,
   browserInflate,
   collectFromHandle,
   deleteLegacyGameDirectoryHandle,
   deleteSourceHandle,
   hasDirectoryPicker,
+  hasFilePicker,
   loadLegacyGameDirectoryHandle,
+  loadSourceHandle,
+  pickDirectory,
   pickGameDirectory,
+  pickPakFiles,
+  queryReadPermission,
+  requestReadPermission,
   saveSourceHandle,
   TextureCache,
   TextureClient,
@@ -150,7 +160,162 @@ const app = new EditorApp({
   autosaveStore: projectStore ?? undefined,
   saveSourceHandle,
   deleteSourceHandle,
+  reconnectGameData: () => reconnectGameData(),
+  pickPakSelections: hasFilePicker() ? pickPakFiles : undefined,
+  pickDirectorySelection: hasDirectoryPicker()
+    ? async () => {
+        const handle = await pickDirectory();
+        if (!handle) {
+          return null;
+        }
+        const entries = await collectFromHandle(handle);
+        return { entries, label: handle.name, handle };
+      }
+    : undefined,
 });
+
+/**
+ * Opens one linked registry entry from its stored handle (T4.6): collects
+ * the bytes and builds the live source with the registry id preserved.
+ */
+async function openLinkedEntry(entry: {
+  id: string;
+  kind: string;
+  name: string;
+  mount: string;
+  enabled: boolean;
+}): Promise<GameSource | 'prompt' | 'missing'> {
+  const handle = await loadSourceHandle(entry.id);
+  if (!handle) {
+    return 'missing';
+  }
+  const permission = await queryReadPermission(handle);
+  if (permission !== 'granted') {
+    return permission === 'prompt' ? 'prompt' : 'missing';
+  }
+  if (handle.kind === 'file') {
+    const file = await (handle as FileSystemFileHandle).getFile();
+    const source = {
+      ...createSource({
+        kind: 'pack' as const,
+        name: entry.name,
+        loose: new Map(),
+        packs: new Map([[entry.name.toLowerCase(), blobByteSource(file)]]),
+        mode: 'linked' as const,
+        mount: entry.mount,
+        enabled: entry.enabled,
+      }),
+      id: entry.id,
+    };
+    return source;
+  }
+  const entries = await collectFromHandle(handle as FileSystemDirectoryHandle);
+  if (entry.kind === 'game-folder') {
+    const content = baseq2Content(entries);
+    return {
+      ...createSource({
+        kind: 'game-folder' as const,
+        name: entry.name,
+        loose: content.loose,
+        packs: content.packs,
+        mode: 'linked' as const,
+        enabled: entry.enabled,
+      }),
+      id: entry.id,
+    };
+  }
+  // directory source: handle paths are already relative to the root
+  const loose = new Map<string, ByteSource>();
+  for (const item of entries) {
+    loose.set(item.path.toLowerCase(), item.source);
+  }
+  return {
+    ...createSource({
+      kind: 'directory' as const,
+      name: entry.name,
+      loose,
+      packs: new Map(),
+      mode: 'linked' as const,
+      mount: entry.mount,
+      enabled: entry.enabled,
+    }),
+    id: entry.id,
+  };
+}
+
+/**
+ * Start-up restore for linked sources (T4.6): granted handles open
+ * silently, prompt-state entries stay ghosts until the Reconnect click.
+ */
+async function restoreLinkedSources(): Promise<void> {
+  const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  const states = new Map<string, 'granted' | 'prompt' | 'denied' | 'missing'>();
+  for (const entry of entries) {
+    if (entry.mode !== 'linked') {
+      continue;
+    }
+    try {
+      const handle = await loadSourceHandle(entry.id);
+      states.set(entry.id, handle ? await queryReadPermission(handle) : 'missing');
+    } catch {
+      states.set(entry.id, 'missing');
+    }
+  }
+  const plan = planLinkedRestore(entries, (id) => states.get(id) ?? 'missing');
+  const restored: GameSource[] = [];
+  for (const id of plan.openNow) {
+    const entry = entries.find((e) => e.id === id)!;
+    try {
+      const source = await openLinkedEntry(entry);
+      if (source !== 'prompt' && source !== 'missing') {
+        restored.push(source);
+        if (sourceFingerprint(source) !== entry.fingerprint && entry.fingerprint !== '') {
+          app.log('info', `${entry.name} changed on disk; re-indexed.`);
+        }
+      }
+    } catch {
+      // An unreadable source never blocks start-up.
+    }
+  }
+  if (restored.length > 0) {
+    await app.addRestoredSources(restored);
+  }
+  if (plan.needReconnect.length > 0) {
+    app.log(
+      'warning',
+      'Some game data sources need permission again: open File → Game Data… and press Reconnect.',
+    );
+  }
+}
+
+// Reconnect: one click requests permission for every pending linked source.
+async function reconnectGameData(): Promise<void> {
+  const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  const restored: GameSource[] = [];
+  for (const entry of entries) {
+    if (entry.mode !== 'linked') {
+      continue;
+    }
+    try {
+      const handle = await loadSourceHandle(entry.id);
+      if (!handle) {
+        continue;
+      }
+      if (!(await requestReadPermission(handle))) {
+        continue;
+      }
+      const source = await openLinkedEntry(entry);
+      if (source !== 'prompt' && source !== 'missing') {
+        restored.push(source);
+      }
+    } catch {
+      // keep the others going
+    }
+  }
+  if (restored.length > 0) {
+    await app.addRestoredSources(restored);
+  }
+}
 
 const REGISTRY_KEY = 'joole.game-data-sources';
 
@@ -235,6 +400,7 @@ const renderer = new Renderer(canvas, {
   loadTexture: (name) => app.loadTexture(name),
 });
 await restoreGameDataRegistry();
+await restoreLinkedSources();
 const storedAutosave = await projectStore?.loadAutosave();
 if (storedAutosave?.dirty && storedAutosave.project) app.offerRecovery(storedAutosave.project);
 setInterval(() => void app.autosave(), 30000);

@@ -2235,13 +2235,26 @@ export function EditorShell(props: EditorShellProps) {
           sources={gameSources()}
           ghosts={gameGhosts()}
           onRemoveGhost={(id) => app.removeRegistryGhost(id)}
+          onReconnect={app.hasReconnect ? () => void app.reconnectGameData() : undefined}
           onClose={() => setGameDataOpen(false)}
           onAddGameFolder={chooseGameFolder}
-          onAddPaks={() => pakInput?.click()}
+          onAddPaks={() => {
+            if (app.canPickLinkedPaks) {
+              void app.openPakPicker();
+            } else {
+              pakInput?.click();
+            }
+          }}
           onRemove={(id) => void app.removeGameSource(id)}
           onMove={(id, direction) => void app.moveGameSource(id, direction)}
           onSetEnabled={(id, enabled) => void app.setGameSourceEnabled(id, enabled)}
-          onAddDirectory={() => dirInput?.click()}
+          onAddDirectory={() => {
+            if (app.canPickLinkedDirectory) {
+              void app.openDirectoryPicker();
+            } else {
+              dirInput?.click();
+            }
+          }}
           onSetMount={(id, mount) => void app.setGameSourceMount(id, mount)}
         />
       </Show>

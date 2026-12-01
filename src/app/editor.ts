@@ -194,6 +194,13 @@ export interface EditorAppOptions {
   readonly textureCache?: TextureCacheLike | null;
   /** The Chromium directory-picker path, wired in main.ts. */
   readonly pickGameEntries?: () => Promise<GameSelection | null>;
+  /** Chromium linked pickers (T4.6): paks and directories with handles. */
+  readonly pickPakSelections?: () => Promise<
+    readonly { name: string; file: File; handle: FileSystemFileHandle }[] | null
+  >;
+  readonly pickDirectorySelection?: () => Promise<GameSelection | null>;
+  /** Requests permission for the pending linked sources and opens them. */
+  readonly reconnectGameData?: () => Promise<void>;
   /** Persists a linked source's handle under its id; drops it on removal. */
   readonly saveSourceHandle?: (id: string, handle: FileSystemHandle) => Promise<void>;
   readonly deleteSourceHandle?: (id: string) => Promise<void>;
@@ -258,6 +265,11 @@ export class EditorApp {
   private readonly pickGameEntries?: () => Promise<GameSelection | null>;
   private readonly saveSourceHandleCb?: (id: string, handle: FileSystemHandle) => Promise<void>;
   private readonly deleteSourceHandleCb?: (id: string) => Promise<void>;
+  private pickPakSelectionsOpt?: () => Promise<
+    readonly { name: string; file: File; handle: FileSystemFileHandle }[] | null
+  >;
+  private pickDirectorySelectionOpt?: () => Promise<GameSelection | null>;
+  private reconnectGameDataOpt?: () => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
   private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
@@ -280,6 +292,7 @@ export class EditorApp {
   private map: string | null = null;
   private vfs: VirtualFileSystem | null = null;
   private gameSources: GameSource[] = [];
+  private readonly sourceSalts = new Map<string, string>();
   private registryGhostsList: RegistryEntry[] = [];
   private palette: Uint8Array | null = null;
   private textures = 0;
@@ -296,6 +309,9 @@ export class EditorApp {
     this.textureCache = options.textureCache ?? null;
     this.pickGameEntries = options.pickGameEntries;
     this.saveSourceHandleCb = options.saveSourceHandle;
+    this.pickPakSelectionsOpt = options.pickPakSelections;
+    this.pickDirectorySelectionOpt = options.pickDirectorySelection;
+    this.reconnectGameDataOpt = options.reconnectGameData;
     this.deleteSourceHandleCb = options.deleteSourceHandle;
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
@@ -786,7 +802,89 @@ export class EditorApp {
       return false;
     }
     const selection = await this.pickGameEntries();
-    return selection ? this.openGameEntries(selection.entries, selection.label) : false;
+    return selection
+      ? this.openGameEntries(selection.entries, selection.label, selection.handle)
+      : false;
+  }
+
+  get canPickLinkedPaks(): boolean {
+    return this.pickPakSelectionsOpt !== undefined;
+  }
+
+  /** Chromium path: multi-pak picking with handles as linked sources (T4.6). */
+  async openPakPicker(): Promise<boolean> {
+    if (!this.pickPakSelectionsOpt) {
+      return false;
+    }
+    const picked = await this.pickPakSelectionsOpt();
+    if (!picked || picked.length === 0) {
+      return false;
+    }
+    for (const file of picked) {
+      const source = createSource({
+        kind: 'pack',
+        name: file.name,
+        loose: new Map(),
+        packs: new Map([[file.name.toLowerCase(), blobByteSource(file.file)]]),
+        mode: 'linked',
+      });
+      if (this.saveSourceHandleCb) {
+        void this.saveSourceHandleCb(source.id, file.handle).catch(() => undefined);
+      }
+      this.gameSources = addSource(this.gameSources, source);
+    }
+    await this.rebuildGameData();
+    return true;
+  }
+
+  get canPickLinkedDirectory(): boolean {
+    return this.pickDirectorySelectionOpt !== undefined;
+  }
+
+  /** Chromium path: a directory source with a handle, linked (T4.6). */
+  async openDirectoryPicker(): Promise<boolean> {
+    if (!this.pickDirectorySelectionOpt) {
+      return false;
+    }
+    const selection = await this.pickDirectorySelectionOpt();
+    if (!selection) {
+      return false;
+    }
+    const added = await this.addDirectoryEntries(selection.entries, selection.label);
+    if (added && selection.handle) {
+      const source = this.gameSources.find(
+        (s) => s.name === selection.label && s.kind === 'directory',
+      );
+      if (source) {
+        this.gameSources = this.gameSources.map((s) =>
+          s.id === source.id ? { ...s, mode: 'linked' as const } : s,
+        );
+        if (this.saveSourceHandleCb) {
+          void this.saveSourceHandleCb(source.id, selection.handle).catch(() => undefined);
+        }
+      }
+    }
+    return added;
+  }
+
+  /** The Reconnect action for linked sources waiting on permission (T4.6). */
+  async reconnectGameData(): Promise<void> {
+    await this.reconnectGameDataOpt?.();
+  }
+
+  get hasReconnect(): boolean {
+    return this.reconnectGameDataOpt !== undefined;
+  }
+
+  /**
+   * Opens restored linked sources in one batch at start-up (T4.6): the
+   * array is in registry order and becomes the live list order.
+   */
+  async addRestoredSources(sources: readonly GameSource[]): Promise<void> {
+    for (const source of [...sources].reverse()) {
+      this.gameSources = [source, ...this.gameSources.filter((s) => s.id !== source.id)];
+    }
+    await this.rebuildGameData();
   }
 
   /** The webkitdirectory fallback path. */
@@ -1030,6 +1128,10 @@ export class EditorApp {
    */
   private async rebuildGameData(): Promise<void> {
     const inputs = sourceVfsInputs(this.gameSources);
+    this.sourceSalts.clear();
+    for (const source of this.gameSources) {
+      this.sourceSalts.set(source.id, sourceFingerprint(source));
+    }
     this.vfs = inputs.length > 0 ? await VirtualFileSystem.open(inputs, this.inflate) : null;
     this.textureDims.clear();
     this.walAttribs.clear();
@@ -2476,7 +2578,8 @@ export class EditorApp {
       hit.source.kind === 'pack'
         ? `${hit.source.layer}/${hit.source.packFile}`
         : `${hit.source.layer}/loose`;
-    const key = `${source}:${path}:${hit.size}`;
+    const salt = this.sourceSalts.get(hit.source.layer) ?? '';
+    const key = `${source}:${salt}:${path}:${hit.size}`;
     const cached = await this.textureCache?.get(key);
     if (cached) {
       this.textureDims.set(name, [cached.width, cached.height]);

@@ -146,3 +146,55 @@ export async function deleteLegacyGameDirectoryHandle(): Promise<void> {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+/** True when showOpenFilePicker is available (Chromium). */
+export function hasFilePicker(): boolean {
+  return 'showOpenFilePicker' in window;
+}
+
+export interface PickedFile {
+  readonly name: string;
+  readonly file: File;
+  readonly handle: FileSystemFileHandle;
+}
+
+/** Multi-select pak picking with handles, for linked pack sources (T4.6). */
+export async function pickPakFiles(): Promise<PickedFile[] | null> {
+  try {
+    const handles = await window.showOpenFilePicker({
+      multiple: true,
+      types: [
+        { description: 'Quake 2 packs', accept: { 'application/octet-stream': ['.pak', '.pkz'] } },
+      ],
+    });
+    const out: PickedFile[] = [];
+    for (const handle of handles) {
+      out.push({ name: handle.name, file: await handle.getFile(), handle });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Picks any directory for a linked directory source (T4.6). */
+export async function pickDirectory(): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    return await window.showDirectoryPicker({ mode: 'read' });
+  } catch {
+    return null;
+  }
+}
+
+/** Queries a handle's read permission without prompting (T4.6). */
+export async function queryReadPermission(
+  handle: FileSystemHandle,
+): Promise<'granted' | 'prompt' | 'denied'> {
+  return (handle as FileSystemDirectoryHandle).queryPermission({ mode: 'read' });
+}
+
+export async function requestReadPermission(handle: FileSystemHandle): Promise<boolean> {
+  return (
+    (await (handle as FileSystemDirectoryHandle).requestPermission({ mode: 'read' })) === 'granted'
+  );
+}
