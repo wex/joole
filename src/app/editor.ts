@@ -44,6 +44,7 @@ import { boxSegments, dashedSegment } from './tools';
 import { runCompilePipeline, type CompileOptions, type CompileRunner } from './compile';
 import type { EntityClassDef } from '@core/formats/index';
 import type {
+  ByteSource,
   Command,
   ConvertedTexture,
   FaceTexture,
@@ -111,7 +112,21 @@ import {
 } from './tools';
 import type { Aabb, PickAxis, PrimitiveKind } from '@core/geom/index';
 import { formatSize, sizeAxes } from './sizeInput';
-import { entriesFromFileList, entriesFromSinglePak, openGameVfs } from '@platform/index';
+import {
+  baseq2Content,
+  blobByteSource,
+  entriesFromFileList,
+  VirtualFileSystem,
+  type VfsSource,
+} from '@platform/index';
+import { detectPickedRoot } from '@platform/gameFiles';
+import {
+  addSource,
+  createSource,
+  replaceGameFolder,
+  sourceVfsInputs,
+  type GameSource,
+} from './gameSources';
 
 export type LogLevel = 'info' | 'ok' | 'warning' | 'error';
 
@@ -246,7 +261,8 @@ export class EditorApp {
   private readonly entityTool: EntityTool;
   private toolMode: EditorToolMode = 'select';
   private map: string | null = null;
-  private vfs: Awaited<ReturnType<typeof openGameVfs>> | null = null;
+  private vfs: VirtualFileSystem | null = null;
+  private gameSources: GameSource[] = [];
   private palette: Uint8Array | null = null;
   private textures = 0;
   private grid = 8;
@@ -359,7 +375,7 @@ export class EditorApp {
   }
 
   get gameOpen(): boolean {
-    return this.vfs !== null;
+    return this.palette !== null;
   }
 
   get textureCount(): number {
@@ -758,32 +774,85 @@ export class EditorApp {
     return this.openGameEntries(entriesFromFileList(files), 'the selected folder');
   }
 
-  /** The single-pak fallback path. */
+  /** The single-pak fallback path: adds the pak as a pack source (T4.2). */
   async openSinglePak(file: File): Promise<boolean> {
-    return this.openGameEntries(entriesFromSinglePak(file), file.name);
+    const name = file.name.toLowerCase();
+    return this.addPackSources([{ name: file.name, fileName: name, bytes: blobByteSource(file) }]);
+  }
+
+  /** Adds picked pak/pkz files as pack sources, newest on top (T4.2). */
+  async addPackSources(
+    files: readonly {
+      name: string;
+      fileName: string;
+      bytes: ByteSource;
+    }[],
+  ): Promise<boolean> {
+    for (const file of files) {
+      const source = createSource({
+        kind: 'pack',
+        name: file.name,
+        loose: new Map(),
+        packs: new Map([[file.fileName, file.bytes]]),
+      });
+      this.gameSources = addSource(this.gameSources, source);
+    }
+    await this.rebuildGameData();
+    return true;
   }
 
   async openGameEntries(entries: GameFileEntry[], label: string): Promise<boolean> {
     this.log('info', `Opening game data from ${label}…`);
-    try {
-      const vfs = await openGameVfs(entries, null, this.inflate);
-      const paletteBytes = await vfs.readFile(PALETTE_PATH);
-      if (!paletteBytes) {
-        throw new Error(`missing ${PALETTE_PATH}`);
-      }
-      this.vfs = vfs;
-      this.palette = readPcxPalette(paletteBytes).slice();
-      this.textures = vfs.textureIndex().size;
-      this.emit({ type: 'game' });
-      this.log('ok', `Game data opened: ${plural(this.textures, 'texture')}.`);
-      return true;
-    } catch (error) {
+    if (detectPickedRoot(entries.map((e) => e.path)) === 'unknown') {
       this.log(
         'error',
-        `Game data failed to open: ${errorText(error)}. Choose the Quake 2 folder or its baseq2 folder.`,
+        `No game data found in ${label}. Choose the Quake 2 folder or its baseq2 folder.`,
       );
       return false;
     }
+    const content = baseq2Content(entries);
+    const source = createSource({
+      kind: 'game-folder',
+      name: label,
+      loose: content.loose,
+      packs: content.packs,
+    });
+    this.gameSources = replaceGameFolder(this.gameSources, source);
+    await this.rebuildGameData();
+    return true;
+  }
+
+  /** The ordered source list, for the game-data UI (T4.2). */
+  gameSourceList(): readonly GameSource[] {
+    return this.gameSources;
+  }
+
+  /**
+   * Rebuilds the virtual filesystem from the enabled sources and drops
+   * everything derived from it (T4.2). Game data counts as open once some
+   * source provides the palette; sources without one are kept and the log
+   * says what is missing.
+   */
+  private async rebuildGameData(): Promise<void> {
+    const inputs = sourceVfsInputs(this.gameSources);
+    this.vfs = inputs.length > 0 ? await VirtualFileSystem.open(inputs, this.inflate) : null;
+    this.textureDims.clear();
+    this.walAttribs.clear();
+    this.animLinksMap.clear();
+    this.modelWireframes.clear();
+    this.palette = null;
+    this.textures = 0;
+    if (this.vfs) {
+      const paletteBytes = await this.vfs.readFile(PALETTE_PATH);
+      if (paletteBytes) {
+        this.palette = readPcxPalette(paletteBytes).slice();
+        this.textures = this.vfs.textureIndex().size;
+        this.log('ok', `Game data opened: ${plural(this.textures, 'texture')}.`);
+      } else {
+        this.log('warning', `Game data has no ${PALETTE_PATH}; textures are unavailable.`);
+      }
+    }
+    this.emit({ type: 'game' });
   }
 
   /** The native open-file-picker path. Returns false when the user cancels. */
@@ -2084,14 +2153,20 @@ export class EditorApp {
   }
 
   /** The indexed textures with their source label, for the texture browser. */
+  /** Display label of a VFS source: the source name, plus the pack file. */
+  private sourceLabel(source: VfsSource): string {
+    const owner = this.gameSources.find((s) => s.id === source.layer);
+    const base = owner?.name ?? source.layer;
+    return source.kind === 'pack' ? `${base}/${source.packFile}` : base;
+  }
+
   textureList(): readonly { name: string; source: string }[] {
     if (!this.vfs) return [];
     const out: { name: string; source: string }[] = [];
     for (const [name, source] of this.vfs.textureIndex()) {
       out.push({
         name,
-        source:
-          source.kind === 'pack' ? `${source.gameDir}/${source.packFile}` : `${source.gameDir}`,
+        source: this.sourceLabel(source),
       });
     }
     out.sort((a, b) => a.name.localeCompare(b.name));
@@ -2204,8 +2279,8 @@ export class EditorApp {
     }
     const source =
       hit.source.kind === 'pack'
-        ? `${hit.source.gameDir}/${hit.source.packFile}`
-        : `${hit.source.gameDir}/loose`;
+        ? `${hit.source.layer}/${hit.source.packFile}`
+        : `${hit.source.layer}/loose`;
     const key = `${source}:${path}:${hit.size}`;
     const cached = await this.textureCache?.get(key);
     if (cached) {

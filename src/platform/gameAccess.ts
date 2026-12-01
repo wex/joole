@@ -1,8 +1,5 @@
-import type { Inflate } from '@core/types/index';
 import { blobByteSource } from './blobByteSource';
 import type { GameFileEntry } from './gameFiles';
-import { groupGameFiles, normalizePickedEntries } from './gameFiles';
-import { VirtualFileSystem } from './vfs';
 
 /**
  * The Chromium path: the user picks their game folder once, the handle is
@@ -124,19 +121,4 @@ export function entriesFromFileList(files: FileList): GameFileEntry[] {
 /** The single-pak fallback: a picked pak0.pak as the only content. */
 export function entriesFromSinglePak(file: File): GameFileEntry[] {
   return [{ path: `baseq2/${file.name}`, source: blobByteSource(file) }];
-}
-
-/** Groups the entries and opens the virtual filesystem over them. */
-export async function openGameVfs(
-  entries: GameFileEntry[],
-  modDir: string | null,
-  inflate: Inflate,
-): Promise<VirtualFileSystem> {
-  const groups = groupGameFiles(normalizePickedEntries(entries), modDir);
-  const base = groups.get('baseq2');
-  if (!base) {
-    throw new Error('no baseq2 directory found in the picked files');
-  }
-  const inputs = [...groups.values()];
-  return VirtualFileSystem.open(inputs, inflate);
 }

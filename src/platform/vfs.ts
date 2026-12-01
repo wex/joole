@@ -1,21 +1,23 @@
 import type { ByteSource, Inflate } from '@core/types/index';
 import { readPakDirectory, readPkzDirectory, readPkzFile } from '@core/formats/index';
 import type { PakEntry, PkzEntry } from '@core/formats/index';
-import { searchOrder } from '@game/q2/index';
-import type { GameDirKind } from '@game/q2/index';
+import { directoryOrder } from '@game/q2/index';
 
-/** The contents of one game directory offered to the virtual filesystem. */
-export interface VfsDirectoryInput {
-  gameDir: GameDirKind;
-  /** Loose files: path relative to the game directory to its byte source. */
+/** The contents of one source layer offered to the virtual filesystem (T4.2). */
+export interface VfsLayerInput {
+  /** The source id, carried into hits so callers can key caches per source. */
+  key: string;
+  /** Loose files: path relative to the layer root to its byte source. */
   loose: Map<string, ByteSource>;
-  /** Pack file names as listed in the directory, to the pack byte sources. */
+  /** Pack file names as listed in the layer, to the pack byte sources. */
   packs: Map<string, ByteSource>;
 }
 
+/** @deprecated Use VfsLayerInput. */
+export type VfsDirectoryInput = VfsLayerInput;
+
 export type VfsSource =
-  | { kind: 'pack'; gameDir: GameDirKind; packFile: string }
-  | { kind: 'loose'; gameDir: GameDirKind };
+  { kind: 'pack'; layer: string; packFile: string } | { kind: 'loose'; layer: string };
 
 export interface VfsHit {
   /** Size of the uncompressed file. */
@@ -31,20 +33,21 @@ export function normalizeVfsPath(path: string): string {
 type PackState = {
   source: ByteSource;
   packFile: string;
-  gameDir: GameDirKind;
+  layer: string;
 } & (
   { kind: 'pak'; entries: Map<string, PakEntry> } | { kind: 'pkz'; entries: Map<string, PkzEntry> }
 );
 
 type OrderedSource =
   | { type: 'pack'; pack: PackState }
-  | { type: 'loose'; gameDir: GameDirKind; files: Map<string, ByteSource> };
+  | { type: 'loose'; layer: string; files: Map<string, ByteSource> };
 
 /**
- * The virtual filesystem that combines loose files, paks and pkzs in the
- * search order of P1.3: mod before baseq2, packages before loose files,
- * the package sorted last searched first. Lookups are case-insensitive
- * and accept both slash directions, like the game engine.
+ * The virtual filesystem that combines the ordered source layers of T4.2.
+ * The inputs are in priority order, the first searched first; inside each
+ * layer the packages come in reverse pakcmp order before the loose files.
+ * Lookups are case-insensitive and accept both slash directions, like the
+ * game engine.
  */
 export class VirtualFileSystem {
   private constructor(
@@ -52,21 +55,10 @@ export class VirtualFileSystem {
     private readonly inflate: Inflate,
   ) {}
 
-  static async open(inputs: VfsDirectoryInput[], inflate: Inflate): Promise<VirtualFileSystem> {
-    const mod = inputs.find((i) => i.gameDir === 'mod');
-    const base = inputs.find((i) => i.gameDir === 'baseq2');
-    if (!base) {
-      throw new Error('the baseq2 directory is required');
-    }
-    const order = searchOrder({
-      modFiles: mod ? [...mod.packs.keys()] : null,
-      baseFiles: [...base.packs.keys()],
-    });
-
-    const packStates = new Map<string, Promise<PackState>>();
-    async function openPack(input: VfsDirectoryInput, file: string): Promise<PackState> {
+  static async open(inputs: VfsLayerInput[], inflate: Inflate): Promise<VirtualFileSystem> {
+    async function openPack(input: VfsLayerInput, file: string): Promise<PackState> {
       const source = input.packs.get(file)!;
-      const base = { source, packFile: file, gameDir: input.gameDir };
+      const base = { source, packFile: file, layer: input.key };
       if (file.toLowerCase().endsWith('.pkz')) {
         const entries = new Map<string, PkzEntry>();
         for (const entry of await readPkzDirectory(source)) {
@@ -82,23 +74,17 @@ export class VirtualFileSystem {
     }
 
     const ordered: OrderedSource[] = [];
-    for (const entry of order) {
-      const input = entry.gameDir === 'mod' ? mod : base;
-      if (!input) {
-        continue;
-      }
-      if (entry.kind === 'pack') {
-        const key = `${entry.gameDir}/${entry.file}`;
-        if (!packStates.has(key)) {
-          packStates.set(key, openPack(input, entry.file));
+    for (const input of inputs) {
+      for (const entry of directoryOrder([...input.packs.keys()])) {
+        if (entry.kind === 'pack') {
+          ordered.push({ type: 'pack', pack: await openPack(input, entry.file) });
+        } else {
+          const files = new Map<string, ByteSource>();
+          for (const [path, source] of input.loose) {
+            files.set(normalizeVfsPath(path), source);
+          }
+          ordered.push({ type: 'loose', layer: input.key, files });
         }
-        ordered.push({ type: 'pack', pack: await packStates.get(key)! });
-      } else {
-        const files = new Map<string, ByteSource>();
-        for (const [path, source] of input.loose) {
-          files.set(normalizeVfsPath(path), source);
-        }
-        ordered.push({ type: 'loose', gameDir: input.gameDir, files });
       }
     }
     return new VirtualFileSystem(ordered, inflate);
@@ -113,7 +99,7 @@ export class VirtualFileSystem {
         if (bytes) {
           return {
             size: bytes.size,
-            source: { kind: 'loose', gameDir: source.gameDir },
+            source: { kind: 'loose', layer: source.layer },
             read: () => bytes.read(0, bytes.size),
           };
         }
@@ -123,7 +109,7 @@ export class VirtualFileSystem {
           const pack = source.pack;
           return {
             size: 'uncompressedSize' in entry ? entry.uncompressedSize : entry.length,
-            source: { kind: 'pack', gameDir: pack.gameDir, packFile: pack.packFile },
+            source: { kind: 'pack', layer: pack.layer, packFile: pack.packFile },
             read: async () => {
               if (pack.kind === 'pak') {
                 const pakEntry = pack.entries.get(wanted)!;
@@ -158,7 +144,7 @@ export class VirtualFileSystem {
         for (const path of source.files.keys()) {
           const name = textureNameOf(path);
           if (name) {
-            index.set(name, { kind: 'loose', gameDir: source.gameDir });
+            index.set(name, { kind: 'loose', layer: source.layer });
           }
         }
       } else {
@@ -167,7 +153,7 @@ export class VirtualFileSystem {
           if (name) {
             index.set(name, {
               kind: 'pack',
-              gameDir: source.pack.gameDir,
+              layer: source.pack.layer,
               packFile: source.pack.packFile,
             });
           }

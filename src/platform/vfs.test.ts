@@ -23,7 +23,7 @@ const inflate = (data: Uint8Array) => Promise.resolve(new Uint8Array(inflateRawS
 
 function baseInput() {
   return {
-    gameDir: 'baseq2' as const,
+    key: 'base',
     loose: new Map([['textures/e2u1/looseonly.wal', mem(new TextEncoder().encode('loose base'))]]),
     packs: new Map([['pak0.pak', fixture('textures.pak')]]),
   };
@@ -31,7 +31,7 @@ function baseInput() {
 
 function modInput() {
   return {
-    gameDir: 'mod' as const,
+    key: 'mod',
     loose: new Map<string, ByteSource>(),
     packs: new Map([['pak0.pkz', fixture('modtex.pkz')]]),
   };
@@ -43,14 +43,14 @@ describe('VirtualFileSystem', () => {
     const hit = vfs.find('textures/e2u1/mine10_1.wal');
     expect(hit).not.toBeNull();
     expect(text(await hit!.read())).toBe('mod texture');
-    expect(hit!.source).toEqual({ kind: 'pack', gameDir: 'mod', packFile: 'pak0.pkz' });
+    expect(hit!.source).toEqual({ kind: 'pack', layer: 'mod', packFile: 'pak0.pkz' });
   });
 
   it('baseq2 textures resolve when the mod does not have them', async () => {
     const vfs = await VirtualFileSystem.open([modInput(), baseInput()], inflate);
     const hit = vfs.find('textures/e2u1/mine10_2.wal');
     expect(text(await hit!.read())).toBe('another base texture');
-    expect(hit!.source).toEqual({ kind: 'pack', gameDir: 'baseq2', packFile: 'pak0.pak' });
+    expect(hit!.source).toEqual({ kind: 'pack', layer: 'base', packFile: 'pak0.pak' });
   });
 
   it('pack files beat loose files of the same game directory', async () => {
@@ -83,7 +83,7 @@ describe('VirtualFileSystem', () => {
     const vfs = await VirtualFileSystem.open([input], inflate);
     // tiny.pak has test/hello.txt and pak1 is searched first
     const hit = vfs.find('test/hello.txt');
-    expect(hit!.source).toEqual({ kind: 'pack', gameDir: 'baseq2', packFile: 'pak1.pak' });
+    expect(hit!.source).toEqual({ kind: 'pack', layer: 'base', packFile: 'pak1.pak' });
     expect(text(await hit!.read())).toBe('hello pak\n');
   });
 
@@ -92,15 +92,15 @@ describe('VirtualFileSystem', () => {
     const index = vfs.textureIndex();
     expect(index.get('e2u1/mine10_1')).toEqual({
       kind: 'pack',
-      gameDir: 'mod',
+      layer: 'mod',
       packFile: 'pak0.pkz',
     });
     expect(index.get('e2u1/mine10_2')).toEqual({
       kind: 'pack',
-      gameDir: 'baseq2',
+      layer: 'base',
       packFile: 'pak0.pak',
     });
-    expect(index.get('e2u1/looseonly')).toEqual({ kind: 'loose', gameDir: 'baseq2' });
+    expect(index.get('e2u1/looseonly')).toEqual({ kind: 'loose', layer: 'base' });
   });
 
   it('returns null for missing files', async () => {
@@ -150,7 +150,7 @@ describe('search order characterization (T4.1)', () => {
 
   it('the chain is later pak, then earlier pak, then loose files', async () => {
     const input = {
-      gameDir: 'baseq2' as const,
+      key: 'base',
       loose: new Map([
         ['test/chain.txt', mem(new TextEncoder().encode('loose'))],
         ['test/looseonly.txt', mem(new TextEncoder().encode('loose only'))],
@@ -164,7 +164,7 @@ describe('search order characterization (T4.1)', () => {
     expect(text(await vfs.find('test/chain.txt')!.read())).toBe('pak1');
     expect(vfs.find('test/chain.txt')!.source).toEqual({
       kind: 'pack',
-      gameDir: 'baseq2',
+      layer: 'base',
       packFile: 'pak1.pak',
     });
     expect(text(await vfs.find('test/pak0only.txt')!.read())).toBe('pak0 only');
@@ -173,7 +173,7 @@ describe('search order characterization (T4.1)', () => {
 
   it('a pkz sorts alphabetically after the numbered paks and is searched first', async () => {
     const input = {
-      gameDir: 'baseq2' as const,
+      key: 'base',
       loose: new Map<string, ByteSource>(),
       packs: new Map([
         ['pak0.pak', makePak({ 'test/chain.txt': 'pak0' })],
@@ -182,5 +182,66 @@ describe('search order characterization (T4.1)', () => {
     };
     const vfs = await VirtualFileSystem.open([input], inflate);
     expect(text(await vfs.find('test/chain.txt')!.read())).toBe('pak9');
+  });
+});
+
+describe('N-layer ordering (T4.2)', () => {
+  function layer(key: string, files: Record<string, string>) {
+    return {
+      key,
+      loose: new Map(
+        Object.entries(files).map(([path, content]) => [
+          path,
+          mem(new TextEncoder().encode(content)),
+        ]),
+      ),
+      packs: new Map<string, ByteSource>(),
+    };
+  }
+
+  it('the first input layer wins over later layers', async () => {
+    const vfs = await VirtualFileSystem.open(
+      [layer('top', { 'test/x.txt': 'top' }), layer('bottom', { 'test/x.txt': 'bottom' })],
+      inflate,
+    );
+    expect(text(await vfs.find('test/x.txt')!.read())).toBe('top');
+    expect(vfs.find('test/x.txt')!.source).toEqual({ kind: 'loose', layer: 'top' });
+  });
+
+  it('a user source can sit below the game folder', async () => {
+    const vfs = await VirtualFileSystem.open(
+      [layer('base', { 'test/x.txt': 'base' }), layer('extra', { 'test/x.txt': 'extra' })],
+      inflate,
+    );
+    expect(text(await vfs.find('test/x.txt')!.read())).toBe('base');
+    // and files unique to the lower layer still resolve
+    const vfs2 = await VirtualFileSystem.open(
+      [layer('base', { 'test/x.txt': 'base' }), layer('extra', { 'test/y.txt': 'extra' })],
+      inflate,
+    );
+    expect(text(await vfs2.find('test/y.txt')!.read())).toBe('extra');
+  });
+
+  it('adding a layer below the others changes nothing above it', async () => {
+    const a = layer('a', { 'test/shared.txt': 'a' });
+    const b = layer('b', { 'test/shared.txt': 'b' });
+    const c = layer('c', { 'test/shared.txt': 'c', 'test/conly.txt': 'c only' });
+    for (const layers of [
+      [a, b],
+      [a, b, c],
+    ]) {
+      const vfs = await VirtualFileSystem.open(layers, inflate);
+      expect(text(await vfs.find('test/shared.txt')!.read())).toBe('a');
+    }
+    const vfs = await VirtualFileSystem.open([a, b, c], inflate);
+    expect(text(await vfs.find('test/conly.txt')!.read())).toBe('c only');
+    // and a layer added on top shadows, as the manual order dictates
+    const top = await VirtualFileSystem.open([c, a, b], inflate);
+    expect(text(await top.find('test/shared.txt')!.read())).toBe('c');
+  });
+
+  it('opens without any baseq2 layer', async () => {
+    const vfs = await VirtualFileSystem.open([layer('only', { 'test/x.txt': 'x' })], inflate);
+    expect(text(await vfs.find('test/x.txt')!.read())).toBe('x');
   });
 });

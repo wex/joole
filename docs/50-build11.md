@@ -198,7 +198,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.2 – Source list and N-layer search order
+### T4.2 – Source list and N-layer search order — DONE
 
 **Goal:** R1's foundation — several independently picked sources combined into one VFS.
 
