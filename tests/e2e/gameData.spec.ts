@@ -139,3 +139,26 @@ test('a bare texture directory mounts at textures/', async ({ page }) => {
   // Picking the textures folder strips its name; the e2u1 tree lands under textures/.
   await expect(page.locator('[data-testid=texture-cell][title="e2u1/mine10_1"]')).toHaveCount(1);
 });
+
+test('a cached pak comes back after a reload with no file input', async ({ page }) => {
+  test.setTimeout(90000);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await openShell(page);
+  await openDialog(page);
+  const pak = pakFile('cached.pak', {
+    'pics/colormap.pcx': readFileSync(path.join(fixtures, 'game-browser/baseq2/pics/colormap.pcx')),
+    'textures/e2u1/cachedtex.wal': wal('mine10_1.wal'),
+  });
+  await page.locator('[data-testid=pak-input]').setInputFiles([pak]);
+  // The copy runs in the background after the confirm; the fixture pak is
+  // tiny, so a short settle is enough before the reload.
+  await page.waitForTimeout(2000);
+  await page.keyboard.press('Escape');
+
+  await page.reload();
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+  // No file input this time: the cached copy opens by itself.
+  await expect(page.locator('[data-testid=texture-cell][title="e2u1/cachedtex"]')).toHaveCount(1, {
+    timeout: 15000,
+  });
+});

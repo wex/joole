@@ -16,6 +16,7 @@ export interface GameDataDialogProps {
   readonly onAddDirectory: () => void;
   readonly onSetMount: (id: string, mount: string) => void;
   readonly onReconnect?: () => void;
+  readonly onClearCached?: () => void;
   readonly onRemove: (id: string) => void;
   readonly onMove: (id: string, direction: -1 | 1) => void;
   readonly onSetEnabled: (id: string, enabled: boolean) => void;
@@ -55,6 +56,15 @@ export function GameDataDialog(props: GameDataDialogProps) {
             onClick={() => props.onReconnect?.()}
           >
             Reconnect
+          </button>
+        </Show>
+        <Show when={props.onClearCached}>
+          <button
+            type="button"
+            data-testid="clear-cached-game-data"
+            onClick={() => props.onClearCached?.()}
+          >
+            Clear cached game data
           </button>
         </Show>
       </div>

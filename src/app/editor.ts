@@ -201,6 +201,12 @@ export interface EditorAppOptions {
   readonly pickDirectorySelection?: () => Promise<GameSelection | null>;
   /** Requests permission for the pending linked sources and opens them. */
   readonly reconnectGameData?: () => Promise<void>;
+  /** Called after a cached-mode source joins the list: copy it (T4.7). */
+  readonly cacheSourceCopy?: (source: GameSource) => void;
+  /** Called when a cached source leaves the list: delete its copy. */
+  readonly cacheSourceDrop?: (id: string) => void;
+  /** Clears every cached copy (T4.7); the live session is unaffected. */
+  readonly clearCachedGameData?: () => Promise<void>;
   /** Persists a linked source's handle under its id; drops it on removal. */
   readonly saveSourceHandle?: (id: string, handle: FileSystemHandle) => Promise<void>;
   readonly deleteSourceHandle?: (id: string) => Promise<void>;
@@ -270,6 +276,9 @@ export class EditorApp {
   >;
   private pickDirectorySelectionOpt?: () => Promise<GameSelection | null>;
   private reconnectGameDataOpt?: () => Promise<void>;
+  private cacheSourceCopy?: (source: GameSource) => void;
+  private cacheSourceDrop?: (id: string) => void;
+  private clearCachedGameDataCb?: () => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
   private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
@@ -312,6 +321,9 @@ export class EditorApp {
     this.pickPakSelectionsOpt = options.pickPakSelections;
     this.pickDirectorySelectionOpt = options.pickDirectorySelection;
     this.reconnectGameDataOpt = options.reconnectGameData;
+    this.cacheSourceCopy = options.cacheSourceCopy;
+    this.cacheSourceDrop = options.cacheSourceDrop;
+    this.clearCachedGameDataCb = options.clearCachedGameData;
     this.deleteSourceHandleCb = options.deleteSourceHandle;
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
@@ -867,6 +879,15 @@ export class EditorApp {
     return added;
   }
 
+  /** Clear cached game data button in the dialog (T4.7). */
+  async clearCachedGameData(): Promise<void> {
+    await this.clearCachedGameDataCb?.();
+  }
+
+  get hasClearCached(): boolean {
+    return this.clearCachedGameDataCb !== undefined;
+  }
+
   /** The Reconnect action for linked sources waiting on permission (T4.6). */
   async reconnectGameData(): Promise<void> {
     await this.reconnectGameDataOpt?.();
@@ -928,6 +949,9 @@ export class EditorApp {
         packs: new Map([[file.fileName, file.bytes]]),
       });
       this.gameSources = addSource(this.gameSources, source);
+      if (source.mode === 'cached') {
+        this.cacheSourceCopy?.(source);
+      }
     }
     await this.rebuildGameData();
     return true;
@@ -966,6 +990,9 @@ export class EditorApp {
       void this.deleteSourceHandleCb(replaced.id).catch(() => undefined);
     }
     this.gameSources = replaceGameFolder(this.gameSources, source);
+    if (source.mode === 'cached') {
+      this.cacheSourceCopy?.(source);
+    }
     this.offerModDirectories(entries);
     await this.rebuildGameData();
     return true;
@@ -1049,6 +1076,9 @@ export class EditorApp {
       packs: new Map(),
     });
     this.gameSources = addSource(this.gameSources, source);
+    if (source.mode === 'cached') {
+      this.cacheSourceCopy?.(source);
+    }
     await this.rebuildGameData();
     this.log(
       'ok',
@@ -1070,9 +1100,13 @@ export class EditorApp {
   }
 
   async removeGameSource(id: string): Promise<void> {
+    const removed = this.gameSources.find((s) => s.id === id);
     this.gameSources = removeSource(this.gameSources, id);
     if (this.deleteSourceHandleCb) {
       void this.deleteSourceHandleCb(id).catch(() => undefined);
+    }
+    if (removed?.mode === 'cached') {
+      this.cacheSourceDrop?.(id);
     }
     await this.rebuildGameData();
   }

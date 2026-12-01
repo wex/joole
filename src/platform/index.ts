@@ -3,6 +3,8 @@ export * from './blobByteSource';
 export * from './inflate';
 export * from './gameFiles';
 export * from './gameAccess';
+export * from './sourceCache';
+export { openBlobStore, idbBlobStore, opfsBlobStore } from './blobStores';
 export * from './textureClient';
 export * from './textureCache';
 export { kvDirectory, openLocalDirectory, type KvBackend } from './localDirectory';

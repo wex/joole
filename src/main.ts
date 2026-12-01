@@ -8,6 +8,12 @@ import { sanitizeEntityColor } from '@app/entityColors';
 import { parseSettings, updateSettings } from '@app/settings';
 import { parseRegistry, serializeRegistry, type SourceRegistry } from '@app/sourceRegistry';
 import { planLinkedRestore } from '@app/linkedRestore';
+import { openBlobStore } from '@platform/blobStores';
+import {
+  copySourceToStore,
+  deleteSourceFromStore,
+  readSourceFromStore,
+} from '@platform/sourceCache';
 import { createSource, sourceFingerprint, type GameSource } from '@app/gameSources';
 import {
   baseq2Content,
@@ -161,6 +167,20 @@ const app = new EditorApp({
   saveSourceHandle,
   deleteSourceHandle,
   reconnectGameData: () => reconnectGameData(),
+  cacheSourceCopy: (source) => void cacheSource(source),
+  cacheSourceDrop: (id) => void dropCachedSource(id),
+  clearCachedGameData: async () => {
+    for (const controller of copyControllers.values()) {
+      controller.abort();
+    }
+    const store = await blobStorePromise;
+    if (store) {
+      for (const key of await store.keys()) {
+        await store.delete(key);
+      }
+    }
+    app.log('ok', 'Cached game data cleared.');
+  },
   pickPakSelections: hasFilePicker() ? pickPakFiles : undefined,
   pickDirectorySelection: hasDirectoryPicker()
     ? async () => {
@@ -173,6 +193,114 @@ const app = new EditorApp({
       }
     : undefined,
 });
+
+const blobStorePromise = openBlobStore().catch(() => null);
+const copyControllers = new Map<string, AbortController>();
+let persistRequested = false;
+
+/**
+ * Copies a cached source into local storage (T4.7): asks first with the
+ * size and the remaining quota (owner decision D2), refuses clearly when
+ * the quota cannot hold it, and triggers the persist request once.
+ */
+async function cacheSource(source: GameSource): Promise<void> {
+  const store = await blobStorePromise;
+  if (!store) {
+    app.log(
+      'warning',
+      `${source.name}: browser storage is unavailable; the source is session-only.`,
+    );
+    return;
+  }
+  let total = 0;
+  for (const bytes of source.packs.values()) total += bytes.size;
+  for (const bytes of source.loose.values()) total += bytes.size;
+  const estimate = await navigator.storage.estimate?.().catch(() => undefined);
+  const free =
+    estimate?.quota !== undefined && estimate?.usage !== undefined
+      ? estimate.quota - estimate.usage
+      : undefined;
+  const mib = (n: number) => `${Math.round(n / 1024 / 1024)} MiB`;
+  const question =
+    free !== undefined
+      ? `Copy ${mib(total)} of game data (${source.name}) into browser storage? ${mib(free)} free.`
+      : `Copy ${mib(total)} of game data (${source.name}) into browser storage?`;
+  if (!window.confirm(question)) {
+    app.log('info', `${source.name}: not cached; the source is session-only.`);
+    return;
+  }
+  if (free !== undefined && total > free) {
+    app.log(
+      'error',
+      `${source.name}: ${mib(total)} does not fit into the ${mib(free)} of free storage.`,
+    );
+    return;
+  }
+  if (!persistRequested) {
+    persistRequested = true;
+    void navigator.storage.persist?.().catch(() => undefined);
+  }
+  const controller = new AbortController();
+  copyControllers.set(source.id, controller);
+  app.log('info', `Caching ${source.name} (${mib(total)})…`);
+  try {
+    await copySourceToStore(source, store, undefined, controller.signal);
+    app.log('ok', `${source.name} is cached and will reload at start-up.`);
+    persistRegistry();
+  } catch (error) {
+    if ((error as DOMException).name === 'AbortError') {
+      app.log('info', `${source.name}: caching cancelled.`);
+    } else {
+      app.log('error', `${source.name}: caching failed; the source is session-only.`);
+    }
+  } finally {
+    copyControllers.delete(source.id);
+  }
+}
+
+async function dropCachedSource(id: string): Promise<void> {
+  copyControllers.get(id)?.abort();
+  const store = await blobStorePromise;
+  if (store) {
+    await deleteSourceFromStore(id, store).catch(() => undefined);
+  }
+}
+
+/** Start-up restore for cached sources (T4.7): bytes come back with no prompt. */
+async function restoreCachedSources(): Promise<GameSource[]> {
+  const store = await blobStorePromise;
+  if (!store) {
+    return [];
+  }
+  const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  const restored: GameSource[] = [];
+  for (const entry of entries) {
+    if (entry.mode !== 'cached') {
+      continue;
+    }
+    try {
+      const content = await readSourceFromStore(entry.id, store);
+      if (!content) {
+        continue;
+      }
+      restored.push({
+        ...createSource({
+          kind: entry.kind,
+          name: entry.name,
+          loose: content.loose,
+          packs: content.packs,
+          mode: 'cached',
+          mount: entry.mount,
+          enabled: entry.enabled,
+        }),
+        id: entry.id,
+      });
+    } catch {
+      // an unreadable copy never blocks start-up
+    }
+  }
+  return restored;
+}
 
 /**
  * Opens one linked registry entry from its stored handle (T4.6): collects
@@ -247,7 +375,7 @@ async function openLinkedEntry(entry: {
  * Start-up restore for linked sources (T4.6): granted handles open
  * silently, prompt-state entries stay ghosts until the Reconnect click.
  */
-async function restoreLinkedSources(): Promise<void> {
+async function restoreLinkedSources(): Promise<GameSource[]> {
   const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
   const states = new Map<string, 'granted' | 'prompt' | 'denied' | 'missing'>();
   for (const entry of entries) {
@@ -277,15 +405,13 @@ async function restoreLinkedSources(): Promise<void> {
       // An unreadable source never blocks start-up.
     }
   }
-  if (restored.length > 0) {
-    await app.addRestoredSources(restored);
-  }
   if (plan.needReconnect.length > 0) {
     app.log(
       'warning',
       'Some game data sources need permission again: open File → Game Data… and press Reconnect.',
     );
   }
+  return restored;
 }
 
 // Reconnect: one click requests permission for every pending linked source.
@@ -400,7 +526,21 @@ const renderer = new Renderer(canvas, {
   loadTexture: (name) => app.loadTexture(name),
 });
 await restoreGameDataRegistry();
-await restoreLinkedSources();
+// Restore in registry order across both modes, then open in one batch.
+const restoredById = new Map<string, GameSource>();
+for (const source of await restoreCachedSources()) {
+  restoredById.set(source.id, source);
+}
+for (const source of await restoreLinkedSources()) {
+  restoredById.set(source.id, source);
+}
+const registryOrder = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+const merged = registryOrder
+  .map((entry) => restoredById.get(entry.id))
+  .filter((source): source is GameSource => source !== undefined);
+if (merged.length > 0) {
+  await app.addRestoredSources(merged);
+}
 const storedAutosave = await projectStore?.loadAutosave();
 if (storedAutosave?.dirty && storedAutosave.project) app.offerRecovery(storedAutosave.project);
 setInterval(() => void app.autosave(), 30000);

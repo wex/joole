@@ -13,8 +13,16 @@ const KEY = 'game-directory';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    // Version 2: the game-data-blobs store of T4.7 joins the handles store.
+    const request = indexedDB.open(DB_NAME, 2);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) {
+        request.result.createObjectStore(STORE);
+      }
+      if (!request.result.objectStoreNames.contains('game-data-blobs')) {
+        request.result.createObjectStore('game-data-blobs');
+      }
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
