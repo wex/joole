@@ -78,7 +78,7 @@ test('the shell has the workspace, file menu, panels, splitters, theme and view 
   await expect(page.getByRole('tab', { name: 'Log' })).toBeVisible();
 
   await page.getByRole('button', { name: 'File' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Open Game Folder…' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Game Data…' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Open Map…' })).toBeVisible();
   await page.keyboard.press('Escape');
 

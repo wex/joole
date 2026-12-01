@@ -35,7 +35,7 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 ## Quick start
 
 1. Open Joole in a supported browser.
-2. Choose **File → Open Game Folder…** and select the Quake 2 installation directory — the directory that contains `baseq2/`. In browsers without a directory picker, use the folder upload fallback or **File → Open pak0.pak…** and select `baseq2/pak0.pak`.
+2. Choose **File → Game Data…** and press **Set game folder…**, then select the Quake 2 installation directory — the directory that contains `baseq2/` (picking `baseq2/` itself also works). In browsers without a directory picker, use the folder upload fallback or press **Add pak files…** and select the `.pak` files in `baseq2/` — several can be picked at once.
 3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes, Quake 2 `.bsp` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
 4. Edit in the four views. Press `B` and drag in Top, Front or Side to create a brush; press `S` and click a brush to select it.
 5. Save often with `Ctrl+S` (`Cmd+S` on macOS). This writes a `.joole.json` project, the primary lossless format.
@@ -104,13 +104,12 @@ _The light theme changes the window chrome. Viewport colors deliberately remain 
 
 ### File menu
 
-| Command               | Description                                                                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Open Game Folder…** | Indexes loose files, `.pak` files and `.pkz` files below `baseq2/`. Select the installation root that contains `baseq2/`, not a map directory. |
-| **Open pak0.pak…**    | Uses one picked `pak0.pak` as the whole game-data source. This is the most reliable fallback when directory picking is unavailable.            |
-| **Open Map…**         | Opens a `.map`, `.qle`, `.bsp` or `.joole.json` project. Opening replaces the current document.                                                |
-| **Export .map…**      | Writes the current document in Quake 2 `.map` format for other editors and external compilers.                                                 |
-| **Settings…**         | Opens the settings dialog (`Ctrl+,`).                                                                                                          |
+| Command          | Description                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Game Data…**   | Opens the game-data dialog: the ordered list of texture sources. Set the game folder, add pak files (multi-select), enable or disable sources, reorder them with the arrow buttons and remove them. Sources higher in the list shadow the same texture names below. A `stock` badge marks the base game's own data. Mod directories found next to `baseq2` appear as optional sources, off until ticked. |
+| **Open Map…**    | Opens a `.map`, `.qle`, `.bsp` or `.joole.json` project. Opening replaces the current document.                                                                                                                                                                                                                                                                                                          |
+| **Export .map…** | Writes the current document in Quake 2 `.map` format for other editors and external compilers.                                                                                                                                                                                                                                                                                                           |
+| **Settings…**    | Opens the settings dialog (`Ctrl+,`).                                                                                                                                                                                                                                                                                                                                                                    |
 
 In Chromium the game-directory handle is remembered locally and permission is requested again on later starts. The native open picker initially filters for `.map`; use its all-files choice to open a `.joole.json` project.
 

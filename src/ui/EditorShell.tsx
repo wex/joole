@@ -30,6 +30,7 @@ import { TreeView } from './TreeView';
 import { PrefabBrowser } from './PrefabBrowser';
 import { PropertiesPanel } from './PropertiesPanel';
 import { DockSection } from './DockSection';
+import { GameDataDialog } from './GameDataDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolHint } from './ToolHint';
 import { DEFAULT_SETTINGS } from '@app/settings';
@@ -184,6 +185,8 @@ export function EditorShell(props: EditorShellProps) {
   const canvasElement = untrack(() => props.canvas);
   const [mapName, setMapName] = createSignal(app.mapName);
   const [gameOpen, setGameOpen] = createSignal(app.gameOpen);
+  const [gameDataOpen, setGameDataOpen] = createSignal(false);
+  const [gameSources, setGameSources] = createSignal(app.gameSourceList());
   const [textureList, setTextureList] = createSignal(app.textureList());
   const [currentTexture, setCurrentTexture] = createSignal(app.currentTextureName);
   const [gridSize, setGridSize] = createSignal(app.gridSize);
@@ -1425,6 +1428,7 @@ export function EditorShell(props: EditorShellProps) {
         }
       } else if (event.type === 'game') {
         setGameOpen(app.gameOpen);
+        setGameSources(app.gameSourceList());
         setTextureList(app.textureList());
       } else if (event.type === 'log') {
         setEntries(app.logEntries());
@@ -1561,6 +1565,7 @@ export function EditorShell(props: EditorShellProps) {
           app={app}
           mapName={mapName()}
           gameOpen={gameOpen()}
+          gameSourceCount={gameSources().length}
           version={panelVersion}
           texturePreview={texturePreview()}
           onToggleTexturePreview={() => {
@@ -1660,8 +1665,7 @@ export function EditorShell(props: EditorShellProps) {
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
-        onOpenGameFolder={chooseGameFolder}
-        onOpenSinglePak={() => pakInput?.click()}
+        onOpenGameData={() => setGameDataOpen(true)}
         onOpenMap={chooseMap}
         onExportMap={() => void app.exportMap()}
         onSaveProject={() => void app.saveProject()}
@@ -2223,6 +2227,17 @@ export function EditorShell(props: EditorShellProps) {
           </button>
         </div>
       </Show>
+      <Show when={gameDataOpen()}>
+        <GameDataDialog
+          sources={gameSources()}
+          onClose={() => setGameDataOpen(false)}
+          onAddGameFolder={chooseGameFolder}
+          onAddPaks={() => pakInput?.click()}
+          onRemove={(id) => void app.removeGameSource(id)}
+          onMove={(id, direction) => void app.moveGameSource(id, direction)}
+          onSetEnabled={(id, enabled) => void app.setGameSourceEnabled(id, enabled)}
+        />
+      </Show>
       <input
         ref={(el) => (gameInput = el)}
         class={styles.fileInput}
@@ -2242,14 +2257,14 @@ export function EditorShell(props: EditorShellProps) {
         ref={(el) => (pakInput = el)}
         class={styles.fileInput}
         type="file"
-        accept=".pak"
-        aria-label="Choose pak0.pak"
+        accept=".pak,.pkz"
+        multiple
+        aria-label="Choose pak files"
         data-testid="pak-input"
         onChange={(event) => {
           const input = event.currentTarget;
-          const file = input.files?.[0];
-          if (file) {
-            void app.openSinglePak(file);
+          if (input.files && input.files.length > 0) {
+            void app.openPakFiles(input.files);
           }
           input.value = '';
         }}

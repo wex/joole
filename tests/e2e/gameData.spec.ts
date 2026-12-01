@@ -1,0 +1,111 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const fixtures = path.dirname(fileURLToPath(new URL('../fixtures/room.map', import.meta.url)));
+
+/** Builds a minimal .pak file in memory: PACK header, file data, directory. */
+function buildPak(files: Record<string, Buffer>): Buffer {
+  const chunks: Buffer[] = [];
+  const directory: { name: string; offset: number; length: number }[] = [];
+  let offset = 12;
+  for (const [name, data] of Object.entries(files)) {
+    chunks.push(data);
+    directory.push({ name, offset, length: data.byteLength });
+    offset += data.byteLength;
+  }
+  const dirOffset = offset;
+  const dir = Buffer.alloc(directory.length * 64);
+  directory.forEach((entry, i) => {
+    dir.write(entry.name.slice(0, 55), i * 64, 'ascii');
+    dir.writeInt32LE(entry.offset, i * 64 + 56);
+    dir.writeInt32LE(entry.length, i * 64 + 60);
+  });
+  const header = Buffer.alloc(12);
+  header.write('PACK', 0, 'ascii');
+  header.writeInt32LE(dirOffset, 4);
+  header.writeInt32LE(directory.length * 64, 8);
+  return Buffer.concat([header, ...chunks, dir]);
+}
+
+function wal(name: string): Buffer {
+  return readFileSync(path.join(fixtures, 'game-browser/baseq2/textures/e2u1', name));
+}
+
+async function openShell(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
+  });
+  await page.goto('/');
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+}
+
+async function openDialog(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'File' }).click();
+  await page.locator('[data-testid=menu-game-data]').click();
+  await expect(page.locator('[data-testid=game-data-dialog]')).toBeVisible();
+}
+
+function pakFile(name: string, files: Record<string, Buffer>) {
+  return { name, mimeType: 'application/octet-stream', buffer: buildPak(files) };
+}
+
+test('two separately picked paks are usable together, removable and reorderable', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await openShell(page);
+
+  // pak-a carries one texture, pak-b another plus a conflicting name.
+  const pakA = pakFile('aaa.pak', {
+    'pics/colormap.pcx': readFileSync(path.join(fixtures, 'game-browser/baseq2/pics/colormap.pcx')),
+    'textures/e2u1/conflict.wal': wal('mine10_1.wal'),
+    'textures/e2u1/onlya.wal': wal('mine10_2.wal'),
+  });
+  const pakB = pakFile('bbb.pak', {
+    'pics/colormap.pcx': readFileSync(path.join(fixtures, 'game-browser/baseq2/pics/colormap.pcx')),
+    'textures/e2u1/conflict.wal': wal('mine10_3.wal'),
+    'textures/e2u1/onlyb.wal': wal('mine10_3.wal'),
+  });
+
+  await openDialog(page);
+  await page.locator('[data-testid=pak-input]').setInputFiles([pakA, pakB]);
+  await expect(page.locator('[data-testid=game-source-list] li')).toHaveCount(2);
+
+  // Both paks' textures appear in the browser.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-testid=texture-browser]')).toBeVisible();
+  const cell = (name: string) => page.locator(`[data-testid=texture-cell][title="${name}"]`);
+  await expect(cell('e2u1/onlya')).toHaveCount(1);
+  await expect(cell('e2u1/onlyb')).toHaveCount(1);
+
+  // The newer pak (bbb) is on top and wins the conflict.
+  await cell('e2u1/conflict').click();
+  await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('bbb.pak');
+
+  // Reorder: aaa moves up and wins instead.
+  await openDialog(page);
+  const rows = page.locator('[data-testid=game-source-list] li');
+  await expect(rows.first()).toContainText('bbb.pak');
+  await rows
+    .nth(1)
+    .getByRole('button', { name: /Move aaa.pak up/ })
+    .click();
+  await expect(rows.first()).toContainText('aaa.pak');
+  await page.keyboard.press('Escape');
+  await cell('e2u1/conflict').click();
+  await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('aaa.pak');
+
+  // Removing the winner falls back to the other pak.
+  await openDialog(page);
+  await rows
+    .first()
+    .getByRole('button', { name: /Remove aaa.pak/ })
+    .click();
+  await expect(page.locator('[data-testid=game-source-list] li')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(cell('e2u1/onlya')).toHaveCount(0);
+  await cell('e2u1/conflict').click();
+  await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('bbb.pak');
+});

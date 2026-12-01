@@ -119,11 +119,18 @@ import {
   VirtualFileSystem,
   type VfsSource,
 } from '@platform/index';
-import { detectPickedRoot } from '@platform/gameFiles';
+import {
+  collectGameDirectory,
+  detectPickedRoot,
+  normalizePickedEntries,
+} from '@platform/gameFiles';
 import {
   addSource,
   createSource,
+  moveSource,
+  removeSource,
   replaceGameFolder,
+  setSourceEnabled,
   sourceVfsInputs,
   type GameSource,
 } from './gameSources';
@@ -776,8 +783,20 @@ export class EditorApp {
 
   /** The single-pak fallback path: adds the pak as a pack source (T4.2). */
   async openSinglePak(file: File): Promise<boolean> {
-    const name = file.name.toLowerCase();
-    return this.addPackSources([{ name: file.name, fileName: name, bytes: blobByteSource(file) }]);
+    return this.openPakFiles([file]);
+  }
+
+  /** Adds picked pak/pkz files as pack sources (T4.3). */
+  async openPakFiles(files: Iterable<File>): Promise<boolean> {
+    const picked = [...files].map((file) => ({
+      name: file.name,
+      fileName: file.name.toLowerCase(),
+      bytes: blobByteSource(file),
+    }));
+    if (picked.length === 0) {
+      return false;
+    }
+    return this.addPackSources(picked);
   }
 
   /** Adds picked pak/pkz files as pack sources, newest on top (T4.2). */
@@ -811,15 +830,78 @@ export class EditorApp {
       return false;
     }
     const content = baseq2Content(entries);
+    // The source is named after the picked directory: the common root
+    // segment of the picked paths, or the picker's label as a fallback.
+    const roots = new Set(entries.map((e) => e.path.replace(/\\/g, '/').split('/')[0]));
+    const name = roots.size === 1 && [...roots][0] ? [...roots][0]! : label;
     const source = createSource({
       kind: 'game-folder',
-      name: label,
+      name,
       loose: content.loose,
       packs: content.packs,
     });
     this.gameSources = replaceGameFolder(this.gameSources, source);
+    this.offerModDirectories(entries);
     await this.rebuildGameData();
     return true;
+  }
+
+  /**
+   * Mod directories found next to baseq2 are offered as disabled sources
+   * (owner decision D7): the user ticks them on in the Game Data dialog.
+   */
+  private offerModDirectories(entries: GameFileEntry[]): void {
+    const normalized = normalizePickedEntries(entries);
+    const mods = new Map<string, { packs: boolean; textures: boolean }>();
+    for (const entry of normalized) {
+      const parts = entry.path.split('/');
+      if (parts.length < 2 || parts[0] === 'baseq2') {
+        continue;
+      }
+      const dir = parts[0]!;
+      const rest = parts.slice(1).join('/');
+      const state = mods.get(dir) ?? { packs: false, textures: false };
+      if (!rest.includes('/') && /\.(pak|pkz)$/.test(rest)) {
+        state.packs = true;
+      }
+      if (rest.startsWith('textures/') || rest === 'pics/colormap.pcx') {
+        state.textures = true;
+      }
+      mods.set(dir, state);
+    }
+    for (const [dir, state] of mods) {
+      if (!state.packs && !state.textures) {
+        continue;
+      }
+      if (this.gameSources.some((s) => s.name === dir)) {
+        continue;
+      }
+      const content = collectGameDirectory(normalized, dir);
+      const modSource = createSource({
+        kind: 'directory',
+        name: dir,
+        loose: content.loose,
+        packs: content.packs,
+        enabled: false,
+      });
+      this.gameSources = [...this.gameSources, modSource];
+    }
+  }
+
+  /** Source-list operations for the Game Data dialog (T4.3). */
+  async moveGameSource(id: string, direction: -1 | 1): Promise<void> {
+    this.gameSources = moveSource(this.gameSources, id, direction);
+    await this.rebuildGameData();
+  }
+
+  async removeGameSource(id: string): Promise<void> {
+    this.gameSources = removeSource(this.gameSources, id);
+    await this.rebuildGameData();
+  }
+
+  async setGameSourceEnabled(id: string, enabled: boolean): Promise<void> {
+    this.gameSources = setSourceEnabled(this.gameSources, id, enabled);
+    await this.rebuildGameData();
   }
 
   /** The ordered source list, for the game-data UI (T4.2). */

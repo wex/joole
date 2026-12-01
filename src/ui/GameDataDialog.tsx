@@ -1,0 +1,95 @@
+import { For, Show } from 'solid-js';
+import type { GameSource } from '@app/gameSources';
+import { isStockSource } from '@app/gameSources';
+import { Dialog } from './Dialog';
+import styles from './GameDataDialog.module.css';
+
+export interface GameDataDialogProps {
+  readonly sources: readonly GameSource[];
+  readonly onClose: () => void;
+  readonly onAddGameFolder: () => void;
+  readonly onAddPaks: () => void;
+  readonly onRemove: (id: string) => void;
+  readonly onMove: (id: string, direction: -1 | 1) => void;
+  readonly onSetEnabled: (id: string, enabled: boolean) => void;
+}
+
+const kindLabels: Record<GameSource['kind'], string> = {
+  'game-folder': 'Game folder',
+  pack: 'Pak file',
+  directory: 'Directory',
+};
+
+/**
+ * The Game Data dialog (T4.3): the ordered source list with enable switches,
+ * reordering and removal. Higher in the list means higher priority.
+ */
+export function GameDataDialog(props: GameDataDialogProps) {
+  return (
+    <Dialog title="Game Data" onClose={props.onClose} testId="game-data-dialog">
+      <p class={styles.hint}>
+        Sources are searched in list order, highest first. Textures found in a higher source shadow
+        the same names below.
+      </p>
+      <div class={styles.actions}>
+        <button type="button" data-testid="add-game-folder" onClick={() => props.onAddGameFolder()}>
+          Set game folder…
+        </button>
+        <button type="button" data-testid="add-pak-files" onClick={() => props.onAddPaks()}>
+          Add pak files…
+        </button>
+      </div>
+      <Show
+        when={props.sources.length > 0}
+        fallback={<p class={styles.empty}>No sources yet. Set the game folder or add pak files.</p>}
+      >
+        <ul class={styles.list} data-testid="game-source-list">
+          <For each={props.sources}>
+            {(source, index) => (
+              <li class={styles.row} data-testid={`game-source-${source.id}`}>
+                <input
+                  type="checkbox"
+                  checked={source.enabled}
+                  aria-label={`Enable ${source.name}`}
+                  onChange={(e) => props.onSetEnabled(source.id, e.currentTarget.checked)}
+                />
+                <span class={styles.name} title={source.name}>
+                  {source.name}
+                </span>
+                <span class={styles.kind}>{kindLabels[source.kind]}</span>
+                <Show when={isStockSource(source)}>
+                  <span class={styles.stock}>stock</span>
+                </Show>
+                <span class={styles.buttons}>
+                  <button
+                    type="button"
+                    aria-label={`Move ${source.name} up`}
+                    disabled={index() === 0}
+                    onClick={() => props.onMove(source.id, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move ${source.name} down`}
+                    disabled={index() === props.sources.length - 1}
+                    onClick={() => props.onMove(source.id, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${source.name}`}
+                    onClick={() => props.onRemove(source.id)}
+                  >
+                    ✕
+                  </button>
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </Dialog>
+  );
+}

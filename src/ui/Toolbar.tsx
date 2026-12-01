@@ -23,8 +23,7 @@ export interface ToolbarProps {
   readonly activeTool: ToolbarTool;
   readonly brushPrimitive: PrimitiveKind;
   readonly brushSides: number;
-  readonly onOpenGameFolder: () => void;
-  readonly onOpenSinglePak: () => void;
+  readonly onOpenGameData: () => void;
   readonly onOpenMap: () => void;
   readonly onOpenSettings: () => void;
   readonly onExportMap: () => void;
@@ -175,13 +174,13 @@ export function Toolbar(props: ToolbarProps) {
             style={{ left: `${fileMenuAt().left}px`, top: `${fileMenuAt().top}px` }}
           >
             <li role="none">
-              <button type="button" role="menuitem" onClick={() => choose(props.onOpenGameFolder)}>
-                Open Game Folder…
-              </button>
-            </li>
-            <li role="none">
-              <button type="button" role="menuitem" onClick={() => choose(props.onOpenSinglePak)}>
-                Open pak0.pak…
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-game-data"
+                onClick={() => choose(props.onOpenGameData)}
+              >
+                Game Data…
               </button>
             </li>
             <li role="none">
