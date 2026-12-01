@@ -18,6 +18,7 @@ import { createSource, sourceFingerprint, type GameSource } from '@app/gameSourc
 import {
   baseq2Content,
   blobByteSource,
+  browserDeflate,
   browserInflate,
   collectFromHandle,
   deleteLegacyGameDirectoryHandle,
@@ -147,6 +148,7 @@ async function saveBinaryFile(name: string, data: Uint8Array): Promise<boolean> 
 
 const app = new EditorApp({
   inflate: browserInflate,
+  deflate: browserDeflate,
   textureClient,
   textureCache,
   pickGameEntries: hasDirectoryPicker()

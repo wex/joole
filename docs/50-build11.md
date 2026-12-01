@@ -121,7 +121,7 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | D7     | Mod directories next to `baseq2`    | **Offered as optional sources** in the dialog, off until ticked. Mod entity definitions stay in Phase X.                                                                          | T4.3                                                                                                                                                                                            |
 | — done | D8                                  | Scope of the source list                                                                                                                                                          | **Global.** One list for the editor in browser storage, restored at every start whatever map is open. Sources can be switched off without removing them. Nothing is stored in the project file. | T4.5       |
 | — done | D9                                  | Stock data                                                                                                                                                                        | **Everything based on `baseq2`**, plus separately added packs named `pak0`–`pak9` (3.1).                                                                                                        | T4.10      |
-| D10    | File menu                           | **Game Data… only.** The two old open commands are removed.                                                                                                                       | T4.3                                                                                                                                                                                            |
+| — done | D10                                 | File menu                                                                                                                                                                         | **Game Data… only.** The two old open commands are removed.                                                                                                                                     | T4.3       |
 | D11    | Number of game folders              | **One.** Adding another replaces it in place.                                                                                                                                     | T4.2, T4.3                                                                                                                                                                                      |
 
 ## 5. Explicitly out of scope
@@ -332,7 +332,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.10 – Resource collector
+### T4.10 – Resource collector — DONE
 
 **Goal:** decide exactly which files a map needs.
 

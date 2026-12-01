@@ -18,6 +18,7 @@ import {
   readPcxPalette,
   readProject,
   readWalHeader,
+  writeZip,
   writeMap,
   writeProject,
 } from '@core/formats/index';
@@ -48,6 +49,7 @@ import type {
   Command,
   ConvertedTexture,
   FaceTexture,
+  Deflate,
   Inflate,
   MapDocument,
   Patch,
@@ -126,6 +128,7 @@ import {
   detectDirectoryMount,
 } from '@platform/gameFiles';
 import {
+  isStockSource,
   addSource,
   createSource,
   moveSource,
@@ -137,6 +140,7 @@ import {
   type GameSource,
 } from './gameSources';
 import type { RegistryEntry } from './sourceRegistry';
+import { collectResourcePaths } from './resourceCollector';
 
 export type LogLevel = 'info' | 'ok' | 'warning' | 'error';
 
@@ -190,6 +194,7 @@ function createInitialDocument(): MapDocument {
 
 export interface EditorAppOptions {
   readonly inflate: Inflate;
+  readonly deflate?: Deflate;
   readonly textureClient: TextureWorkerLike;
   readonly textureCache?: TextureCacheLike | null;
   /** The Chromium directory-picker path, wired in main.ts. */
@@ -268,6 +273,7 @@ function plural(count: number, word: string): string {
 export class EditorApp {
   private readonly listeners = new Set<EditorListener>();
   private readonly inflate: Inflate;
+  private readonly deflate?: Deflate;
   private readonly textureClient: TextureWorkerLike;
   private readonly textureCache: TextureCacheLike | null;
   private readonly pickGameEntries?: () => Promise<GameSelection | null>;
@@ -305,6 +311,7 @@ export class EditorApp {
   private vfs: VirtualFileSystem | null = null;
   private gameSources: GameSource[] = [];
   private readonly sourceSalts = new Map<string, string>();
+  private lastCompiledBsp: { name: string; bytes: Uint8Array } | null = null;
   private registryGhostsList: RegistryEntry[] = [];
   private palette: Uint8Array | null = null;
   private textures = 0;
@@ -317,6 +324,7 @@ export class EditorApp {
 
   constructor(options: EditorAppOptions) {
     this.inflate = options.inflate;
+    this.deflate = options.deflate;
     this.textureClient = options.textureClient;
     this.textureCache = options.textureCache ?? null;
     this.pickGameEntries = options.pickGameEntries;
@@ -2058,6 +2066,7 @@ export class EditorApp {
       this.leakPath = null;
       this.leakIndex = 0;
       const bspName = mapName.replace(/\.map$/i, '.bsp');
+      this.lastCompiledBsp = { name: bspName, bytes: result.bsp.slice() };
       const saved = this.saveBinaryFile ? await this.saveBinaryFile(bspName, result.bsp) : false;
       this.log('ok', `Compiled ${bspName} (${result.bsp.byteLength} bytes).`);
       return saved;
@@ -2624,6 +2633,117 @@ export class EditorApp {
       return null;
     }
     return wire.edges;
+  }
+
+  /**
+   * Exports the resources the document uses as one ZIP (T4.10). By
+   * default only custom resources are written: anything resolving from a
+   * stock source is skipped, unless includeStock overrides it (D5).
+   */
+  async exportResources(options: { includeStock: boolean; includeBsp: boolean }): Promise<boolean> {
+    if (!this.vfs) {
+      this.log('error', 'No game data is open.');
+      return false;
+    }
+    if (!this.deflate) {
+      this.log('error', 'ZIP compression is unavailable.');
+      return false;
+    }
+    // Resolve the animation chains of the used textures at export time,
+    // reading wal headers directly rather than trusting the lazy cache.
+    const animNext = new Map<string, string>();
+    const used = this.texturesInUse();
+    for (const name of used) {
+      const hit = this.vfs.find(`textures/${name}.wal`);
+      if (!hit) {
+        continue;
+      }
+      try {
+        const header = readWalHeader(new Uint8Array(await hit.read()));
+        if (header.animname && header.animname !== name) {
+          animNext.set(name, header.animname);
+        }
+      } catch {
+        // unreadable wal: no chain
+      }
+    }
+    let sky: string | null = null;
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      const cls = node.props.find(([k]) => k === 'classname')?.[1];
+      if (cls === 'worldspawn') {
+        sky = node.props.find(([k]) => k === 'sky')?.[1]?.trim() || null;
+        break;
+      }
+    }
+    const noises: string[] = [];
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      const cls = node.props.find(([k]) => k === 'classname')?.[1];
+      if (cls !== 'target_speaker') {
+        continue;
+      }
+      const noise = node.props.find(([k]) => k === 'noise')?.[1];
+      if (noise) {
+        noises.push(noise);
+      }
+    }
+    const bspPath =
+      options.includeBsp && this.lastCompiledBsp ? `maps/${this.lastCompiledBsp.name}` : null;
+    const paths = collectResourcePaths({
+      textures: used,
+      animNext,
+      sky,
+      noises,
+      bspPath,
+    });
+
+    const entries: { path: string; data: Uint8Array }[] = [];
+    const skipped: string[] = [];
+    const missing: string[] = [];
+    for (const path of paths) {
+      if (bspPath && path === bspPath) {
+        entries.push({ path, data: this.lastCompiledBsp!.bytes });
+        continue;
+      }
+      const hit = this.vfs.find(path);
+      if (!hit) {
+        missing.push(path);
+        continue;
+      }
+      const owner = this.gameSources.find((src) => src.id === hit.source.layer);
+      if (!options.includeStock && owner && isStockSource(owner)) {
+        skipped.push(path);
+        continue;
+      }
+      entries.push({ path, data: new Uint8Array(await hit.read()) });
+    }
+    if (entries.length === 0) {
+      this.log('warning', 'Nothing to export: no custom resources resolved.');
+      return false;
+    }
+    const zip = await writeZip(entries, this.deflate);
+    const mapBase = (this.map ?? 'map').replace(/\.(map|bsp|qle|joole\.json)$/i, '');
+    const fileName = `${mapBase}-resources.zip`;
+    const saved = this.saveBinaryFile ? await this.saveBinaryFile(fileName, zip) : false;
+    if (!saved) {
+      return false;
+    }
+    this.log(
+      'ok',
+      `Exported ${plural(entries.length, 'resource')} to ${fileName}` +
+        (skipped.length > 0 ? `, skipped ${skipped.length} stock` : '') +
+        (missing.length > 0 ? `, ${missing.length} missing` : '') +
+        '.',
+    );
+    for (const path of missing) {
+      this.log('warning', `Missing resource: ${path}`);
+    }
+    return true;
   }
 
   async loadTexture(name: string): Promise<ConvertedTexture | null> {

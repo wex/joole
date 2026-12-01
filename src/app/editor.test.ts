@@ -8,6 +8,36 @@ import { makeBox } from '@core/geom/__tests__/helpers';
 import type { BrushNode } from '@core/types/index';
 import { EditorApp, type EditorAppOptions } from './editor';
 
+function buildTestPak(files: Record<string, Uint8Array>): Uint8Array {
+  const encoder = new TextEncoder();
+  const bodies: Uint8Array[] = [];
+  const directory: { name: string; offset: number; length: number }[] = [];
+  let offset = 12;
+  for (const [name, data] of Object.entries(files)) {
+    bodies.push(data);
+    directory.push({ name, offset, length: data.byteLength });
+    offset += data.byteLength;
+  }
+  const dirOffset = offset;
+  const out = new Uint8Array(dirOffset + directory.length * 64);
+  out.set([80, 65, 67, 75], 0);
+  const view = new DataView(out.buffer);
+  view.setInt32(4, dirOffset, true);
+  view.setInt32(8, directory.length * 64, true);
+  let at = 12;
+  for (const body of bodies) {
+    out.set(body, at);
+    at += body.byteLength;
+  }
+  directory.forEach((entry, i) => {
+    const nameBytes = encoder.encode(entry.name.slice(0, 55));
+    out.set(nameBytes, dirOffset + i * 64);
+    view.setInt32(dirOffset + i * 64 + 56, entry.offset, true);
+    view.setInt32(dirOffset + i * 64 + 60, entry.length, true);
+  });
+  return out;
+}
+
 function source(bytes: Uint8Array): ByteSource {
   return {
     size: bytes.byteLength,
@@ -795,5 +825,58 @@ describe('replaceSourceContent (T4.8)', () => {
     expect(app.gameSourceList()[0]!.id).toBe(id);
     expect(app.textureList()).toHaveLength(0);
     expect(app.gameOpen).toBe(false);
+  });
+});
+
+describe('exportResources (T4.10)', () => {
+  function exportApp(saved: { name: string; data: Uint8Array }[]) {
+    const { app } = makeApp({
+      deflate: (data) => Promise.resolve(data),
+    });
+    app.saveBinaryFile = (name, data) => {
+      saved.push({ name, data });
+      return Promise.resolve(true);
+    };
+    return app;
+  }
+
+  it('writes a zip of used custom textures and skips stock ones', async () => {
+    const saved: { name: string; data: Uint8Array }[] = [];
+    const app = exportApp(saved);
+    await app.openGameEntries(textureGameEntries(), 'fixture game');
+    // The game folder is stock; a custom pack on top is not.
+    const wal = fixture('harness.wal');
+    await app.addPackSources([
+      {
+        name: 'custom.pak',
+        fileName: 'custom.pak',
+        bytes: source(
+          buildTestPak({
+            'textures/e2u1/customtex.wal': wal,
+          }),
+        ),
+      },
+    ]);
+    // A brush whose faces use the custom texture.
+    const box = makeBox([0, 0, 0], [64, 64, 64]);
+    const painted = {
+      ...box,
+      id: 'box',
+      faces: box.faces.map((f) => ({ ...f, tex: { ...f.tex, name: 'e2u1/customtex' } })),
+    };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, painted) });
+    const out = await app.exportResources({ includeStock: false, includeBsp: false });
+    expect(out).toBe(true);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.name).toMatch(/-resources\.zip$/);
+  });
+
+  it('refuses when nothing resolves', async () => {
+    const saved: { name: string; data: Uint8Array }[] = [];
+    const app = exportApp(saved);
+    await app.openGameEntries(textureGameEntries(), 'fixture game');
+    const out = await app.exportResources({ includeStock: false, includeBsp: false });
+    expect(out).toBe(false);
+    expect(saved).toHaveLength(0);
   });
 });
