@@ -701,7 +701,7 @@ This example builds and tests a simple room using the features described above.
 5. **Make the room hollow where appropriate.** For a solid block that should become a room, select it and use **Hollow Inward**. For walls built separately, align them on the grid.
 6. **Cut openings.** Draw a cutter overlapping a wall, select only the cutter and run **CSG Subtract**. Remove the cutter afterwards unless it is also geometry.
 7. **Refine shapes.** Use Clip for clean plane cuts and Vertex/edge or Face editing for controlled local adjustments. Watch for dashed orange rejection previews.
-8. **Add the player start.** Right-click Top and choose **Add Player Start**. Position it with the grid before clicking; if it needs fine adjustment, edit its `origin` key in the entity panel.
+8. **Add the player start.** Right-click Top and choose **Add Player Start**. Position it with the grid before clicking; drag it for fine adjustment or edit its `origin` key in the entity panel.
 9. **Add lights and gameplay entities.** Use **Add Entity →** for lights, monsters, items and targets. Convert door or trigger geometry with **Apply Entity →**.
 10. **Configure entities.** Select each entity in the tree, set keys and spawnflags, and use `target`/`targetname` pairs for doors, buttons and triggers.
 11. **Texture the map.** Pick faces in 3D with `T`, choose textures in the browser and apply them. Use arrow-key shifts, rotation, fit and justify for alignment.
@@ -824,13 +824,12 @@ Quake texture axes cannot represent every transformed orientation exactly. A war
 
 ### Selection seems impossible
 
-- View picking currently selects brushes, not point entities or group containers. Use the Tree for those objects. Point entities also cannot yet be repositioned by dragging; edit their `origin` key instead.
+- View picking selects brushes and point entities, and repeated clicks cycle overlapping candidates. Point entities can be moved by dragging; brush entities move as whole objects. Use the Tree for group containers or use group-pick mode.
 - Locked groups prevent selection of their subtrees.
 - While inside group scope, objects outside the scope cannot be selected. Double-click the scope group in the Tree to leave it.
 
 ### Current UI gaps to be aware of
 
-- Save, Undo and Redo toolbar icons are disabled placeholders; the keyboard shortcuts work.
 - `Ctrl+H` and `Ctrl+L` are reserved but currently do not invoke hide/lock commands.
 - Entity placement is intended for orthographic views; 3D placement does not project onto a ground plane.
 - There is no group rename field in the current Tree UI.

@@ -1,5 +1,59 @@
 # Release notes
 
+## 2.0.0 — release candidate (unreleased)
+
+Joole 2.0 builds on the 1.x editor with Qoole-parity interaction features, much stronger entity editing, configurable compile control, qoole scene import and lossy Quake 2 BSP recovery.
+
+### Editing and workflow
+
+- Point entities are selectable and movable in the views; repeated clicks cycle overlapping candidates in 2D and 3D, and brush entities move as whole objects
+- Complete generated entity-property panels, including `worldspawn` keys and verified creation defaults
+- Dedicated Rotate and Scale tools, grid-aligned bounding-box scaling, texture-scale controls and live numeric texture-property editing
+- Qoole-like sphere presets, closest-first overlap picking, axis-constrained dragging and post-hoc alignment of selections to the grid
+- Interactive arbitrary-plane clipping and mirroring with clearer visual guidance
+- Custom viewport/panel arrangements and named persistent layouts; persistent panel sizes and collapsible docks
+- Configurable toolbar size, handle size, colors, hollow thickness, rotation snap, fly speed and fly-key bindings
+- Texture bookmarks, a toggleable small texture preview, animated water/lava/slime/conveyor texture chains and an entity wireframe display toggle
+- Right-drag orbit navigation in the 3D view and adjustable depth clipping in orthographic views
+- An original built-in prefab starter library
+- Toolbar scaling now resizes the shell layout correctly, and texture-tool face highlights stay visibly above selection outlines
+
+### Import and compilation
+
+- Import qoole `.qle` scenes; object hierarchies become nested groups and object transforms are baked into world geometry
+- Open standard Quake 2 `IBSP` version-38 `.bsp` files as explicitly lossy recovered editable documents
+- Compile options are an explicit matrix: qbsp always runs, VIS is off/fast/full and lighting is off/normal/final
+- Compile lighting fixes, including edited surface light attributes reaching qrad3
+- Compile progress shows the active stage with cancellation; qbsp-only plain-BSP output is available for quick playtesting
+
+### Platform
+
+- The application remains an offline-capable, privacy-preserving PWA: no telemetry, analytics or external runtime requests
+- Chromium, Firefox and WebKit browser coverage includes the new interaction, rendering and compile workflows
+
+## 1.5.0 — 27.11.2026
+
+Joole 1.5 is the first post-1.0 workflow-polish release.
+
+### Editing and interface
+
+- Clicking a texture applies it to the selected brush or face
+- Brush painting and resizing snap to the grid, with live size feedback and typed brush dimensions
+- Vertex, edge and face editing uses larger, fixed-size handles that follow drags without lag
+- Texture-tool focus stepping, a distinct yellow focused-face highlight, and live brush/face highlighting in the views
+- Previous/next face navigation in Properties; Tab and Shift+Tab cycle faces
+- Tool hints show the tool icon, shortcut and description when tools change
+- Grouping mode, ungrouping, automatic grouping of hollow/CSG results and Space framing for groups
+- Settings dialog with persistent general options and configurable colors
+- Collapsible Properties/Textures sections and bottom panel; panel sizes persist
+- Save, Undo and Redo toolbar buttons are wired
+- The top bar shows the application version and build
+
+### Fixes
+
+- Backward fly movement, thumbnail scaling, panel alignment and selection framing fixes
+- Improved viewport selection behavior and compile workflow foundations later expanded in 2.0
+
 ## 1.0.0 — 26.11.2026
 
 Joole 1.0 is a browser-based, brush-based Quake 2 map editor. It runs entirely client-side at [joole.niko-hujanen.workers.dev](https://joole.niko-hujanen.workers.dev/), works offline once installed, and never sends the user's files anywhere.
