@@ -36,7 +36,7 @@ test('the texture browser lists, searches, filters and selects textures', async 
   // Clicking a texture selects it: footer shows the full path and source.
   await browser.getByRole('button', { name: /basic1_1/ }).click();
   await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('e1u1/basic1_1');
-  await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('baseq2');
+  await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('game-browser');
   expect(
     await page.evaluate(() =>
       (window as never as { joole: { texture(): string } }).joole.texture(),

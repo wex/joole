@@ -26,6 +26,7 @@ function source(partial: Partial<GameSource> & { kind: GameSource['kind'] }): Ga
     mount: '',
     loose: new Map(),
     packs: new Map(),
+    mode: 'cached' as const,
     ...partial,
   };
 }

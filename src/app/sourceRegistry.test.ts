@@ -35,7 +35,15 @@ describe('sourceRegistry (T4.5)', () => {
       JSON.stringify({ version: 2, future: true, sources: [{ id: 'x', name: 'n', extra: 1 }] }),
     );
     expect(parsed.sources).toEqual([
-      { id: 'x', kind: 'pack', name: 'n', mode: 'cached', enabled: true, mount: '', fingerprint: '' },
+      {
+        id: 'x',
+        kind: 'pack',
+        name: 'n',
+        mode: 'cached',
+        enabled: true,
+        mount: '',
+        fingerprint: '',
+      },
     ]);
   });
 

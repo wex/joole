@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid';
 import type { ByteSource } from '@core/types/index';
 import type { VfsLayerInput } from '@platform/index';
+import type { SourceMode } from './sourceRegistry';
 
 /**
  * The ordered game-data source list of T4.2: one flat, fully manual list
@@ -23,13 +24,15 @@ export interface GameSource {
   readonly loose: ReadonlyMap<string, ByteSource>;
   /** Pack file names to their byte sources. */
   readonly packs: ReadonlyMap<string, ByteSource>;
+  /** Linked to a stored handle or cached in browser storage (T4.5). */
+  readonly mode: SourceMode;
 }
 
 export function createSource(
-  partial: Omit<GameSource, 'id' | 'enabled' | 'mount'> &
-    Partial<Pick<GameSource, 'enabled' | 'mount'>>,
+  partial: Omit<GameSource, 'id' | 'enabled' | 'mount' | 'mode'> &
+    Partial<Pick<GameSource, 'enabled' | 'mount' | 'mode'>>,
 ): GameSource {
-  return { enabled: true, mount: '', ...partial, id: nanoid(10) };
+  return { enabled: true, mount: '', mode: 'cached', ...partial, id: nanoid(10) };
 }
 
 /** Individually added packs named pak0–pak9 count as stock data (D9). */

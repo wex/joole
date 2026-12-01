@@ -119,8 +119,8 @@ All eleven decisions are made. D3, D4 and D10 differ from the plan's original re
 | D5     | Stock game data in the zip           | **Custom only by default**, with an "include everything" checkbox. Stock is everything based on `baseq2`, as defined in 3.1.                                                      | T4.10, T4.11                                                                                                                                                                                    |
 | D6     | Zip details                          | **Deflate, `.zip` extension.** The manual notes that the same file works as `.pkz` in q2pro.                                                                                      | T4.9, T4.11                                                                                                                                                                                     |
 | D7     | Mod directories next to `baseq2`     | **Offered as optional sources** in the dialog, off until ticked. Mod entity definitions stay in Phase X.                                                                          | T4.3                                                                                                                                                                                            |
-| — done | D8                                   | Scope of the source list                                                                                                                                                          | **Global.** One list for the editor in browser storage, restored at every start whatever map is open. Sources can be switched off without removing them. Nothing is stored in the project file. | T4.5 |
-| D9     | Stock data                           | **Everything based on `baseq2`**, plus separately added packs named `pak0`–`pak9` (3.1).                                                                                          | T4.10                                                                                                                                                                                           |
+| — done | D8                                   | Scope of the source list                                                                                                                                                          | **Global.** One list for the editor in browser storage, restored at every start whatever map is open. Sources can be switched off without removing them. Nothing is stored in the project file. | T4.5  |
+| — done | D9                                   | Stock data                                                                                                                                                                        | **Everything based on `baseq2`**, plus separately added packs named `pak0`–`pak9` (3.1).                                                                                                        | T4.10 |
 | D10    | File menu                            | **Game Data… only.** The two old open commands are removed.                                                                                                                       | T4.3                                                                                                                                                                                            |
 | D11    | Number of game folders               | **One.** Adding another replaces it in place.                                                                                                                                     | T4.2, T4.3                                                                                                                                                                                      |
 
@@ -250,7 +250,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 ---
 
-### T4.5 – Persisted source registry
+### T4.5 – Persisted source registry — DONE
 
 **Goal:** remember the list itself, independent of how each source's bytes come back.
 
@@ -262,7 +262,7 @@ Rationale: T4.2 is the hinge — everything else is either a way to add sources 
 
 **Tests first:** registry serialization round trip, unknown-field tolerance (the settings object's rule), migration of the old key.
 
-**Done when:** after a reload the dialog lists the previous session's sources with their kinds, order and modes.
+**Done when:** after a reload the dialog lists the previous session's sources with their kinds, order and modes. Note: the ghost order is appended after live sources on save; interleaving is restored when T4.6/T4.7 reload the bytes.
 
 ---
 

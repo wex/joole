@@ -20,35 +20,6 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveGameDirectoryHandle(handle: FileSystemDirectoryHandle): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(handle, KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-/** The stored handle, or null. Permission is re-requested when needed. */
-export async function loadGameDirectoryHandle(): Promise<FileSystemDirectoryHandle | null> {
-  const db = await openDb();
-  const handle = await new Promise<FileSystemDirectoryHandle | undefined>((resolve, reject) => {
-    const request = db.transaction(STORE).objectStore(STORE).get(KEY);
-    request.onsuccess = () => resolve(request.result as FileSystemDirectoryHandle | undefined);
-    request.onerror = () => reject(request.error);
-  });
-  if (!handle) {
-    return null;
-  }
-  const state = await handle.queryPermission({ mode: 'read' });
-  if (state === 'granted') {
-    return handle;
-  }
-  const requested = await handle.requestPermission({ mode: 'read' });
-  return requested === 'granted' ? handle : null;
-}
-
 /** True when the File System Access API is available (Chromium). */
 export function hasDirectoryPicker(): boolean {
   return 'showDirectoryPicker' in window;
@@ -57,7 +28,6 @@ export function hasDirectoryPicker(): boolean {
 export async function pickGameDirectory(): Promise<FileSystemDirectoryHandle | null> {
   try {
     const handle = await window.showDirectoryPicker({ mode: 'read' });
-    await saveGameDirectoryHandle(handle);
     return handle;
   } catch {
     // the user cancelled the picker
@@ -121,4 +91,58 @@ export function entriesFromFileList(files: FileList): GameFileEntry[] {
 /** The single-pak fallback: a picked pak0.pak as the only content. */
 export function entriesFromSinglePak(file: File): GameFileEntry[] {
   return [{ path: `baseq2/${file.name}`, source: blobByteSource(file) }];
+}
+
+/** Saves a source's file or directory handle under its source id (T4.5). */
+export async function saveSourceHandle(id: string, handle: FileSystemHandle): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(handle, `source:${id}`);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function loadSourceHandle(id: string): Promise<FileSystemHandle | null> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(STORE).objectStore(STORE).get(`source:${id}`);
+    request.onsuccess = () => resolve((request.result as FileSystemHandle | undefined) ?? null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function deleteSourceHandle(id: string): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(`source:${id}`);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Reads the legacy single game-directory handle without touching
+ * permissions, for the T4.5 migration; returns null when absent.
+ */
+export async function loadLegacyGameDirectoryHandle(): Promise<FileSystemDirectoryHandle | null> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(STORE).objectStore(STORE).get(KEY);
+    request.onsuccess = () =>
+      resolve((request.result as FileSystemDirectoryHandle | undefined) ?? null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function deleteLegacyGameDirectoryHandle(): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }

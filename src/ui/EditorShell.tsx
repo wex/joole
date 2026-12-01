@@ -187,6 +187,7 @@ export function EditorShell(props: EditorShellProps) {
   const [gameOpen, setGameOpen] = createSignal(app.gameOpen);
   const [gameDataOpen, setGameDataOpen] = createSignal(false);
   const [gameSources, setGameSources] = createSignal(app.gameSourceList());
+  const [gameGhosts, setGameGhosts] = createSignal(app.registryGhosts());
   const [textureList, setTextureList] = createSignal(app.textureList());
   const [currentTexture, setCurrentTexture] = createSignal(app.currentTextureName);
   const [gridSize, setGridSize] = createSignal(app.gridSize);
@@ -1430,6 +1431,7 @@ export function EditorShell(props: EditorShellProps) {
       } else if (event.type === 'game') {
         setGameOpen(app.gameOpen);
         setGameSources(app.gameSourceList());
+        setGameGhosts(app.registryGhosts());
         setTextureList(app.textureList());
       } else if (event.type === 'log') {
         setEntries(app.logEntries());
@@ -2231,6 +2233,8 @@ export function EditorShell(props: EditorShellProps) {
       <Show when={gameDataOpen()}>
         <GameDataDialog
           sources={gameSources()}
+          ghosts={gameGhosts()}
+          onRemoveGhost={(id) => app.removeRegistryGhost(id)}
           onClose={() => setGameDataOpen(false)}
           onAddGameFolder={chooseGameFolder}
           onAddPaks={() => pakInput?.click()}

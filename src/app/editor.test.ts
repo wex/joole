@@ -737,3 +737,50 @@ describe('EditorApp entity visual bounds (T3.1)', () => {
     expect([...after.max]).toEqual([20, 20, 40]);
   });
 });
+
+describe('source registry persistence (T4.5)', () => {
+  it('live sources serialize as registry entries with fingerprints', async () => {
+    const { app } = makeApp();
+    await app.openGameEntries(textureGameEntries(), 'fixture game');
+    const entries = app.sourceRegistryEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ kind: 'game-folder', name: 'fixture game', enabled: true });
+    expect(entries[0]!.fingerprint).not.toBe('');
+  });
+
+  it('restored entries are listed as ghosts until a live source takes the id', async () => {
+    const { app } = makeApp();
+    app.restoreRegistryEntries([
+      {
+        id: 'g1',
+        kind: 'pack',
+        name: 'old.pak',
+        mode: 'cached',
+        enabled: true,
+        mount: '',
+        fingerprint: '',
+      },
+    ]);
+    expect(app.registryGhosts().map((g) => g.id)).toEqual(['g1']);
+    app.removeRegistryGhost('g1');
+    expect(app.registryGhosts()).toEqual([]);
+  });
+
+  it('a live source hides the ghost with the same id', async () => {
+    const { app } = makeApp();
+    await app.openGameEntries(textureGameEntries(), 'fixture game');
+    const id = app.sourceRegistryEntries()[0]!.id;
+    app.restoreRegistryEntries([
+      {
+        id,
+        kind: 'game-folder',
+        name: 'x',
+        mode: 'linked',
+        enabled: true,
+        mount: '',
+        fingerprint: '',
+      },
+    ]);
+    expect(app.registryGhosts()).toEqual([]);
+  });
+});

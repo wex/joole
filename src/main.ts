@@ -2,14 +2,20 @@ import '@ui/fonts.css';
 import type { Vec3 } from '@core/types/index';
 import '../docs/design-system/tokens.css';
 import '@ui/global.css';
+import { nanoid } from 'nanoid';
 import { EditorApp } from '@app/index';
 import { sanitizeEntityColor } from '@app/entityColors';
 import { parseSettings, updateSettings } from '@app/settings';
+import { parseRegistry, serializeRegistry, type SourceRegistry } from '@app/sourceRegistry';
 import {
   browserInflate,
   collectFromHandle,
+  deleteLegacyGameDirectoryHandle,
+  deleteSourceHandle,
   hasDirectoryPicker,
+  loadLegacyGameDirectoryHandle,
   pickGameDirectory,
+  saveSourceHandle,
   TextureCache,
   TextureClient,
   CompileClient,
@@ -142,7 +148,58 @@ const app = new EditorApp({
   saveProjectText: saveTextFile,
   saveMapText: saveTextFile,
   autosaveStore: projectStore ?? undefined,
+  saveSourceHandle,
+  deleteSourceHandle,
 });
+
+const REGISTRY_KEY = 'joole.game-data-sources';
+
+function persistRegistry(): void {
+  const entries = [...app.sourceRegistryEntries(), ...app.registryGhosts()];
+  try {
+    localStorage.setItem(
+      REGISTRY_KEY,
+      serializeRegistry({ version: 1, sources: entries } as SourceRegistry),
+    );
+  } catch {
+    // Storage may be full or blocked; the list simply does not persist.
+  }
+}
+
+/**
+ * Loads the persisted registry and migrates the legacy single game-folder
+ * handle to a per-source entry (T4.5).
+ */
+async function restoreGameDataRegistry(): Promise<void> {
+  let entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  try {
+    const legacy = await loadLegacyGameDirectoryHandle();
+    if (legacy) {
+      if (!entries.some((e) => e.kind === 'game-folder')) {
+        const id = nanoid(10);
+        await saveSourceHandle(id, legacy);
+        entries = [
+          {
+            id,
+            kind: 'game-folder',
+            name: legacy.name,
+            mode: 'linked',
+            enabled: true,
+            mount: '',
+            fingerprint: '',
+          },
+          ...entries,
+        ];
+      }
+      await deleteLegacyGameDirectoryHandle();
+    }
+  } catch {
+    // IndexedDB may be unavailable; the registry still lists the names.
+  }
+  if (entries.length > 0) {
+    app.restoreRegistryEntries(entries);
+  }
+}
 if (prefabStore) app.setPrefabStore(prefabStore);
 
 // The compile pipeline: every tool runs in a fresh worker through the
@@ -177,6 +234,7 @@ const renderer = new Renderer(canvas, {
   colorSource: document.documentElement,
   loadTexture: (name) => app.loadTexture(name),
 });
+await restoreGameDataRegistry();
 const storedAutosave = await projectStore?.loadAutosave();
 if (storedAutosave?.dirty && storedAutosave.project) app.offerRecovery(storedAutosave.project);
 setInterval(() => void app.autosave(), 30000);
@@ -219,6 +277,9 @@ function updateTargetLinks(): void {
 // The renderer is subscribed before the UI, so the UI's document event can
 // frame cameras after the geometry cache has been updated.
 app.subscribe((event) => {
+  if (event.type === 'game') {
+    persistRegistry();
+  }
   if (event.type === 'document') {
     if (event.patch) {
       renderer.applyPatch(app.document, event.patch);

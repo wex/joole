@@ -132,9 +132,11 @@ import {
   removeSource,
   replaceGameFolder,
   setSourceEnabled,
+  sourceFingerprint,
   sourceVfsInputs,
   type GameSource,
 } from './gameSources';
+import type { RegistryEntry } from './sourceRegistry';
 
 export type LogLevel = 'info' | 'ok' | 'warning' | 'error';
 
@@ -147,6 +149,8 @@ export interface LogEntry {
 export interface GameSelection {
   readonly entries: GameFileEntry[];
   readonly label: string;
+  /** The picked handle in Chromium: the source becomes linked (T4.5). */
+  readonly handle?: FileSystemHandle;
 }
 
 export interface TextureWorkerLike {
@@ -190,6 +194,9 @@ export interface EditorAppOptions {
   readonly textureCache?: TextureCacheLike | null;
   /** The Chromium directory-picker path, wired in main.ts. */
   readonly pickGameEntries?: () => Promise<GameSelection | null>;
+  /** Persists a linked source's handle under its id; drops it on removal. */
+  readonly saveSourceHandle?: (id: string, handle: FileSystemHandle) => Promise<void>;
+  readonly deleteSourceHandle?: (id: string) => Promise<void>;
   /** The Chromium file-picker path, wired in main.ts. */
   readonly pickMapFile?: () => Promise<File | null>;
   readonly clipboard?: ClipboardLike;
@@ -249,6 +256,8 @@ export class EditorApp {
   private readonly textureClient: TextureWorkerLike;
   private readonly textureCache: TextureCacheLike | null;
   private readonly pickGameEntries?: () => Promise<GameSelection | null>;
+  private readonly saveSourceHandleCb?: (id: string, handle: FileSystemHandle) => Promise<void>;
+  private readonly deleteSourceHandleCb?: (id: string) => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
   private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
@@ -271,6 +280,7 @@ export class EditorApp {
   private map: string | null = null;
   private vfs: VirtualFileSystem | null = null;
   private gameSources: GameSource[] = [];
+  private registryGhostsList: RegistryEntry[] = [];
   private palette: Uint8Array | null = null;
   private textures = 0;
   private grid = 8;
@@ -285,6 +295,8 @@ export class EditorApp {
     this.textureClient = options.textureClient;
     this.textureCache = options.textureCache ?? null;
     this.pickGameEntries = options.pickGameEntries;
+    this.saveSourceHandleCb = options.saveSourceHandle;
+    this.deleteSourceHandleCb = options.deleteSourceHandle;
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
     this.saveProjectText = options.saveProjectText;
@@ -779,7 +791,9 @@ export class EditorApp {
 
   /** The webkitdirectory fallback path. */
   async openGameFiles(files: FileList): Promise<boolean> {
-    return this.openGameEntries(entriesFromFileList(files), 'the selected folder');
+    const first = files[0] as File & { webkitRelativePath?: string };
+    const root = first?.webkitRelativePath?.split('/')[0];
+    return this.openGameEntries(entriesFromFileList(files), root ?? 'game folder');
   }
 
   /** The single-pak fallback path: adds the pak as a pack source (T4.2). */
@@ -821,7 +835,11 @@ export class EditorApp {
     return true;
   }
 
-  async openGameEntries(entries: GameFileEntry[], label: string): Promise<boolean> {
+  async openGameEntries(
+    entries: GameFileEntry[],
+    label: string,
+    handle?: FileSystemHandle,
+  ): Promise<boolean> {
     this.log('info', `Opening game data from ${label}…`);
     if (detectPickedRoot(entries.map((e) => e.path)) === 'unknown') {
       this.log(
@@ -839,7 +857,16 @@ export class EditorApp {
       name,
       loose: content.loose,
       packs: content.packs,
+      mode: handle ? 'linked' : 'cached',
     });
+    if (handle && this.saveSourceHandleCb) {
+      void this.saveSourceHandleCb(source.id, handle).catch(() => undefined);
+    }
+    // A linked game folder replaces the old one's handle as well.
+    const replaced = this.gameSources.find((s) => s.kind === 'game-folder');
+    if (replaced && this.deleteSourceHandleCb) {
+      void this.deleteSourceHandleCb(replaced.id).catch(() => undefined);
+    }
     this.gameSources = replaceGameFolder(this.gameSources, source);
     this.offerModDirectories(entries);
     await this.rebuildGameData();
@@ -946,6 +973,9 @@ export class EditorApp {
 
   async removeGameSource(id: string): Promise<void> {
     this.gameSources = removeSource(this.gameSources, id);
+    if (this.deleteSourceHandleCb) {
+      void this.deleteSourceHandleCb(id).catch(() => undefined);
+    }
     await this.rebuildGameData();
   }
 
@@ -957,6 +987,39 @@ export class EditorApp {
   /** The ordered source list, for the game-data UI (T4.2). */
   gameSourceList(): readonly GameSource[] {
     return this.gameSources;
+  }
+
+  /** The live sources as registry entries, for persistence (T4.5). */
+  sourceRegistryEntries(): RegistryEntry[] {
+    return this.gameSources.map((s) => ({
+      id: s.id,
+      kind: s.kind,
+      name: s.name,
+      mode: s.mode,
+      enabled: s.enabled,
+      mount: s.mount,
+      fingerprint: sourceFingerprint(s),
+    }));
+  }
+
+  /**
+   * Last session's registry entries that have no live source yet (T4.5).
+   * They are listed in the dialog as not loaded; a live source with the
+   * same id replaces its ghost.
+   */
+  registryGhosts(): readonly RegistryEntry[] {
+    const live = new Set(this.gameSources.map((s) => s.id));
+    return this.registryGhostsList.filter((g) => !live.has(g.id));
+  }
+
+  restoreRegistryEntries(entries: readonly RegistryEntry[]): void {
+    this.registryGhostsList = [...entries];
+    this.emit({ type: 'game' });
+  }
+
+  removeRegistryGhost(id: string): void {
+    this.registryGhostsList = this.registryGhostsList.filter((g) => g.id !== id);
+    this.emit({ type: 'game' });
   }
 
   /**

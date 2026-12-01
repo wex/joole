@@ -1,11 +1,15 @@
 import { For, Show } from 'solid-js';
 import type { GameSource } from '@app/gameSources';
 import { isStockSource } from '@app/gameSources';
+import type { RegistryEntry } from '@app/sourceRegistry';
 import { Dialog } from './Dialog';
 import styles from './GameDataDialog.module.css';
 
 export interface GameDataDialogProps {
   readonly sources: readonly GameSource[];
+  /** Last session's entries with no live source yet: listed as not loaded. */
+  readonly ghosts?: readonly RegistryEntry[];
+  readonly onRemoveGhost?: (id: string) => void;
   readonly onClose: () => void;
   readonly onAddGameFolder: () => void;
   readonly onAddPaks: () => void;
@@ -44,6 +48,30 @@ export function GameDataDialog(props: GameDataDialogProps) {
           Add directory…
         </button>
       </div>
+      <Show when={(props.ghosts?.length ?? 0) > 0}>
+        <ul class={styles.list} data-testid="game-source-ghosts">
+          <For each={props.ghosts ?? []}>
+            {(ghost) => (
+              <li class={styles.row} data-testid={`game-ghost-${ghost.id}`}>
+                <span class={styles.name} title={ghost.name}>
+                  {ghost.name}
+                </span>
+                <span class={styles.kind}>{kindLabels[ghost.kind]}</span>
+                <span class={styles.stock}>not loaded</span>
+                <span class={styles.buttons}>
+                  <button
+                    type="button"
+                    aria-label={`Forget ${ghost.name}`}
+                    onClick={() => props.onRemoveGhost?.(ghost.id)}
+                  >
+                    ✕
+                  </button>
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
       <Show
         when={props.sources.length > 0}
         fallback={<p class={styles.empty}>No sources yet. Set the game folder or add pak files.</p>}
