@@ -115,7 +115,7 @@ List of items to implement or fix:
   - [x] Open standard Quake 2 IBSP38 `.bsp` files through Open Map as explicitly lossy recovered editable documents
 
 - Phase 3.9: UI bugs and v2.0 (work order `docs/50-build10.md`)
-  - [ ] T39.1 Toolbar scale layout: scaling the toolbar scales the shell row too, the views never slide underneath it, and oversized toolbars scroll horizontally instead of clipping controls
+  - [x] T39.1 Toolbar scale layout: scaling the toolbar scales the shell row too, the views never slide underneath it, and oversized toolbars scroll horizontally instead of clipping controls
   - [ ] T39.2 Highlight layering: the yellow highlight wins over red selection outlines where they overlap, including selected entity geometry, in every view and render mode
   - [ ] T39.3 v2.0 documentation sweep: the manual, spec, README and `RELEASES.md` are accurate for phases 2–3.9, stale limitations are removed, and the v1.5.0/v2.0.0 release history is complete
   - [ ] T39.4 v2.0 release candidate: bump `package.json` to `2.0.0`, close the production-smoke compile coverage gap, and pass the release verification matrix

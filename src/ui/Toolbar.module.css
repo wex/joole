@@ -2,10 +2,13 @@
   position: relative;
   z-index: 3;
   display: flex;
+  min-width: 0;
   height: var(--size-toolbar);
   align-items: center;
   gap: var(--space-xs);
   padding: 0 var(--space-xs);
+  overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--surface-1);
   color: var(--ink);
@@ -134,10 +137,8 @@ input:focus-visible {
 }
 
 .menu {
-  position: absolute;
+  position: fixed;
   z-index: 10;
-  top: calc(100% + var(--space-2xs));
-  left: 0;
   min-width: 192px;
   margin: 0;
   padding: var(--space-xs) 0;

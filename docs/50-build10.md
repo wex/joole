@@ -38,7 +38,7 @@
 | WP    | Contents                                                           | Depends on |
 | ----- | ------------------------------------------------------------------ | ---------- |
 | T39.0 | Phase-3.9 scope and build-10 work order — done                     | –          |
-| T39.1 | Toolbar-scale shell layout fix                                     | T39.0      |
+| T39.1 | Toolbar-scale shell layout fix — done                              | T39.0      |
 | T39.2 | Yellow-highlight layering fix                                      | T39.0      |
 | T39.3 | v2.0 documentation sweep and release-notes draft                   | T39.1–2    |
 | T39.4 | Version bump, production-smoke coverage and release-candidate gate | T39.3      |
@@ -75,7 +75,7 @@ T39.1 and T39.2 are independent and may be implemented in either order. T39.3 co
 
 ---
 
-### T39.1 – Toolbar-scale shell layout fix
+### T39.1 – Toolbar-scale shell layout fix — DONE
 
 **TODO item:** _Toolbar size does not rescale the UI - components below toolbar stay behind toolbar._
 

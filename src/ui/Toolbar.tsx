@@ -92,7 +92,27 @@ const primitives: PrimitiveKind[] = ['box', 'wedge', 'cylinder', 'cone', 'sphere
 export function Toolbar(props: ToolbarProps) {
   const [fileOpen, setFileOpen] = createSignal(false);
   const [editOpen, setEditOpen] = createSignal(false);
+  const [fileMenuAt, setFileMenuAt] = createSignal({ left: 0, top: 0 });
+  const [editMenuAt, setEditMenuAt] = createSignal({ left: 0, top: 0 });
   let root: HTMLDivElement | undefined;
+  let fileButton: HTMLButtonElement | undefined;
+  let editButton: HTMLButtonElement | undefined;
+
+  const menuPosition = (element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    // The fixed menu inherits the toolbar zoom. CSS zoom scales even fixed
+    // coordinates, so convert the desired viewport position back into the
+    // zoomed element's coordinate space. The visual gap is the scaled 2px
+    // space-2xs token.
+    return {
+      left: rect.left / props.scale,
+      top: (rect.bottom + 2 * props.scale) / props.scale,
+    };
+  };
+  const closeMenus = () => {
+    setFileOpen(false);
+    setEditOpen(false);
+  };
 
   onSettled(() => {
     const close = (event: PointerEvent) => {
@@ -124,22 +144,36 @@ export function Toolbar(props: ToolbarProps) {
   const setGridPower = (power: number) => props.onGridSize(2 ** power);
 
   return (
-    <div class={styles.toolbar} style={{ zoom: `${props.scale}` }} ref={(el) => (root = el)}>
+    <div
+      class={styles.toolbar}
+      style={{ zoom: `${props.scale}` }}
+      ref={(el) => (root = el)}
+      onScroll={closeMenus}
+    >
       <div class={styles.menuHolder}>
         <button
           type="button"
           class={styles.menuButton}
           aria-haspopup="menu"
           aria-expanded={fileOpen() ? 'true' : 'false'}
+          ref={(el) => (fileButton = el)}
           onClick={() => {
+            const open = !fileOpen();
             setEditOpen(false);
-            setFileOpen(!fileOpen());
+            if (open && fileButton) {
+              setFileMenuAt(menuPosition(fileButton));
+            }
+            setFileOpen(open);
           }}
         >
           File <Icon name="chevronDown" />
         </button>
         <Show when={fileOpen()}>
-          <ul class={styles.menu} role="menu">
+          <ul
+            class={styles.menu}
+            role="menu"
+            style={{ left: `${fileMenuAt().left}px`, top: `${fileMenuAt().top}px` }}
+          >
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onOpenGameFolder)}>
                 Open Game Folder…
@@ -174,15 +208,24 @@ export function Toolbar(props: ToolbarProps) {
           class={styles.menuButton}
           aria-haspopup="menu"
           aria-expanded={editOpen() ? 'true' : 'false'}
+          ref={(el) => (editButton = el)}
           onClick={() => {
+            const open = !editOpen();
             setFileOpen(false);
-            setEditOpen(!editOpen());
+            if (open && editButton) {
+              setEditMenuAt(menuPosition(editButton));
+            }
+            setEditOpen(open);
           }}
         >
           Edit <Icon name="chevronDown" />
         </button>
         <Show when={editOpen()}>
-          <ul class={styles.menu} role="menu">
+          <ul
+            class={styles.menu}
+            role="menu"
+            style={{ left: `${editMenuAt().left}px`, top: `${editMenuAt().top}px` }}
+          >
             <li role="none">
               <button
                 type="button"
