@@ -95,20 +95,20 @@ List of items to implement or fix:
     - There are example files in `ext/examples/`
 
 - Phase 3.75: Qoole parity gaps (from the qoole source + installer analysis)
-  - [ ] Texture bookmarks: assign favorite textures to slots and jump the browser to them (qoole: 8 slots, set/goto keys, save/load)
-  - [ ] Align selection to grid: snap the selection bbox center or top/bottom/left/right edge onto the grid post-hoc; custom pivot mark (qoole: Edit → Align To Grid + Set Mark)
-  - [ ] Plane mirror mode: interactive two-click mirror plane like the clip tool, with Flip (mirror in place) and Mirror (mirrored copy) — axis-aligned Mirror X/Y/Z already exists
-  - [ ] Movement constraints: horizontal/vertical axis lock for object drags in 2D views (qoole: Edit → No/Horizontal/Vertical Lock)
-  - [ ] View depth clipping: adjustable per-view depth range ([ / ] in qoole) so dense maps can be inspected from outside
-  - [ ] Configurable hollow wall thickness (qoole: settings + optional ask-every-time prompt; joole: fixed 8)
-  - [ ] Configurable rotation snap angle (qoole: settings degrees + on/off; joole: fixed 15°, Alt disables transiently)
-  - [ ] Entity display toggle: hide/show all entity wireframes at once to unclutter the views (qoole: Ctrl+F2)
-  - [ ] Animated textures: wal animation chains (water/lava/conveyors) — needs a design decision against the draw-on-change frame loop
-  - [ ] Rebindable fly-mode movement keys (qoole 99: all six keys rebindable)
-  - [ ] Fly-mode movement speed setting (qoole: walk speed; joole: fixed)
-  - [ ] Prefab starter library: convert the categorized qoole prefab collections (arches, doors, pillars, …) — they are .qle files, importable since phase 3.5 — licensing to be checked first
-  - [ ] Orbit-style 3D navigation around the editing focus (qoole crystal-ball/orbit) — design decision vs the free camera
-  - [ ] Manual bug: the fly-mode backward-movement (S) caveat is stale — fly keys correctly own WASD while pointer-locked since T15.2; verify and remove the caveat
+  - [x] Texture bookmarks: assign favorite textures to slots and jump the browser to them (qoole: 8 slots, set/goto keys, save/load)
+  - [x] Align selection to grid: snap the selection bbox center or top/bottom/left/right edge onto the grid post-hoc — done as Edit → Align; the custom Set Mark pivot was deliberately dropped as the 5% case
+  - [x] Plane mirror mode: interactive two-click mirror plane like the clip tool, with Flip (mirror in place) and Mirror (mirrored copy) — axis-aligned Mirror X/Y/Z already exists
+  - [x] Movement constraints: done as the transient Shift-drag dominant-axis constraint per the owner's modifier-not-modal decision
+  - [x] View depth clipping: adjustable per-view depth range — done on ,/. since the brackets are the grid size in joole so dense maps can be inspected from outside
+  - [x] Configurable hollow wall thickness (qoole: settings + optional ask-every-time prompt; joole: fixed 8)
+  - [x] Configurable rotation snap angle (qoole: settings degrees + on/off; joole: fixed 15°, Alt disables transiently)
+  - [x] Entity display toggle: hide/show all entity wireframes at once to unclutter the views (qoole: Ctrl+F2)
+  - [x] Animated textures: wal animation chains (water/lava/conveyors) — needs a design decision against the draw-on-change frame loop
+  - [x] Rebindable fly-mode movement keys (qoole 99: all six keys rebindable)
+  - [x] Fly-mode movement speed setting (qoole: walk speed; joole: fixed)
+  - [x] Prefab starter library: done as an original starter library built with joole's own primitives per the owner's zero-licensing-risk decision — qoole's collections stay out
+  - [x] Orbit-style 3D navigation around the editing focus — done as the right-drag orbit gesture alongside the free camera
+  - [x] Manual bug: the fly-mode backward-movement (S) caveat is stale — fly keys correctly own WASD while pointer-locked since T15.2; verify and remove the caveat
   - Entity-related gaps from the same analysis stay in Phase 4: per-mod entity sets (Action Quake 2), entity angle rewriting on rotation, mission-pack definitions
 
 - Phase 4: Entities

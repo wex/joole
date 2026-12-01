@@ -7,6 +7,7 @@ import { convertBrushesToEntityPatch, createPointEntityPatch, entityProp } from 
 import {
   BrushTool,
   ClipTool,
+  MirrorTool,
   resizeToCommand,
   selectionBounds,
   SelectTool,
@@ -379,6 +380,77 @@ describe('typed brush size (T15.4)', () => {
   });
 });
 
+describe('MirrorTool event scripts (T375.9)', () => {
+  function mirroredDocument(): MapDocument {
+    let doc = createEmptyDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('target', [0, 0, 0], [64, 32, 16])),
+    );
+    return doc;
+  }
+
+  it('two clicks define the plane and Enter flips the selection in place', () => {
+    const doc = mirroredDocument();
+    const tool = new MirrorTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    expect(tool.pointer(down(80, 0)).preview).toHaveLength(1);
+    const defined = tool.pointer(down(80, 64));
+    expect(defined.preview).toHaveLength(1);
+    const output = tool.key('Enter');
+    expect(output.commands).toHaveLength(1);
+    let edited = doc;
+    for (const command of output.commands) edited = applyPatch(edited, command.run(edited));
+    const mirrored = edited.nodes.get('target') as BrushNode;
+    expect(validateBrush(analyzeBrush(mirrored)).valid).toBe(true);
+    // The plane x=80 (vertical line in the xy view) mirrors x to 160-x:
+    // the box 0..64 maps to 96..160.
+    const aabb = analyzeBrush(mirrored).aabb!;
+    expect(aabb.min[0]).toBeCloseTo(96, 4);
+    expect(aabb.max[0]).toBeCloseTo(160, 4);
+    expect(output.selection?.has('target')).toBe(true);
+  });
+
+  it('Tab switches to copy mode: the original stays and a mirrored copy appears', () => {
+    const doc = mirroredDocument();
+    const tool = new MirrorTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    tool.pointer(down(80, 0));
+    tool.pointer(down(80, 64));
+    tool.key('Tab');
+    const output = tool.key('Enter');
+    expect(output.commands).toHaveLength(1);
+    let edited = doc;
+    for (const command of output.commands) edited = applyPatch(edited, command.run(edited));
+    const original = edited.nodes.get('target') as BrushNode;
+    expect(analyzeBrush(original).aabb?.min[0]).toBeCloseTo(0, 5);
+    const copyId = [...output.selection!].find((id) => id !== 'target')!;
+    expect(copyId).toBeTruthy();
+    const copy = edited.nodes.get(copyId) as BrushNode;
+    expect(copy).toBeTruthy();
+    expect(analyzeBrush(copy).aabb?.min[0]).toBeCloseTo(96, 4);
+  });
+
+  it('Escape cancels without a command', () => {
+    const doc = mirroredDocument();
+    const tool = new MirrorTool(
+      () => doc,
+      () => 8,
+    );
+    tool.setSelection(['target']);
+    tool.pointer(down(80, 0));
+    tool.pointer(down(80, 64));
+    const output = tool.key('Escape');
+    expect(output.commands).toHaveLength(0);
+  });
+});
+
 describe('ClipTool event scripts', () => {
   function clippedDocument(): MapDocument {
     let doc = createEmptyDocument();
@@ -608,6 +680,55 @@ describe('editing feedback (T1.7)', () => {
     expect(downOut.editing?.has('a')).toBe(true);
     const upOut = tool.pointer(up(32, 32));
     expect(upOut.editing?.size).toBe(0);
+  });
+
+  function applyCommandsLocal(doc: MapDocument, commands: Command[]): MapDocument {
+    let next = doc;
+    for (const command of commands) next = applyPatch(next, command.run(next));
+    return next;
+  }
+
+  it('Shift during a move drag constrains to the dominant axis (T375.4)', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.setSelection(['a']);
+    // Drag mostly in x with a smaller y component, Shift held: only x applies.
+    const commands = runScript(tool, [
+      down(32, 32),
+      { ...move(96, 48), shift: true },
+      { ...up(96, 48), shift: true },
+    ]);
+    const next = applyCommandsLocal(doc, commands);
+    const box = analyzeBrush(next.nodes.get('a') as BrushNode).aabb!;
+    expect(box.min[0]).toBe(64);
+    expect(box.min[1] ?? 0 + 0).toBeCloseTo(0, 9);
+  });
+
+  it('the constraint follows the dominant axis when it flips (T375.4)', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.setSelection(['a']);
+    // The drag ends dominantly vertical: y applies, x does not.
+    const commands = runScript(tool, [
+      down(32, 32),
+      { ...move(48, 112), shift: true },
+      { ...up(48, 112), shift: true },
+    ]);
+    const next = applyCommandsLocal(doc, commands);
+    const box = analyzeBrush(next.nodes.get('a') as BrushNode).aabb!;
+    expect(box.min[0] ?? 0 + 0).toBeCloseTo(0, 9);
+    expect(box.min[1]).toBe(80);
+  });
+
+  it('without Shift the same drag moves in both axes (T375.4)', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.setSelection(['a']);
+    const commands = runScript(tool, [down(32, 32), move(96, 48), up(96, 48)]);
+    const next = applyCommandsLocal(doc, commands);
+    const box = analyzeBrush(next.nodes.get('a') as BrushNode).aabb!;
+    expect(box.min[0]).toBe(64);
+    expect(box.min[1]).toBe(16);
   });
 
   it('a scale drag reports the selection and clears on up', () => {
@@ -1073,6 +1194,57 @@ describe('SelectTool rotate behavior (T3.3)', () => {
     const next = applyCommands(doc, commands);
     const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
     const [expectX] = rotatedExtents(15);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('a configured snap angle applies instead of 15 degrees (T375.3)', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => false,
+      () => {},
+      () => false,
+      () => null,
+      undefined,
+      () => 45,
+    );
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    // 20 degrees rounds to 0 at a 45-degree snap: nothing rotates.
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), up(x1, y1)]);
+    expect(commands).toHaveLength(0);
+    // Dragging to 40 rounds to 45.
+    const [x2, y2] = atAngle(40);
+    const commands2 = runScript(tool, [down(x0, y0), move(x2, y2), up(x2, y2)]);
+    const next = applyCommands(doc, commands2);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(45);
+    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
+  });
+
+  it('a zero snap angle disables snapping entirely (T375.3)', () => {
+    const doc = docWithRect();
+    const tool = new SelectTool(
+      () => doc,
+      8,
+      () => false,
+      () => {},
+      () => false,
+      () => null,
+      undefined,
+      () => 0,
+    );
+    tool.behavior = 'rotate';
+    selectRect(tool);
+    const [x0, y0] = atAngle(0);
+    const [x1, y1] = atAngle(20);
+    const commands = runScript(tool, [down(x0, y0), move(x1, y1), up(x1, y1)]);
+    const next = applyCommands(doc, commands);
+    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
+    const [expectX] = rotatedExtents(20);
     expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
   });
 

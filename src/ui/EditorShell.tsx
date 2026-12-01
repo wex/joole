@@ -1,4 +1,4 @@
-import { createSignal, For, onSettled, Show, untrack, createEffect } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
 import { shortcutAction } from '@app/index';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
@@ -8,9 +8,10 @@ import type { Vec3 } from '@core/types/index';
 import {
   CameraController,
   dollyPerspective,
-  flyKey,
+  flyKeyBinding,
   lookPerspective,
   movePerspective,
+  orbitPerspective,
   orthoCoordinates,
   orthoWorldPoint,
   panOrtho,
@@ -70,6 +71,20 @@ export interface EditorShellProps {
     readonly thumbSize: number;
     readonly theme: 'dark' | 'light';
     readonly wheelStep: number;
+    readonly hollowThickness: number;
+    readonly rotationSnap: number;
+    readonly showEntities: boolean;
+    readonly textureBookmarks?: readonly string[];
+    readonly flySpeed?: number;
+    readonly animatedTextures?: boolean;
+    readonly flyKeys?: {
+      readonly forward: string;
+      readonly back: string;
+      readonly left: string;
+      readonly right: string;
+      readonly up: string;
+      readonly down: string;
+    };
     readonly mouseLookSensitivity: number;
     readonly showToolOverlay: boolean;
     readonly groupCsgResults: boolean;
@@ -176,6 +191,7 @@ export function EditorShell(props: EditorShellProps) {
   const [canRedo, setCanRedo] = createSignal(app.canRedo);
   const [entries, setEntries] = createSignal<readonly LogEntry[]>(app.logEntries());
   const [activeView, setActiveView] = createSignal<ViewId>('3d');
+  const [viewDepths, setViewDepths] = createSignal<Partial<Record<ViewId, number>>>({});
   const [workspaceLayout, setWorkspaceLayout] = createSignal<WorkspaceLayout>(
     normalizeWorkspaceLayout(initialSettings?.layout),
   );
@@ -232,6 +248,26 @@ export function EditorShell(props: EditorShellProps) {
   // The dialog settings (T1.15).
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
+  const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
+  const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
+  const [flySpeed, setFlySpeed] = createSignal(initialSettings?.flySpeed ?? 256);
+  const [animatedTextures, setAnimatedTextures] = createSignal(
+    initialSettings?.animatedTextures ?? true,
+  );
+  const [flyBindings, setFlyBindings] = createSignal(
+    initialSettings?.flyKeys ?? {
+      forward: 'w',
+      back: 's',
+      left: 'a',
+      right: 'd',
+      up: ' ',
+      down: 'control',
+    },
+  );
+  const [textureBookmarks, setTextureBookmarks] = createSignal<readonly string[]>(
+    initialSettings?.textureBookmarks ?? ['', '', '', '', '', '', '', ''],
+  );
   const [mouseLook, setMouseLook] = createSignal(initialSettings?.mouseLookSensitivity ?? 0.15);
   const [showToolOverlay, setShowToolOverlay] = createSignal(
     initialSettings?.showToolOverlay ?? true,
@@ -262,6 +298,28 @@ export function EditorShell(props: EditorShellProps) {
     }
     if (typeof partial['thumbSize'] === 'number') setThumbSize(partial['thumbSize']);
     if (typeof partial['wheelStep'] === 'number') setWheelStep(partial['wheelStep']);
+    if (typeof partial['hollowThickness'] === 'number')
+      setHollowThickness(partial['hollowThickness']);
+    if (typeof partial['rotationSnap'] === 'number') {
+      setRotationSnap(partial['rotationSnap']);
+      app.rotationSnapDegrees = partial['rotationSnap'];
+    }
+    if (typeof partial['showEntities'] === 'boolean') {
+      setShowEntities(partial['showEntities']);
+      renderer.setShowEntities(partial['showEntities']);
+    }
+    if (Array.isArray(partial['textureBookmarks'])) {
+      setTextureBookmarks(partial['textureBookmarks']);
+    }
+    if (typeof partial['flySpeed'] === 'number') {
+      setFlySpeed(partial['flySpeed']);
+    }
+    if (typeof partial['animatedTextures'] === 'boolean') {
+      setAnimatedTextures(partial['animatedTextures']);
+    }
+    if (partial['flyKeys'] && typeof partial['flyKeys'] === 'object') {
+      setFlyBindings(partial['flyKeys'] as never);
+    }
     if (typeof partial['mouseLookSensitivity'] === 'number') {
       setMouseLook(partial['mouseLookSensitivity']);
     }
@@ -644,6 +702,13 @@ export function EditorShell(props: EditorShellProps) {
       lastX: number;
       lastY: number;
     } | null = null;
+    let orbit: {
+      pointerId: number;
+      lastX: number;
+      lastY: number;
+      pivot: [number, number, number];
+      distance: number;
+    } | null = null;
     let toolPointer: { readonly pointerId: number; readonly view: ViewId } | null = null;
     let pointerLocked = false;
     let frame: number | null = null;
@@ -678,7 +743,7 @@ export function EditorShell(props: EditorShellProps) {
       }
       const seconds = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
-      const moved = movePerspective(camera, flyKeys, seconds);
+      const moved = movePerspective(camera, flyKeys, seconds, flySpeed(), flyBindings());
       if (moved !== camera) {
         controller.setCamera('3d', moved);
       }
@@ -833,6 +898,36 @@ export function EditorShell(props: EditorShellProps) {
         event.preventDefault();
         return;
       }
+      if (hit.view === '3d' && event.button === 2) {
+        // Orbit navigation (T375.12): right-drag swings the camera around the
+        // selection centre, or the framed content when nothing is selected.
+        const camera = perspectiveCamera();
+        if (camera) {
+          const bounds = app.selectionBounds() ?? renderer.bounds();
+          const pivot: [number, number, number] = bounds
+            ? [
+                (bounds.min[0] + bounds.max[0]) / 2,
+                (bounds.min[1] + bounds.max[1]) / 2,
+                (bounds.min[2] + bounds.max[2]) / 2,
+              ]
+            : [0, 0, 0];
+          const distance = Math.hypot(
+            camera.position[0] - pivot[0],
+            camera.position[1] - pivot[1],
+            camera.position[2] - pivot[2],
+          );
+          orbit = {
+            pointerId: event.pointerId,
+            lastX: event.clientX,
+            lastY: event.clientY,
+            pivot,
+            distance: Math.max(32, distance),
+          };
+          viewport.setPointerCapture(event.pointerId);
+        }
+        event.preventDefault();
+        return;
+      }
       if (hit.view === '3d' && event.button === 1) {
         event.preventDefault();
         if (document.pointerLockElement === canvas) {
@@ -869,6 +964,25 @@ export function EditorShell(props: EditorShellProps) {
       // so the creation tools can show the snapped cursor and the clip line.
       if (!pan && !pointerLocked && event.buttons === 0) {
         sendToolEvent('move', event);
+      }
+      if (orbit && event.pointerId === orbit.pointerId) {
+        const camera = perspectiveCamera();
+        if (camera) {
+          controller.setCamera(
+            '3d',
+            orbitPerspective(
+              camera,
+              orbit.pivot,
+              orbit.distance,
+              event.clientX - orbit.lastX,
+              event.clientY - orbit.lastY,
+              mouseLook(),
+            ),
+          );
+        }
+        orbit = { ...orbit, lastX: event.clientX, lastY: event.clientY };
+        event.preventDefault();
+        return;
       }
       if (pan && event.pointerId === pan.pointerId) {
         const camera = orthoCamera(pan.view);
@@ -908,6 +1022,9 @@ export function EditorShell(props: EditorShellProps) {
       }
       if (pan && event.pointerId === pan.pointerId) {
         pan = null;
+      }
+      if (orbit && event.pointerId === orbit.pointerId) {
+        orbit = null;
       }
     };
 
@@ -975,7 +1092,7 @@ export function EditorShell(props: EditorShellProps) {
       }
       // Fly keys come before every shortcut while the pointer is locked
       // (T15.2): otherwise S would be taken by the Select tool.
-      const fly = flyKey(event.key, pointerLocked);
+      const fly = flyKeyBinding(event.key, pointerLocked, flyBindings());
       if (fly) {
         flyKeys.add(fly);
         event.preventDefault();
@@ -983,15 +1100,62 @@ export function EditorShell(props: EditorShellProps) {
         return;
       }
       if (
-        app.activeTool === 'clip' &&
+        (app.activeTool === 'clip' || app.activeTool === 'mirror') &&
         (event.key === 'Enter' || event.key === 'Tab' || event.key === 'Escape') &&
         !pointerLocked
       ) {
         event.preventDefault();
-        const output = app.clipKey(event.key);
+        const output =
+          app.activeTool === 'mirror' ? app.mirrorKey(event.key) : app.clipKey(event.key);
         renderer.setToolPreview(output.preview ?? [], output.invalid ?? []);
         if (output.guide !== undefined) {
           setClipGuide(output.guide ?? null);
+        }
+        return;
+      }
+      if (event.key === 'h' && !event.ctrlKey && !event.metaKey && !pointerLocked) {
+        event.preventDefault();
+        applySettingsChange({ showEntities: !showEntities() });
+        return;
+      }
+      // Texture bookmarks (T375.6): Alt+digit stores the current texture in the
+      // slot, digit alone selects the slot's texture without applying it.
+      const digit = /^[1-8]$/.test(event.key) ? Number(event.key) - 1 : -1;
+      if (digit >= 0 && !event.ctrlKey && !event.metaKey && !pointerLocked) {
+        event.preventDefault();
+        if (event.altKey) {
+          const next = [...textureBookmarks()];
+          next[digit] = app.currentTextureName;
+          applySettingsChange({ textureBookmarks: next });
+        } else {
+          const name = textureBookmarks()[digit];
+          if (name) {
+            app.setCurrentTexture(name);
+            setCurrentTexture(name);
+          }
+        }
+        return;
+      }
+      // View depth clipping (T375.8): , and . halve/double the active 2D
+      // view's depth slab in powers of two — qoole's [ ] moved here because
+      // the brackets are the grid size in Joole.
+      if (
+        (event.key === ',' || event.key === '.') &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !pointerLocked
+      ) {
+        const view = activeView();
+        if (view !== '3d') {
+          event.preventDefault();
+          const depth = controller.adjustDepth(view, event.key === ',' ? -1 : 1);
+          if (depth !== null) {
+            setViewDepths((previous) => ({
+              ...previous,
+              [view]: depth >= 65536 ? undefined : depth,
+            }));
+          }
         }
         return;
       }
@@ -1168,6 +1332,7 @@ export function EditorShell(props: EditorShellProps) {
         (action === 'tool-select' ||
           action === 'tool-brush' ||
           action === 'tool-clip' ||
+          action === 'tool-mirror' ||
           action === 'tool-vertex-edge' ||
           action === 'tool-face' ||
           action === 'tool-texture' ||
@@ -1184,17 +1349,19 @@ export function EditorShell(props: EditorShellProps) {
               ? 'brush'
               : action === 'tool-clip'
                 ? 'clip'
-                : action === 'tool-vertex-edge'
-                  ? 'vertex'
-                  : action === 'tool-face'
-                    ? 'face'
-                    : action === 'tool-entity'
-                      ? 'entity'
-                      : action === 'tool-rotate'
-                        ? 'rotate'
-                        : action === 'tool-scale'
-                          ? 'scale'
-                          : 'texture',
+                : action === 'tool-mirror'
+                  ? 'mirror'
+                  : action === 'tool-vertex-edge'
+                    ? 'vertex'
+                    : action === 'tool-face'
+                      ? 'face'
+                      : action === 'tool-entity'
+                        ? 'entity'
+                        : action === 'tool-rotate'
+                          ? 'rotate'
+                          : action === 'tool-scale'
+                            ? 'scale'
+                            : 'texture',
         );
         return;
       }
@@ -1218,6 +1385,7 @@ export function EditorShell(props: EditorShellProps) {
     const blur = () => {
       flyKeys.clear();
       pan = null;
+      orbit = null;
       toolPointer = null;
       updateFlyState();
     };
@@ -1436,11 +1604,45 @@ export function EditorShell(props: EditorShellProps) {
             selected={() => currentTexture()}
             thumbSize={thumbSize}
             onSelect={(name) => app.chooseTexture(name)}
+            bookmarks={textureBookmarks}
+            onBookmarkAssign={(slot, name) => {
+              const next = [...textureBookmarks()];
+              while (next.length < 8) next.push('');
+              next[slot] = name;
+              applySettingsChange({ textureBookmarks: next });
+            }}
             load={(name) => app.loadTexture(name)}
           />
         </Show>
       </DockSection>
     );
+
+  // Texture animation ticker (T375.11): the Q2 engine steps texture chains at
+  // 2 fps. The interval advances the renderer's frame only when the setting is
+  // on and at least one in-use texture belongs to a discovered chain, so a map
+  // without animated textures never pays a redraw — the draw-on-change loop
+  // stays battery-friendly. Chain discovery scans lazily as a cheap no-op.
+  {
+    let frame = 0;
+    const interval = setInterval(() => {
+      if (!animatedTextures()) return;
+      const inUse = app.texturesInUse();
+      app.scanAnimLinks([...inUse]);
+      const links = app.animLinks();
+      let any = false;
+      for (const name of inUse) {
+        if (links.has(name)) {
+          any = true;
+          break;
+        }
+      }
+      if (!any) return;
+      frame += 1;
+      renderer.setAnimChains(links);
+      renderer.setAnimFrame(frame);
+    }, 500);
+    onCleanup(() => clearInterval(interval));
+  }
 
   return (
     <div class={styles.shell} data-testid="editor-shell">
@@ -1467,9 +1669,16 @@ export function EditorShell(props: EditorShellProps) {
         groupPick={groupPick}
         onCsgSubtract={() => app.csgSubtract()}
         onCsgIntersect={() => app.csgIntersect()}
-        onHollow={(direction) => app.hollowSelection(direction)}
+        onHollow={(direction) => app.hollowSelection(direction, hollowThickness())}
         onFlip={(axis) => app.flipSelection(axis)}
         onMirror={(axis) => app.mirrorSelection(axis)}
+        onAlign={(mode) => {
+          const view = activeView();
+          app.alignSelection(
+            mode,
+            view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'],
+          );
+        }}
         onRotate90={() => app.rotate90Selection()}
         onApplyTexture={() => app.applyCurrentTexture()}
         onFitTexture={() => app.fitTextures()}
@@ -1611,7 +1820,10 @@ export function EditorShell(props: EditorShellProps) {
                     ]}
                     data-testid={`view-title-${view}`}
                   >
-                    <span>{viewLabels[view]}</span>
+                    <span>
+                      {viewLabels[view]}
+                      {viewDepths()[view] !== undefined ? ` · depth ${viewDepths()[view]}` : ''}
+                    </span>
                     <Show when={groupPick()}>
                       <span class={styles.groupChip} data-testid="group-pick-chip">
                         Group
@@ -1938,6 +2150,12 @@ export function EditorShell(props: EditorShellProps) {
           values={{
             theme: theme(),
             wheelStep: wheelStep(),
+            hollowThickness: hollowThickness(),
+            rotationSnap: rotationSnap(),
+            flySpeed: flySpeed(),
+            animatedTextures: animatedTextures(),
+            flyKeys: flyBindings(),
+            showEntities: showEntities(),
             mouseLookSensitivity: mouseLook(),
             gridSize: gridSize(),
             thumbSize: thumbSize(),

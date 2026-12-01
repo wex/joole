@@ -19,19 +19,19 @@ test('the texture browser lists, searches, filters and selects textures', async 
   const browser = page.locator('[data-testid=texture-browser]');
 
   // All six fixture textures appear (the grid is virtualised; six fit at once).
-  await expect(browser.locator('.texture-browser-cell, button')).toHaveCount(6, { timeout: 5000 });
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(6, { timeout: 5000 });
 
   // Search narrows by substring.
   await page.getByRole('searchbox', { name: 'Search textures' }).fill('mine');
-  await expect(browser.getByRole('button')).toHaveCount(3);
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(3);
   await page.getByRole('searchbox', { name: 'Search textures' }).fill('');
-  await expect(browser.getByRole('button')).toHaveCount(6);
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(6);
 
   // The folder filter keeps only one folder's textures.
   await page.getByRole('combobox', { name: 'Texture folder' }).selectOption('e1u1');
-  await expect(browser.getByRole('button')).toHaveCount(3);
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(3);
   await page.getByRole('combobox', { name: 'Texture folder' }).selectOption('');
-  await expect(browser.getByRole('button')).toHaveCount(6);
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(6);
 
   // Clicking a texture selects it: footer shows the full path and source.
   await browser.getByRole('button', { name: /basic1_1/ }).click();
@@ -46,9 +46,9 @@ test('the texture browser lists, searches, filters and selects textures', async 
   // In use: nothing is in the document yet, so the list empties; after
   // unchecking, everything is back.
   await page.getByRole('checkbox', { name: 'In use' }).check();
-  await expect(browser.getByRole('button')).toHaveCount(0);
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'In use' }).uncheck();
-  await expect(browser.getByRole('button')).toHaveCount(6);
+  await expect(browser.locator('[data-testid=texture-cell]')).toHaveCount(6);
 
   // Thumbnails convert lazily through the real worker pipeline.
   await expect
@@ -118,4 +118,40 @@ test('clicking a texture tile applies it to the selected brush', async ({ page }
   // One undo restores the original texture on every face.
   await page.keyboard.press('Control+z');
   expect((await textureNames()).filter((name) => name === 'e1u1/basic1_1')).toHaveLength(0);
+});
+
+test('texture bookmarks store, select and clear slots (T375.6)', async ({ page }) => {
+  await openWithGame(page);
+  const browser = page.locator('[data-testid=texture-browser]');
+  const strip = page.locator('[data-testid=texture-bookmarks]');
+  await expect(strip).toBeVisible();
+  await expect(strip.locator('button')).toHaveCount(8);
+
+  // Pick a texture, then store it in slot 3 with Alt+3.
+  await browser.locator('[data-testid=texture-cell]', { hasText: 'basic1_1' }).first().click();
+  await expect(page.locator('[data-testid=texture-browser-footer]')).toContainText('e1u1/basic1_1');
+  await page.keyboard.press('Alt+3');
+  await expect(strip.locator('button').nth(2)).toHaveAttribute('title', /basic1_1/);
+
+  // Select a different texture, then press 3: the bookmark becomes current
+  // without applying (the footer follows the selection either way).
+  await browser.locator('[data-testid=texture-cell]', { hasText: 'basic1_2' }).first().click();
+  expect(
+    await page.evaluate(() =>
+      (window as never as { joole: { texture(): string } }).joole.texture(),
+    ),
+  ).toBe('e1u1/basic1_2');
+  await page.keyboard.press('3');
+  expect(
+    await page.evaluate(() =>
+      (window as never as { joole: { texture(): string } }).joole.texture(),
+    ),
+  ).toBe('e1u1/basic1_1');
+
+  // Ctrl+click on the slot clears it.
+  await strip
+    .locator('button')
+    .nth(2)
+    .click({ modifiers: ['Control'] });
+  await expect(strip.locator('button').nth(2)).toHaveAttribute('title', /empty/);
 });

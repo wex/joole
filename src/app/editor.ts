@@ -1,4 +1,4 @@
-import { analyzeBrush, SPHERE_SIDE_PRESETS } from '@core/geom/index';
+import { analyzeBrush, mat4Translation, SPHERE_SIDE_PRESETS } from '@core/geom/index';
 import { stepTextureFocus as stepFocus, textureFocus as resolveFocus } from './textureFocus';
 import {
   reparentNodePatch,
@@ -22,6 +22,8 @@ import {
 } from '@core/formats/index';
 import q2defText from '../game/q2/q2.def?raw';
 import { convertBrushesToEntityPatch } from './entities';
+import { createTransformCommand } from './transformCommands';
+import { PREFAB_LIBRARY } from './prefabLibrary';
 import {
   entityPanelState,
   renameEntityPropPatch,
@@ -95,6 +97,7 @@ import { createFlipCommand, createRotate90Command, mirrorSelectionPatch } from '
 import {
   BrushTool,
   ClipTool,
+  MirrorTool,
   SelectTool,
   TextureTool,
   VertexTool,
@@ -183,7 +186,16 @@ export type EditorEvent =
 
 export type EditorListener = (event: EditorEvent) => void;
 export type EditorToolMode =
-  'select' | 'brush' | 'clip' | 'vertex' | 'face' | 'texture' | 'entity' | 'rotate' | 'scale';
+  | 'select'
+  | 'brush'
+  | 'clip'
+  | 'mirror'
+  | 'vertex'
+  | 'face'
+  | 'texture'
+  | 'entity'
+  | 'rotate'
+  | 'scale';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -227,6 +239,7 @@ export class EditorApp {
   private readonly selectTool: SelectTool;
   private readonly brushTool: BrushTool;
   private readonly clipTool: ClipTool;
+  private readonly mirrorTool: MirrorTool;
   private readonly vertexTool: VertexTool;
   private readonly textureTool: TextureTool;
   private readonly entityTool: EntityTool;
@@ -266,6 +279,7 @@ export class EditorApp {
       () => this.groupPick,
       () => this.scopeId,
       (node) => this.entityVisualBounds(node),
+      () => this.rotationSnapDegrees,
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -274,6 +288,10 @@ export class EditorApp {
       () => this.insertionParent,
     );
     this.clipTool = new ClipTool(
+      () => this.document,
+      () => this.gridSize,
+    );
+    this.mirrorTool = new MirrorTool(
       () => this.document,
       () => this.gridSize,
     );
@@ -305,6 +323,7 @@ export class EditorApp {
     this.selectionManager.subscribe(() => {
       this.selectTool.setSelection(this.selectionManager.selection);
       this.clipTool.setSelection(this.selectionManager.selection);
+      this.mirrorTool.setSelection(this.selectionManager.selection);
       this.emit({ type: 'selection' });
     });
     this.log('info', 'Joole ready. Open a game folder and a map.');
@@ -345,6 +364,9 @@ export class EditorApp {
   get textureCount(): number {
     return this.textures;
   }
+
+  /** The rotation snap angle in degrees (T375.3); zero disables snapping. */
+  rotationSnapDegrees = 15;
 
   get gridSize(): number {
     return this.grid;
@@ -1089,6 +1111,53 @@ export class EditorApp {
     }
   }
 
+  /**
+   * Snaps the selection bounding box onto the nearest grid line (T375.5):
+   * `center` aligns the bbox centre in both of the view's axes, the edge
+   * modes align just that edge in its axis. The 3D view uses the top-view
+   * axes. One undo step; a no-op when already aligned.
+   */
+  alignSelection(
+    mode: 'center' | 'left' | 'right' | 'bottom' | 'top',
+    view: 'xy' | 'xz' | 'yz' | '3d' = 'xy',
+  ): boolean {
+    if (this.selection.size === 0) {
+      this.log('warning', 'Align needs a selection.');
+      return false;
+    }
+    const box = this.selectionBounds();
+    if (!box) return false;
+    const axes: [number, number] = view === 'xz' ? [0, 2] : view === 'yz' ? [1, 2] : [0, 1];
+    const grid = this.gridSize;
+    const delta: [number, number, number] = [0, 0, 0];
+    const snapDelta = (value: number): number => Math.round(value / grid) * grid - value;
+    if (mode === 'center') {
+      for (const axis of axes) {
+        const centre = (box.min[axis]! + box.max[axis]!) / 2;
+        delta[axis] = snapDelta(centre);
+      }
+    } else {
+      // left/bottom are the smaller edge of the first/second plane axis,
+      // right/top the larger — matching the screen orientation of the views.
+      const horizontal = mode === 'left' || mode === 'right';
+      const axis = horizontal ? axes[0]! : axes[1]!;
+      const useMax = mode === 'right' || mode === 'top';
+      const edge = useMax ? box.max[axis]! : box.min[axis]!;
+      delta[axis] = snapDelta(edge);
+    }
+    if (delta.every((v) => v === 0)) {
+      this.log('info', 'Selection is already aligned to the grid.');
+      return true;
+    }
+    this.executeCommand(
+      createTransformCommand(`Align ${mode}`, [...this.selection], mat4Translation(delta), {
+        textureLock: this.textureLock,
+      }),
+    );
+    this.log('ok', `Aligned the selection ${mode} to the grid.`);
+    return true;
+  }
+
   hollowSelection(direction: 'inward' | 'outward', thickness = 8): boolean {
     const result = hollowSelectionPatch(this.document, this.selection, direction, thickness);
     if (!result) {
@@ -1195,17 +1264,18 @@ export class EditorApp {
     return true;
   }
 
-  /** Lists the stored prefabs, newest first. */
+  /** Lists the stored prefabs, newest first, after the built-in library (T375.13). */
   async listPrefabs(): Promise<readonly { name: string; savedAt: number }[]> {
-    if (!this.prefabStore) return [];
+    const library = PREFAB_LIBRARY.map(({ name }) => ({ name, savedAt: 0 }));
+    if (!this.prefabStore) return library;
     const entries = await this.prefabStore.list();
-    return entries.map(({ name, savedAt }) => ({ name, savedAt }));
+    return [...library, ...entries.map(({ name, savedAt }) => ({ name, savedAt }))];
   }
 
   /** Inserts a prefab at the given world offset, as one undoable command. */
   async insertPrefab(name: string, offset: [number, number, number] = [0, 0, 0]): Promise<boolean> {
-    if (!this.prefabStore) return false;
-    const text = await this.prefabStore.load(name);
+    const libraryText = PREFAB_LIBRARY.find((prefab) => prefab.name === name)?.text ?? null;
+    const text = libraryText ?? (this.prefabStore ? await this.prefabStore.load(name) : null);
     if (!text) {
       this.log('warning', `Prefab ${name} is missing.`);
       return false;
@@ -1260,6 +1330,7 @@ export class EditorApp {
     this.selectTool.behavior = mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
+    this.mirrorTool.cancel();
     this.vertexTool.cancel();
     this.textureTool.cancel();
     this.entityTool.cancel();
@@ -1300,13 +1371,15 @@ export class EditorApp {
         ? this.brushTool
         : this.toolMode === 'clip'
           ? this.clipTool
-          : this.toolMode === 'vertex' || this.toolMode === 'face'
-            ? this.vertexTool
-            : this.toolMode === 'texture'
-              ? this.textureTool
-              : this.toolMode === 'entity'
-                ? this.entityTool
-                : this.selectTool;
+          : this.toolMode === 'mirror'
+            ? this.mirrorTool
+            : this.toolMode === 'vertex' || this.toolMode === 'face'
+              ? this.vertexTool
+              : this.toolMode === 'texture'
+                ? this.textureTool
+                : this.toolMode === 'entity'
+                  ? this.entityTool
+                  : this.selectTool;
     const output = tool.pointer(event);
     for (const command of output.commands) {
       try {
@@ -1332,12 +1405,34 @@ export class EditorApp {
 
   /** The Clip tool's persistent guide text for the viewport (T3.6). */
   clipGuideText(): string {
-    return this.clipTool.guideText();
+    return this.toolMode === 'mirror' ? this.mirrorTool.guideText() : this.clipTool.guideText();
   }
 
   /** Feeds Enter, Tab and Escape to the Clip tool without intercepting ordinary shortcuts. */
   clipKey(key: string): ToolOutput {
     const output = this.clipTool.key(key);
+    for (const command of output.commands) {
+      try {
+        this.executeCommand(command);
+      } catch (error) {
+        this.log('warning', error instanceof Error ? error.message : String(error));
+        break;
+      }
+    }
+    if (output.selection) {
+      this.setSelection(output.selection);
+    }
+    return output;
+  }
+
+  /** The Mirror tool's persistent guide text for the viewport (T375.9). */
+  mirrorGuideText(): string {
+    return this.mirrorTool.guideText();
+  }
+
+  /** Feeds Enter, Tab and Escape to the Mirror tool (T375.9). */
+  mirrorKey(key: string): ToolOutput {
+    const output = this.mirrorTool.key(key);
     for (const command of output.commands) {
       try {
         this.executeCommand(command);
@@ -1579,6 +1674,7 @@ export class EditorApp {
           contents: header.contents,
           value: header.value,
         });
+        this.recordAnimLink(name, header.animname);
       } catch {
         // An unreadable wal is treated as missing for attribute purposes.
       }
@@ -1593,6 +1689,52 @@ export class EditorApp {
     return (
       t.contents !== defaults.contents || t.flags !== defaults.flags || t.value !== defaults.value
     );
+  }
+
+  /** Texture animation chain links discovered from wal headers (T375.11). */
+  private readonly animLinksMap = new Map<string, string>();
+  private readonly animScanPending = new Set<string>();
+
+  private recordAnimLink(name: string, animname: string): void {
+    const next = animname.trim();
+    if (next && next !== name) {
+      this.animLinksMap.set(name, next);
+    }
+  }
+
+  /**
+   * The discovered texture animation chain links: name → next frame's name
+   * (T375.11). Chains build lazily as the in-use textures' headers are read;
+   * a partially discovered chain animates within its known links and
+   * converges as the rest arrive.
+   */
+  animLinks(): ReadonlyMap<string, string> {
+    return this.animLinksMap;
+  }
+
+  /**
+   * Starts loading the wal headers of the given textures for animation chain
+   * discovery, unless already known. Cheap no-op when everything is scanned.
+   */
+  scanAnimLinks(names: readonly string[]): void {
+    if (!this.vfs) return;
+    for (const name of names) {
+      if (this.animLinksMap.has(name) || this.animScanPending.has(name)) continue;
+      const hit = this.vfs.find(`textures/${name}.wal`);
+      if (!hit) continue;
+      this.animScanPending.add(name);
+      void hit.read().then((bytes) => {
+        try {
+          const header = readWalHeader(new Uint8Array(bytes));
+          this.recordAnimLink(name, header.animname);
+          if (this.animLinksMap.has(name)) {
+            this.emit({ type: 'game' });
+          }
+        } catch {
+          // Unreadable wal: no chain information.
+        }
+      });
+    }
   }
 
   /**
@@ -1614,6 +1756,7 @@ export class EditorApp {
           contents: header.contents,
           value: header.value,
         });
+        this.recordAnimLink(name, header.animname);
         this.emit({ type: 'game' });
       } catch {
         // An unreadable wal has no usable defaults; the panel hides the marker.

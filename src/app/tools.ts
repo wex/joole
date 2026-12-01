@@ -32,6 +32,7 @@ import { sizeAxes } from './sizeInput';
 import { clipSelectionPatch } from './csg';
 import { outermostGroupInScope } from './groups';
 import { clipPlaneFromPoints } from '@core/geom/csg';
+import { planeMirrorPatch } from './mirrorCommands';
 import { moveVertices } from '@core/geom/vertexEdit';
 import { createPointEntityPatch, entityOrigin } from './entities';
 import { extractWireframe } from '@core/geom/brush';
@@ -130,7 +131,7 @@ export type ToolPreview = BoxPreview;
 type Mode =
   | { kind: 'idle' }
   | { kind: 'box'; start: Vec3; view: PickAxis }
-  | { kind: 'move'; last: Vec3; view: ToolView; key: string }
+  | { kind: 'move'; last: Vec3; start: Vec3; view: ToolView; key: string }
   | {
       kind: 'rotate';
       last: Vec3;
@@ -610,6 +611,140 @@ export class ClipTool {
   }
 }
 
+type MirrorMode =
+  | { kind: 'idle' }
+  | { kind: 'first'; first: Vec3; current: Vec3; view: PickAxis }
+  | { kind: 'defined'; first: Vec3; second: Vec3; view: PickAxis; copy: boolean };
+
+/**
+ * The plane Mirror tool (T375.9): like the Clip tool, two clicks define the
+ * plane in a 2D view. Enter flips the selection across it in place, and Tab
+ * toggles the copy mode where the originals stay and mirrored copies appear.
+ */
+export class MirrorTool {
+  private mode: MirrorMode = { kind: 'idle' };
+  private selected = new Set<Id>();
+
+  constructor(
+    private readonly getDocument: () => Readonly<MapDocument>,
+    private readonly gridSize: () => number,
+  ) {}
+
+  setSelection(ids: Iterable<Id>): void {
+    this.selected = new Set(ids);
+  }
+
+  cancel(): void {
+    this.mode = { kind: 'idle' };
+  }
+
+  get copy(): boolean | null {
+    return this.mode.kind === 'defined' ? this.mode.copy : null;
+  }
+
+  private snapped(point: Vec3, view: PickAxis): Vec3 {
+    return snapAxes(point, planeAxes(view), this.gridSize());
+  }
+
+  private previewSegments(): PreviewSegment[] {
+    if (this.mode.kind === 'first') return [[this.mode.first, this.mode.current]];
+    if (this.mode.kind !== 'defined') return [];
+    // Mirroring is direction-agnostic, so the plane line alone is the preview.
+    return [[this.mode.first, this.mode.second]];
+  }
+
+  /** The persistent guide text of the current state, mirroring the Clip tool. */
+  guideText(): string {
+    if (this.mode.kind === 'idle') {
+      return 'Mirror: click the first plane point';
+    }
+    if (this.mode.kind === 'first') {
+      return 'Mirror: click the second plane point';
+    }
+    return this.mode.copy
+      ? 'Enter mirrors a copy across the plane · Tab flips in place · Esc cancels'
+      : 'Enter flips the selection across the plane · Tab mirrors a copy · Esc cancels';
+  }
+
+  private withGuide(out: ToolOutput): ToolOutput {
+    return { ...out, guide: this.guideText() };
+  }
+
+  pointer(event: ToolPointerEvent): ToolOutput {
+    if (event.view === '3d' || (event.type === 'down' && event.button !== 0)) {
+      return this.withGuide({ commands: [] });
+    }
+    const point = this.snapped(event.point, event.view);
+    if (event.type === 'down') {
+      if (this.mode.kind === 'first') {
+        const axes = planeAxes(this.mode.view);
+        const sameView = event.view === this.mode.view;
+        const separated =
+          sameView &&
+          Math.hypot(
+            point[axes[0]]! - this.mode.first[axes[0]]!,
+            point[axes[1]]! - this.mode.first[axes[1]]!,
+          ) > 0;
+        if (separated) {
+          this.mode = {
+            kind: 'defined',
+            first: this.mode.first,
+            second: point,
+            view: this.mode.view,
+            copy: false,
+          };
+        }
+      } else {
+        this.mode = { kind: 'first', first: point, current: point, view: event.view };
+      }
+    } else if (
+      event.type === 'move' &&
+      this.mode.kind === 'first' &&
+      event.view === this.mode.view
+    ) {
+      this.mode = { ...this.mode, current: point };
+    } else if (event.type === 'up') {
+      // Click-click like the Clip tool; mouse-up only preserves state.
+    }
+    return this.withGuide({ commands: [], preview: this.previewSegments() });
+  }
+
+  key(key: string): ToolOutput {
+    if (key === 'Escape') {
+      this.cancel();
+      return this.withGuide({ commands: [], preview: [] });
+    }
+    if (this.mode.kind !== 'defined') {
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
+    if (key === 'Tab') {
+      this.mode = { ...this.mode, copy: !this.mode.copy };
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
+    if (key !== 'Enter') {
+      return this.withGuide({ commands: [], preview: this.previewSegments() });
+    }
+    const plane = clipPlaneFromPoints(this.mode.first, this.mode.second, this.mode.view);
+    if (!plane) return this.withGuide({ commands: [], preview: this.previewSegments() });
+    // A point on the plane: n is unit and d = dot(point, n), so first works directly.
+    const copy = this.mode.copy;
+    const result = planeMirrorPatch(
+      this.getDocument(),
+      this.selected,
+      this.mode.first,
+      plane.n,
+      copy,
+    );
+    if (!result) return this.withGuide({ commands: [], preview: this.previewSegments() });
+    this.cancel();
+    return this.withGuide({
+      commands: [{ label: copy ? 'Mirror copy' : 'Mirror flip', run: () => result.patch }],
+      selection: new Set(result.ids),
+      preview: [],
+    });
+  }
+}
+
 export type VertexSubmode = 'vertex' | 'edge' | 'face';
 
 type VertexDrag = {
@@ -1026,6 +1161,7 @@ export class SelectTool {
     private readonly groupPick: () => boolean = () => false,
     private readonly scope: () => Id | null = () => null,
     private readonly entityLocalBounds: EntityLocalBoundsProvider = defaultEntityLocalBounds,
+    private readonly rotationSnap: () => number = () => 15,
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -1316,7 +1452,7 @@ export class SelectTool {
         // The hidden Select-tool gesture shares the rotate implementation.
         if (event.view !== '3d') rotateBox();
       } else {
-        this.mode = { kind: 'move', last: event.point, view: event.view, key };
+        this.mode = { kind: 'move', last: event.point, start: event.point, view: event.view, key };
       }
     }
     return {
@@ -1476,9 +1612,20 @@ export class SelectTool {
     if (this.mode.kind === 'move') {
       const axes = planeAxes(this.mode.view);
       const grid = this.gridSize();
+      // Shift constrains the drag to the dominant axis of the total
+      // displacement from the drag origin (T375.4): the axis of larger
+      // movement wins and the other contributes nothing while Shift is held.
+      let constrained: (typeof axes)[number] | null = null;
+      if (event.shift) {
+        const [a, b] = axes;
+        const da = Math.abs(event.point[a]! - this.mode.start[a]!);
+        const db = Math.abs(event.point[b]! - this.mode.start[b]!);
+        constrained = da >= db ? a : b;
+      }
       const delta: Vec3 = [0, 0, 0];
       let nonzero = false;
       for (const axis of axes) {
+        if (constrained !== null && axis !== constrained) continue;
         const amount = snap(event.point[axis]! - this.mode.last[axis]!, grid);
         delta[axis] = amount;
         nonzero ||= amount !== 0;
@@ -1523,7 +1670,10 @@ export class SelectTool {
       // add up instead of snapping back to zero and long drags do not drift.
       // Alt disables snapping for the event.
       this.mode.raw += frame;
-      const target = event.alt ? this.mode.raw : Math.round(this.mode.raw / 15) * 15;
+      // The snap angle is configurable (T375.3); zero disables snapping.
+      const snap = this.rotationSnap();
+      const target =
+        event.alt || snap <= 0 ? this.mode.raw : Math.round(this.mode.raw / snap) * snap;
       const degrees = target - this.mode.applied;
       if (Math.abs(degrees) < 1e-9) {
         return { commands: [] };

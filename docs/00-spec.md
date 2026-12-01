@@ -583,6 +583,23 @@ The implementation proceeds in five phases. Each phase ends with a usable versio
 - **Clip tool keeps its model and gains feedback (28.11.2026):** two grid-snapped points define the plane, Tab cycles front/back/both, Enter applies, Escape cancels. The preview draws a direction arrow (double-headed for both) and a persistent viewport guide explains the current step in arrow-side language rather than internal front/back terms (T3.6).
 - **Fly-mode vertical movement (28.11.2026):** in pointer-lock fly mode Space moves the camera up and Ctrl down in world Z, continuous while held, normalized with the other axes; outside fly mode Space keeps its frame-selection meaning (T3.7).
 
+**Decisions 30.11.2026 (phase 3.75 scope):**
+
+- **Movement constraints are transient (30.11.2026, owner decision):** axis-constrained dragging engages by holding Shift during a drag and locking to the dominant axis — no modal lock modes like qoole's Edit-menu locks.
+- **Animated textures behind a setting, default on (30.11.2026, owner decision):** wal animation chains cycle in the 3D view. The draw-on-change frame loop is kept: a low-frequency ticker invalidates views only when an animated texture is visible, and the setting disables the ticker entirely.
+- **Orbit navigation is additional (30.11.2026, owner decision):** the 3D camera gains orbit-around-focus movement alongside the free camera and fly mode; nothing existing is rebound.
+- **The prefab library is original content (30.11.2026, owner decision):** a starter library is built in Joole itself because the qoole CD prefabs have unclear redistribution licensing. No qoole content ships.
+- **Qoole's Set Mark alignment pivot dropped (30.11.2026):** align-to-grid snaps the selection bbox center or edges to the nearest grid line; the custom mark pivot is the 5% case and is not ported.
+- **View depth keys diverge from qoole (30.11.2026):** qoole used `[`/`]` for view depth but Joole uses them for grid size; depth adjusts with `,`/`.`.
+- **Fly-key rebinding is fly-only (30.11.2026):** the six fly movement keys are rebindable in settings; a general keybinding system is out of scope.
+- **Hollow thickness is a plain setting (30.11.2026):** qoole's ask-every-time prompt is not ported; the configured thickness applies.
+
+**Implementation verifications 30.11.2026 (phase 3.75):**
+
+- **Q2 texture animation rate is 2 fps (30.11.2026, `ext/Quake-2/ref_gl/gl_rsurf.c`):** brush entities and the world animate texture chains with `ent.frame = (int)(r_newrefdef.time*2)` and `R_TextureAnimation` steps frame % numframes links from each face's own texinfo entry point — so faces using different chain members are phase-shifted by design, and Joole's per-entry resolution matches. The chain is circular in valid content; partially discovered chains animate within their known links.
+- **Orbit is a gesture, not a camera mode (30.11.2026):** right-drag in the 3D view — deliberately unused since T1.4 — orbits around the selection centre or the content bounds at the current distance, floored at 32 units. No mode switch or focus-point state exists.
+- **Plane-mirror entity yaw (30.11.2026):** for vertical planes the `angle` key reflects across the plane's horizontal trace direction φ as θ′ = 2φ − θ, the exact 2D reflection. Non-vertical planes leave angles unchanged — Quake cannot represent mirrored models, so facing is the only meaningful approximation, matching qoole's conservative entity handling.
+
 **Decisions 29.11.2026 (phase 3.5 scope):**
 
 - **Ctrl+Y redo item dropped (29.11.2026):** the phase-3.5 TODO item was verified obsolete — Ctrl+Y has worked as a redo shortcut alongside Ctrl+Shift+Z since phase 2. No code change.

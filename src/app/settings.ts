@@ -30,6 +30,27 @@ export interface EditorSettings {
   readonly theme: 'dark' | 'light';
   /** The 3D wheel step in units per notch (T1.15). */
   readonly wheelStep: number;
+  /** The wall thickness hollow operations use, in units (T375.2). */
+  readonly hollowThickness: number;
+  /** The rotation snap angle in degrees; zero disables snapping (T375.3). */
+  readonly rotationSnap: number;
+  /** Point-entity wireframes render in the views (T375.7). */
+  readonly showEntities: boolean;
+  /** Texture bookmark slots 1–8; an empty string is an empty slot (T375.6). */
+  readonly textureBookmarks: readonly string[];
+  /** Fly-mode movement speed in units per second (T375.10). */
+  readonly flySpeed: number;
+  /** Texture chains animate in the 3D view at the Q2 engine's 2 fps (T375.11). */
+  readonly animatedTextures: boolean;
+  /** The fly-mode key bindings as lowercased KeyboardEvent.key values (T375.10). */
+  readonly flyKeys: {
+    readonly forward: string;
+    readonly back: string;
+    readonly left: string;
+    readonly right: string;
+    readonly up: string;
+    readonly down: string;
+  };
   /** The mouse-look sensitivity in degrees per pixel (T1.15). */
   readonly mouseLookSensitivity: number;
   /** The tool overlay is visible (T1.16). */
@@ -72,6 +93,13 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   showToolOverlay: true,
   groupCsgResults: true,
   handleSize: 14,
+  hollowThickness: 8,
+  rotationSnap: 15,
+  showEntities: true,
+  textureBookmarks: ['', '', '', '', '', '', '', ''],
+  flySpeed: 256,
+  animatedTextures: true,
+  flyKeys: { forward: 'w', back: 's', left: 'a', right: 'd', up: ' ', down: 'control' },
   toolbarScale: 1,
   texturePreview: true,
   bottomCollapsed: true,
@@ -113,6 +141,19 @@ const checks: Record<string, (value: unknown) => boolean> = {
   showToolOverlay: (value) => typeof value === 'boolean',
   groupCsgResults: (value) => typeof value === 'boolean',
   handleSize: num(7, 28),
+  hollowThickness: num(1, 64),
+  rotationSnap: num(0, 180),
+  showEntities: (value) => typeof value === 'boolean',
+  textureBookmarks: (value) =>
+    Array.isArray(value) && value.length <= 8 && value.every((entry) => typeof entry === 'string'),
+  flySpeed: num(16, 4096),
+  animatedTextures: (value) => typeof value === 'boolean',
+  flyKeys: (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    ['forward', 'back', 'left', 'right', 'up', 'down'].every(
+      (action) => typeof (value as Record<string, unknown>)[action] === 'string',
+    ),
   toolbarScale: num(1, 3),
   texturePreview: (value) => typeof value === 'boolean',
   layout: (value) => !!value && typeof value === 'object',

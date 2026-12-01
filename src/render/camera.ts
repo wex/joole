@@ -11,6 +11,8 @@ export interface OrthoCamera {
   readonly kind: 'ortho';
   readonly axis: OrthoAxis;
   readonly center: Vec3;
+  /** Half the depth slab in world units along the view axis (T375.8); undefined is unlimited. */
+  readonly depth?: number;
   /** Device pixels per world unit. */
   readonly zoom: number;
 }
@@ -99,7 +101,7 @@ export function viewProjection(camera: Camera, width: number, height: number): M
     const view = viewMatrix(camera.center, right, up, forward);
     const sx = (2 * camera.zoom) / w;
     const sy = (2 * camera.zoom) / h;
-    const sz = -1 / ORTHO_DEPTH;
+    const sz = -1 / (camera.depth ?? ORTHO_DEPTH);
     const projection: Mat4 = [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1];
     return mat4Multiply(projection, view);
   }

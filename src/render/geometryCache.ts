@@ -209,6 +209,9 @@ export interface NodeRecord {
  * rebuilds only the nodes it touches.
  */
 export class GeometryCache {
+  /** Point entities contribute line geometry (T375.7); the records stay for picking. */
+  showEntities = true;
+
   readonly batches = new Map<string, FaceBatch>();
   readonly records = new Map<Id, NodeRecord>();
   readonly lines: GpuStore;
@@ -838,7 +841,11 @@ export class GeometryCache {
     }
     const arrow = this.entityAngleArrow(node.props, origin, box);
     const segments = arrow ? [...edges, ...arrow] : edges;
-    this.lines.write(node.id, writeLines(segments, index), segments.length);
+    // Hidden entities (T375.7) keep their cache record — picking and state
+    // stay consistent — but contribute no line geometry.
+    if (this.showEntities) {
+      this.lines.write(node.id, writeLines(segments, index), segments.length);
+    }
     this.records.set(node.id, { kind: 'entity', index, aabb: box, batchKeys: [] });
     this.setState(index, 'entity', this.selected.has(node.id), false, this.editing.has(node.id));
     this.setEntityColor(index, this.entityColorOf(node));

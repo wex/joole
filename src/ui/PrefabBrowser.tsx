@@ -82,18 +82,20 @@ export function PrefabBrowser(props: PrefabBrowserProps) {
             >
               +
             </button>
-            <button
-              type="button"
-              class={styles.flagButton}
-              title="Delete the prefab"
-              data-testid={`prefab-delete-${entry.name}`}
-              onClick={async () => {
-                await app.deletePrefab(entry.name);
-                await refresh();
-              }}
-            >
-              ×
-            </button>
+            <Show when={!entry.name.startsWith('library/')}>
+              <button
+                type="button"
+                class={styles.flagButton}
+                title="Delete the prefab"
+                data-testid={`prefab-delete-${entry.name}`}
+                onClick={async () => {
+                  await app.deletePrefab(entry.name);
+                  await refresh();
+                }}
+              >
+                ×
+              </button>
+            </Show>
           </div>
         )}
       </For>
