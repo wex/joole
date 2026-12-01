@@ -210,6 +210,10 @@ export function EditorShell(props: EditorShellProps) {
   const [compileLighting, setCompileLighting] = createSignal<'off' | 'normal' | 'final'>('normal');
   const [compiling, setCompiling] = createSignal(app.isCompiling);
   const [compileStage, setCompileStage] = createSignal<string | null>(app.compileStage);
+  const startCompile = () => {
+    setCompileMenuOpen(false);
+    void app.compileMap({ vis: compileVis(), lighting: compileLighting() });
+  };
   const [bottomTab, setBottomTab] = createSignal<BottomTab>(
     untrack(workspaceLayout).bottomActiveTab,
   );
@@ -872,7 +876,13 @@ export function EditorShell(props: EditorShellProps) {
       return true;
     };
 
+    const viewportOverlayTarget = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-viewport-overlay]') !== null;
+
     const pointerDown = (event: PointerEvent) => {
+      if (viewportOverlayTarget(event.target)) {
+        return;
+      }
       const hit = hitView(event.clientX, event.clientY);
       if (!hit) {
         return;
@@ -1694,61 +1704,6 @@ export function EditorShell(props: EditorShellProps) {
         onTool={(tool) => app.setToolMode(tool)}
         onBrushPrimitive={(kind, sides) => app.setBrushPrimitive(kind, sides)}
       />
-      <Show when={compileMenuOpen()}>
-        <div class={styles.compileMenu} role="menu" aria-label="Compile options">
-          <label class={styles.compileOption}>
-            VIS
-            <select
-              data-testid="compile-vis"
-              value={compileVis()}
-              onChange={(event) =>
-                setCompileVis(event.currentTarget.value as 'off' | 'fast' | 'full')
-              }
-            >
-              <option value="off">Off</option>
-              <option value="fast">Fast</option>
-              <option value="full">Full</option>
-            </select>
-          </label>
-          <label class={styles.compileOption}>
-            Lighting
-            <select
-              data-testid="compile-lighting"
-              value={compileLighting()}
-              onChange={(event) =>
-                setCompileLighting(event.currentTarget.value as 'off' | 'normal' | 'final')
-              }
-            >
-              <option value="off">Off</option>
-              <option value="normal">Normal</option>
-              <option value="final">Final</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            role="menuitem"
-            class={styles.contextMenuItem}
-            data-testid="compile-start"
-            disabled={compiling()}
-            onClick={() => {
-              setCompileMenuOpen(false);
-              void app.compileMap({ vis: compileVis(), lighting: compileLighting() });
-            }}
-          >
-            Compile
-          </button>
-        </div>
-      </Show>
-      <Show when={compiling()}>
-        <div class={styles.compileStatus} data-testid="compile-status">
-          <span class={styles.compileSpinner} aria-hidden="true" />
-          <span>Compiling: {compileStage() ?? 'preparing'}</span>
-          <button type="button" data-testid="compile-cancel" onClick={() => app.cancelCompile()}>
-            Cancel
-          </button>
-        </div>
-      </Show>
-
       <div
         class={[styles.main, { [styles.mainNoRightDock!]: !workspaceLayout().rightDockVisible }]}
         ref={(el) => (mainElement = el)}
@@ -1804,6 +1759,67 @@ export function EditorShell(props: EditorShellProps) {
               }
             }}
           >
+            <Show when={compileMenuOpen()}>
+              <div
+                class={styles.compileMenu}
+                role="menu"
+                aria-label="Compile options"
+                data-viewport-overlay
+              >
+                <label class={styles.compileOption}>
+                  VIS
+                  <select
+                    data-testid="compile-vis"
+                    value={compileVis()}
+                    onChange={(event) =>
+                      setCompileVis(event.currentTarget.value as 'off' | 'fast' | 'full')
+                    }
+                  >
+                    <option value="off">Off</option>
+                    <option value="fast">Fast</option>
+                    <option value="full">Full</option>
+                  </select>
+                </label>
+                <label class={styles.compileOption}>
+                  Lighting
+                  <select
+                    data-testid="compile-lighting"
+                    value={compileLighting()}
+                    onChange={(event) =>
+                      setCompileLighting(event.currentTarget.value as 'off' | 'normal' | 'final')
+                    }
+                  >
+                    <option value="off">Off</option>
+                    <option value="normal">Normal</option>
+                    <option value="final">Final</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class={styles.contextMenuItem}
+                  data-testid="compile-start"
+                  disabled={compiling()}
+                  onClick={() => startCompile()}
+                >
+                  Compile
+                </button>
+              </div>
+            </Show>
+            <Show when={compiling()}>
+              <div class={styles.compileStatus} data-testid="compile-status" data-viewport-overlay>
+                <span class={styles.compileSpinner} aria-hidden="true" />
+                <span>Compiling: {compileStage() ?? 'preparing'}</span>
+                <button
+                  type="button"
+                  data-testid="compile-cancel"
+                  onClick={() => app.cancelCompile()}
+                >
+                  Cancel
+                </button>
+              </div>
+            </Show>
+
             <div class={styles.titleLayer} aria-hidden="false">
               <For each={VIEW_ORDER}>
                 {(view) => (

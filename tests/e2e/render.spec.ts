@@ -43,6 +43,18 @@ test.describe('renderer screenshots', () => {
   }
 });
 
+test('the face highlight stays above selection after geometry rebuilds (T39.2)', async ({
+  page,
+}) => {
+  await open(page, 'max=top&faces=selected');
+  await page.evaluate(() => window.jooleRender!.refreshFirstBrush());
+  const { decodePng, countColor } = await import('./png');
+  const img = decodePng(await page.locator('#views').screenshot());
+  const full = { x: 0, y: 0, width: img.width, height: img.height };
+  const yellow = countColor(img, full, (r, g, b) => r > 200 && g > 150 && b < 100);
+  expect(yellow).toBeGreaterThan(10);
+});
+
 test('a texture arrives in the renderer through the texture worker', async ({ page }) => {
   await open(page, 'mode=textured&max=3d');
   const stats = await page.evaluate(() => window.jooleRender!.stats());

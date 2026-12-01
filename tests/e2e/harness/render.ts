@@ -77,6 +77,9 @@ if (faceHighlight) {
       const polygon = analysis.polygons[0] ?? [];
       if (polygon.length >= 3) {
         renderer.setFaceHighlight([polygon]);
+        if (faceHighlight === 'selected') {
+          renderer.setSelection([node.id]);
+        }
       }
       break;
     }
@@ -105,6 +108,7 @@ declare global {
       whenIdle: () => Promise<void>;
       removeFirstBrush: (groupId: string) => Promise<void>;
       undo: () => Promise<void>;
+      refreshFirstBrush: () => Promise<void>;
     };
   }
 }
@@ -147,6 +151,15 @@ window.jooleRender = {
   undo: async () => {
     apply(invertPatch(lastPatch!));
     await renderer.whenIdle();
+  },
+  refreshFirstBrush: async () => {
+    for (const node of doc.nodes.values()) {
+      if (node.kind === 'brush') {
+        renderer.refreshNode(node.id);
+        await renderer.whenIdle();
+        return;
+      }
+    }
   },
 };
 

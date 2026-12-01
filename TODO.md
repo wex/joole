@@ -114,9 +114,14 @@ List of items to implement or fix:
 - Phase 3.8: BSP import (work order `docs/50-build9.md`)
   - [x] Open standard Quake 2 IBSP38 `.bsp` files through Open Map as explicitly lossy recovered editable documents
 
+- Phase 3.9: UI bugs and v2.0 (work order `docs/50-build10.md`)
+  - [x] T39.1 Toolbar scale layout: scaling the toolbar scales the shell row too, the views never slide underneath it, and oversized toolbars scroll horizontally instead of clipping controls
+  - [x] T39.2 Highlight layering: the yellow highlight wins over red selection outlines where they overlap, including selected entity geometry, in every view and render mode
+  - [x] T39.3 v2.0 documentation sweep: the manual, spec, README and `RELEASES.md` are accurate for phases 2–3.9, stale limitations are removed, and the v1.5.0/v2.0.0 release history is complete
+  - [ ] T39.4 v2.0 release candidate: bump `package.json` to `2.0.0`, close the production-smoke compile coverage gap, and pass the release verification matrix
+  - [ ] T39.5 v2.0 launch: merge, verify the Cloudflare production deployment with `pnpm e2e:production`, tag `v2.0.0`, and publish the GitHub release
+
 - Phase 4: Entities
-  - Toolbar size does not rescale the UI - components below toolbar stay behind toolbar
-  - When rendering yellow highlight for selected entities, the highlight is drawn behind the selection color (red)
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)

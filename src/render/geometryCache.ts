@@ -215,6 +215,7 @@ export class GeometryCache {
   readonly batches = new Map<string, FaceBatch>();
   readonly records = new Map<Id, NodeRecord>();
   readonly lines: GpuStore;
+  readonly faceLines: GpuStore;
   private readonly cornerBuffer: WebGLBuffer;
   private readonly stateTexture: WebGLTexture;
   /** RGBA per node index: R flags, GBA the class colour for entities. */
@@ -281,6 +282,7 @@ export class GeometryCache {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     this.lines = new GpuStore(gl, LINE_STRIDE, (buffer) => this.bindLineAttributes(buffer));
+    this.faceLines = new GpuStore(gl, LINE_STRIDE, (buffer) => this.bindLineAttributes(buffer));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.handleCornerBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     this.handles = new GpuStore(gl, HANDLE_STRIDE, (buffer) => this.bindHandleAttributes(buffer));
@@ -525,9 +527,9 @@ export class GeometryCache {
       }
     }
     if (segments.length === 0) {
-      this.lines.remove('__overlayFaces');
+      this.faceLines.remove('__overlayFaces');
     } else {
-      this.lines.write(
+      this.faceLines.write(
         '__overlayFaces',
         writeLines(segments, this.faceHighlightIndex),
         segments.length,
@@ -718,6 +720,7 @@ export class GeometryCache {
     this.batches.clear();
     this.records.clear();
     this.lines.dispose();
+    this.faceLines.dispose();
     this.gl.deleteBuffer(this.cornerBuffer);
     this.gl.deleteTexture(this.stateTexture);
   }

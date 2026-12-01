@@ -2,7 +2,7 @@
   display: grid;
   height: 100vh;
   min-height: 0;
-  grid-template-rows: var(--size-toolbar) minmax(0, 1fr);
+  grid-template-rows: max-content minmax(0, 1fr);
   background: var(--surface-0);
   color: var(--ink);
   font: var(--text-ui-body);
@@ -249,8 +249,8 @@
 
 .compileMenu {
   position: absolute;
-  top: 40px;
-  right: 8px;
+  top: var(--space-sm);
+  right: var(--space-md);
   z-index: 30;
   display: flex;
   flex-direction: column;
@@ -336,8 +336,8 @@
 
 .compileStatus {
   position: absolute;
-  top: 42px;
-  right: 8px;
+  top: var(--space-md);
+  right: var(--space-md);
   z-index: 29;
   display: flex;
   align-items: center;
