@@ -873,9 +873,8 @@ Quake texture axes cannot represent every transformed orientation exactly. A war
 
 ### Current UI gaps to be aware of
 
-- `Ctrl+H` and `Ctrl+L` are reserved but currently do not invoke hide/lock commands.
 - Entity placement is intended for orthographic views; 3D placement does not project onto a ground plane.
-- There is no group rename field in the current Tree UI.
-- The File menu has no **New** command. An empty document exists when the editor starts; reloading the page is the only way to return to a truly empty document, subject to the autosave recovery prompt.
+- Entities preview as wireframe models in the 3D view; the textured md2 skins are not drawn yet.
+- Qoole's vertex insertion has no equivalent: brushes are plane intersections here, so a vertex can be removed (Ctrl+click in vertex mode) but not added on an edge or face. Use Clip or CSG to add detail instead.
 
 These are implementation limitations, not intentional format restrictions. They do not affect the validity of saved `.joole.json` projects or exported `.map` files.

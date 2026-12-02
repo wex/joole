@@ -129,82 +129,84 @@ List of items to implement or fix:
 
 - Phase 5: New features (work order `docs/50-build12.md`; from the qoole 99 source, the qoole 2.50 CD and other editors; gap analysis of 01.12.2026)
   - Files and documents
-    - [ ] File → New and Close: return to an empty document without reloading the page
-    - [ ] Save As: save the project under a new name
-    - [ ] Recent files list in the File menu (`projectStore.ts` already writes `recent.json`, nothing reads it)
-    - [ ] Unsaved-changes prompt before the document is replaced (qoole: Unsaved Query) — verify the current behavior first
+    - [x] File → New and Close: return to an empty document without reloading the page (T5.2, phase 5)
+    - [x] Save As: save the project under a new name (T5.3, phase 5)
+    - [x] Recent files list in the File menu (`projectStore.ts` already writes `recent.json`, nothing reads it) (T5.4, phase 5)
+    - [x] Unsaved-changes prompt before the document is replaced (qoole: Unsaved Query) — verify the current behavior first (T5.2, phase 5)
     - [L] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
     - [L] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
   - Views and navigation
-    - [ ] 3D render style switch: wireframe / flat / textured (the renderer has `setMode3d`, the UI never calls it; qoole: F5–F7)
+    - [x] 3D render style switch: wireframe / flat / textured (the renderer has `setMode3d`, the UI never calls it; qoole: F5–F7) (T5.7, phase 5)
     - [L] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
-    - [ ] Focus Origin: centre all views on the origin or the current scope (qoole: Home)
-    - [ ] Keyboard view control: arrow keys scroll the view, keys zoom in and out
+    - [x] Focus Origin: centre all views on the origin or the current scope (qoole: Home) (T5.8, phase 5)
+    - [x] Keyboard view control: arrow keys scroll the view, keys zoom in and out (T5.9, phase 5)
     - [L] Extra view windows beyond the four-view grid (qoole: View → New View)
-    - [ ] 3D crosshair marking the edit focus point
-    - [ ] Invert mouse for fly mode and orbit
-    - [ ] Brush info / coord info toggles and real vs scope-relative coordinates
-    - [ ] Camera bookmarks (qoole 2.50: Add camera)
+    - [x] 3D crosshair marking the edit focus point (T5.10, phase 5)
+    - [x] Invert mouse for fly mode and orbit (T5.10, phase 5)
+    - [x] Brush info / coord info toggles and real vs scope-relative coordinates (T5.11, phase 5)
+    - [x] Camera bookmarks (qoole 2.50: Add camera) (T5.12, phase 5)
     - [L] Screenshot of a view
   - Grid and snapping
-    - [ ] Snap on/off toggle
-    - [ ] Alt suppresses grid snap during move, scale and vertex/edge/face drags (joole: rotation only)
-    - [ ] Snap size separate from the displayed grid size
-    - [ ] Thick grid line every N lines, configurable, and a grid-lines on/off toggle
+    - [x] Snap on/off toggle (T5.13, phase 5)
+    - [x] Alt suppresses grid snap during move, scale and vertex/edge/face drags (joole: rotation only) (T5.13, phase 5)
+    - [x] Snap size separate from the displayed grid size (T5.14, phase 5)
+    - [x] Thick grid line every N lines, configurable, and a grid-lines on/off toggle (T5.15, phase 5)
   - Editing
-    - [ ] Ctrl+drag copies and moves the selection — conflicts with the current Ctrl+drag rotate, needs a decision
-    - [ ] Reverse pick-cycle modifier (qoole: Alt reverses the cycle)
-    - [ ] Paste at the view centre instead of the original coordinates
-    - [ ] Undo levels setting
-    - [ ] CSG Subtract limited to the active group scope
+    - [x] Ctrl+drag copies and moves the selection — conflicts with the current Ctrl+drag rotate, needs a decision (T5.17, phase 5)
+    - [x] Reverse pick-cycle modifier (qoole: Alt reverses the cycle) (T5.16, phase 5)
+    - [x] Paste at the view centre instead of the original coordinates (T5.16, phase 5)
+    - [x] Undo levels setting (T5.6, phase 5)
+    - [x] CSG Subtract limited to the active group scope (T5.19, phase 5)
   - Groups, tree and scope
-    - [ ] Rename groups and objects in the tree, with an optional name prompt when grouping
-    - [ ] Tree context menu: Rename, Cut, Copy, Delete, Group, Ungroup
-    - [ ] Tree sort: by name, X, Y or Z position
-    - [ ] Tree drag-copy alongside drag-move
-    - [ ] Scope up/down from the keyboard, with optional auto-centre on scope entry
-    - [ ] Setting to hide everything outside the scope instead of dimming it
-    - [ ] Working hide/lock shortcuts (`Ctrl+H`/`Ctrl+L` are mapped but do nothing) and hide/lock for single brushes and entities, not only groups
+    - [x] Rename groups and objects in the tree, with an optional name prompt when grouping (T5.21, phase 5)
+    - [x] Tree context menu: Rename, Cut, Copy, Delete, Group, Ungroup (T5.23, phase 5)
+    - [x] Tree sort: by name, X, Y or Z position (T5.24, phase 5)
+    - [x] Tree drag-copy alongside drag-move (T5.23, phase 5)
+    - [x] Scope up/down from the keyboard, with optional auto-centre on scope entry (T5.25, phase 5)
+    - [x] Setting to hide everything outside the scope instead of dimming it (T5.25, phase 5)
+    - [x] Working hide/lock shortcuts (`Ctrl+H`/`Ctrl+L` are mapped but do nothing) and hide/lock for single brushes and entities, not only groups (T5.22, phase 5)
   - Textures
-    - [ ] Find and replace texture across the selection or the map (qoole: `QTexRep`)
-    - [ ] Custom texture lists: named, user-curated sets (qoole: Texture Manager)
-    - [ ] Stepper buttons next to the offset, scale and rotation fields
-    - [ ] Texture browser context menu with Apply and details
-    - [ ] Bookmark save/load to a file
-    - [ ] Face picking in the 2D views
-    - [ ] Monster and Corpse contents flags in the contents checkboxes
+    - [x] Find and replace texture across the selection or the map (qoole: `QTexRep`) (T5.29, phase 5)
+    - [x] Custom texture lists: named, user-curated sets (qoole: Texture Manager) (T5.31, phase 5)
+    - [x] Stepper buttons next to the offset, scale and rotation fields (T5.30, phase 5)
+    - [x] Texture browser context menu with Apply and details (T5.30, phase 5)
+    - [x] Bookmark save/load to a file (T5.31, phase 5)
+    - [x] Face picking in the 2D views (T5.32, phase 5)
+    - [x] Monster and Corpse contents flags in the contents checkboxes (T5.33, phase 5 — verified as runtime-only in the engine sources and deliberately kept out of the brush UI, spec decision 08.12.2026)
   - Prefabs
-    - [ ] Prefabs containing entities and group structure (joole: brushes only)
-    - [ ] Prefab 3D preview before inserting
-    - [ ] Prefab folders and importing external `.map`/`.qle` files into the library
+    - [x] Prefabs containing entities and group structure (joole: brushes only) (T5.37, phase 5)
+    - [x] Prefab 3D preview before inserting (T5.39, phase 5)
+    - [x] Prefab folders and importing external `.map`/`.qle` files into the library (T5.38, phase 5)
   - Entities and properties
-    - [ ] Object statistics for the selection: object count, position, dimensions, brush and entity counts
-    - [ ] File info: file name, last modified
+    - [x] Object statistics for the selection: object count, position, dimensions, brush and entity counts (T5.27, phase 5)
+    - [x] File info: file name, last modified (T5.27, phase 5)
     - Per-mod entity sets, entity clipboard operations and entity angle rewriting on rotation are in Phase X
   - Compile
-    - [ ] Custom parameters per compile tool
-    - [ ] Compile-error help: explain known qbsp3/qvis3/qrad3 errors from the log
-    - [ ] Log context menu: Copy and Clear
+    - [x] Custom parameters per compile tool (T5.43, phase 5)
+    - [x] Compile-error help: explain known qbsp3/qvis3/qrad3 errors from the log (T5.45, phase 5)
+    - [x] Log context menu: Copy and Clear (T5.44, phase 5)
   - From other editors: high value
-    - [ ] Map problem checker: missing `info_player_start`, unmatched `target`/`targetname`, missing textures, invalid or tiny brushes, off-grid vertices, duplicate brushes, Q2 limits — with click-to-select
-    - [ ] Display filters: hide by category (clip, hint/skip, detail, liquids, sky, triggers, entity class)
-    - [ ] Select by criteria: select all, invert, by texture, by classname, touching or inside the selection
-    - [ ] Copy/paste texture alignment face to face, and align a texture across adjacent faces
-    - [ ] Make detail / make structural commands and a detail tint
-    - [ ] Rebindable shortcuts for every command, plus a command palette
-    - [ ] Arrow-key nudge of the selection by one grid step
-    - [ ] Package export: zip or `.pak` with the `.bsp` and custom assets
+    - [x] Map problem checker: missing `info_player_start`, unmatched `target`/`targetname`, missing textures, invalid or tiny brushes, off-grid vertices, duplicate brushes, Q2 limits — with click-to-select (T5.47, phase 5)
+    - [x] Display filters: hide by category (clip, hint/skip, detail, liquids, sky, triggers, entity class) (T5.26, phase 5)
+    - [x] Select by criteria: select all, invert, by texture, by classname, touching or inside the selection (T5.20, phase 5)
+    - [x] Copy/paste texture alignment face to face, and align a texture across adjacent faces (T5.34, phase 5)
+    - [x] Make detail / make structural commands and a detail tint (T5.35, phase 5)
+    - [x] Rebindable shortcuts for every command, plus a command palette (T5.1, phase 5)
+    - [x] Arrow-key nudge of the selection by one grid step (T5.18, phase 5)
+    - [x] Package export: zip or `.pak` with the `.bsp` and custom assets (T5.36, phase 5)
     - [L] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
   - From other editors: medium
     - [x] Convex merge of brushes (T5.48, phase 5)
     - [x] Vertex tool additions: remove a vertex, snap to existing vertices (T5.49, phase 5 — insertion/splitting impossible in the plane-first model, see spec decision 09.12.2026)
     - [x] Parametric generators: arch, stairs, spiral, room-from-box (T5.50, phase 5)
-    - [x] Measure tool (T5.50, phase 5; persistent dimension labels remain open)
-    - [ ] Entity link lines in 3D, with arrowheads and jump-to-target
-    - [ ] Light radius and spotlight cone preview; skinned md2 models in 3D
-    - [ ] Sky preview from the worldspawn `sky` key
-    - [ ] Portal file (`.prt`) viewer
-    - [ ] Layers / visgroups independent of the group tree
+    - [x] Measure tool (T5.50, phase 5)
+    - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist
+    - [x] Entity link lines in 3D, with arrowheads and jump-to-target (T5.40, phase 5)
+    - [x] Light radius and spotlight cone preview (T5.41, phase 5)
+    - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
+    - [x] Sky preview from the worldspawn `sky` key (T5.42, phase 5)
+    - [x] Portal file (`.prt`) viewer (T5.46, phase 5)
+    - [x] Layers / visgroups independent of the group tree (T5.28, phase 5 — view tinting deferred: the colour is stored and shown in the panel swatch)
     - [L] Valve 220 texture format import — excluded by the spec today, needs a scope decision
     - [L] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
   - From other editors: longer term
