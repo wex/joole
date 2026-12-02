@@ -1,6 +1,14 @@
 import { createSignal, For, Show, untrack } from 'solid-js';
 import { COLOR_TOKENS, defaultColor } from '@app/colors';
 import {
+  bindingConflicts,
+  COMMANDS,
+  effectiveBindings,
+  formatChord,
+  parseChord,
+  chordOf,
+} from '@app/commands';
+import {
   arrangementOfSnapshot,
   deleteNamedLayout,
   moveLayoutPanel,
@@ -57,6 +65,8 @@ export interface SettingsDialogProps {
   readonly activeLayoutId: string | null;
   readonly currentLayoutSnapshot: () => WorkspaceLayoutSnapshot;
   readonly defaultLayoutSnapshot: WorkspaceLayoutSnapshot;
+  /** Key-binding overrides per command id (T5.1). */
+  readonly keyOverrides: Record<string, string>;
   readonly onChange: (partial: Record<string, unknown>) => void;
   readonly onReset: () => void;
   readonly onResetColors: () => void;
@@ -78,7 +88,52 @@ function displayKey(key: string): string {
 }
 
 export function SettingsDialog(props: SettingsDialogProps) {
-  const [tab, setTab] = createSignal<'general' | 'layout' | 'colors'>('general');
+  const [tab, setTab] = createSignal<'general' | 'layout' | 'colors' | 'keys'>('general');
+  // The Keys tab state (T5.1): the command waiting for a keypress, or null.
+  const [capturing, setCapturing] = createSignal<string | null>(null);
+  const bindings = () => effectiveBindings(props.keyOverrides);
+  const conflicts = () => bindingConflicts(props.keyOverrides);
+  const captureKey = (event: KeyboardEvent) => {
+    const id = capturing();
+    if (!id) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setCapturing(null);
+      return;
+    }
+    // Modifier-only presses are not bindings yet.
+    if (
+      event.key === 'Control' ||
+      event.key === 'Shift' ||
+      event.key === 'Alt' ||
+      event.key === 'Meta'
+    ) {
+      return;
+    }
+    const chord = chordOf({
+      key: event.key,
+      ctrl: event.ctrlKey || event.metaKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+    });
+    if (!chord || !parseChord(chord)) {
+      return;
+    }
+    props.onChange({ keyOverrides: { ...props.keyOverrides, [id]: chord } });
+    setCapturing(null);
+  };
+  const resetBinding = (id: string) => {
+    const next = { ...props.keyOverrides };
+    delete next[id];
+    props.onChange({ keyOverrides: next });
+  };
+  const unbind = (id: string) => {
+    props.onChange({ keyOverrides: { ...props.keyOverrides, [id]: '' } });
+  };
+  const commandCategories = ['file', 'edit', 'view', 'tool', 'texture', 'compile'] as const;
   const [selectedLayout, setSelectedLayout] = createSignal(
     untrack(() => props.activeLayoutId) ?? '',
   );
@@ -88,6 +143,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     { id: 'general' as const, label: 'General' },
     { id: 'layout' as const, label: 'Layout' },
     { id: 'colors' as const, label: 'Colors' },
+    { id: 'keys' as const, label: 'Keys' },
   ];
   const moveTab = (event: KeyboardEvent) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
@@ -269,6 +325,68 @@ export function SettingsDialog(props: SettingsDialogProps) {
               Reset colours
             </button>
           </footer>
+        </div>
+      </Show>
+      <Show when={tab() === 'keys'}>
+        <div class={styles.keys} onKeyDown={captureKey} data-testid="settings-keys">
+          <p class={styles.hint}>
+            Click a binding and press the new key combination. Ctrl covers Cmd on macOS. Conflicting
+            combinations are marked.
+          </p>
+          <Show when={conflicts().length > 0}>
+            <p class={styles.conflict} data-testid="key-conflicts" role="alert">
+              Conflicting bindings: {conflicts().join('; ')}
+            </p>
+          </Show>
+          <For each={commandCategories}>
+            {(category) => (
+              <section>
+                <h3 class={styles.keysHeading}>{category}</h3>
+                <For each={COMMANDS.filter((command) => command.category === category)}>
+                  {(command) => {
+                    const bound = () => bindings().get(command.id) ?? '';
+                    const overridden = () => command.id in props.keyOverrides;
+                    return (
+                      <div class={styles.keyRow}>
+                        <span class={styles.keyTitle}>{command.title}</span>
+                        <button
+                          type="button"
+                          class={styles.keyBinding}
+                          data-testid={`keybind-${command.id}`}
+                          title="Click to rebind; Backspace while capturing unbinds"
+                          onClick={() => setCapturing(command.id)}
+                        >
+                          {capturing() === command.id
+                            ? 'Press keys…'
+                            : bound()
+                              ? formatChord(bound())
+                              : '—'}
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.keyAction}
+                          data-testid={`keyunbind-${command.id}`}
+                          disabled={!bound()}
+                          onClick={() => unbind(command.id)}
+                        >
+                          Unbind
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.keyAction}
+                          data-testid={`keyreset-${command.id}`}
+                          disabled={!overridden()}
+                          onClick={() => resetBinding(command.id)}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    );
+                  }}
+                </For>
+              </section>
+            )}
+          </For>
         </div>
       </Show>
       <Show when={tab() === 'layout'}>

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
-import { shortcutAction } from '@app/index';
+import { resolveKeyCommand } from '@app/index';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
 import { frameOrtho, framePerspective, orthoBasis, VIEW_AXES, VIEW_ORDER } from '@render/index';
 import { dot } from '@core/geom/index';
@@ -32,6 +32,7 @@ import { PropertiesPanel } from './PropertiesPanel';
 import { DockSection } from './DockSection';
 import { GameDataDialog } from './GameDataDialog';
 import { ExportResourcesDialog } from './ExportResourcesDialog';
+import { CommandPalette } from './CommandPalette';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolHint } from './ToolHint';
 import { DEFAULT_SETTINGS } from '@app/settings';
@@ -65,6 +66,7 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly keyOverrides?: Record<string, string>;
     readonly rightWidth: number;
     readonly bottomHeight: number;
     readonly dockSplit: number;
@@ -188,6 +190,11 @@ export function EditorShell(props: EditorShellProps) {
   const [gameOpen, setGameOpen] = createSignal(app.gameOpen);
   const [gameDataOpen, setGameDataOpen] = createSignal(false);
   const [exportOpen, setExportOpen] = createSignal(false);
+  const [paletteOpen, setPaletteOpen] = createSignal(false);
+  // The dispatcher is created inside the viewport effect, where the
+  // pointer-lock state lives; the palette and other UI call it through this
+  // reference (T5.1).
+  let runCommandRef: (command: string, event?: KeyboardEvent) => void = () => {};
   const [gameSources, setGameSources] = createSignal(app.gameSourceList());
   const [gameGhosts, setGameGhosts] = createSignal(app.registryGhosts());
   const [textureList, setTextureList] = createSignal(app.textureList());
@@ -230,6 +237,9 @@ export function EditorShell(props: EditorShellProps) {
   // counted on the tab while the panel is collapsed or another tab is up.
   const [logSeenId, setLogSeenId] = createSignal(0);
   const [theme, setTheme] = createSignal<'dark' | 'light'>(initialSettings?.theme ?? 'dark');
+  const [keyOverrides, setKeyOverridesState] = createSignal<Record<string, string>>({
+    ...((initialSettings?.keyOverrides as Record<string, string> | undefined) ?? {}),
+  });
   const [colors, setColors] = createSignal<{
     dark: Record<string, string>;
     light: Record<string, string>;
@@ -368,6 +378,9 @@ export function EditorShell(props: EditorShellProps) {
       setActiveLayoutId(
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
+    }
+    if (partial['keyOverrides'] && typeof partial['keyOverrides'] === 'object') {
+      setKeyOverridesState({ ...(partial['keyOverrides'] as Record<string, string>) });
     }
     if (partial['colors'] && typeof partial['colors'] === 'object') {
       const next = partial['colors'] as {
@@ -1094,6 +1107,244 @@ export function EditorShell(props: EditorShellProps) {
         point: orthoWorldPoint(camera, hit.point, hit.size, hit.ratio),
       });
     };
+    // The single command dispatcher (T5.1): the keymap, the palette and
+    // future command surfaces all route here. Guards that depend on the
+    // pointer lock or the event target stay in the handlers.
+    // eslint-disable-next-line solid/reactivity -- invoked only from event handlers and the palette, never from a tracked scope
+    runCommandRef = (command: string, event?: KeyboardEvent) => {
+      const alignView = () => {
+        const view = activeView();
+        return view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'];
+      };
+      const frameSelection = () => {
+        if (pointerLocked || !event || !viewShortcutAllowed(event.target, viewport)) {
+          return;
+        }
+        const box = app.selectionBounds();
+        if (!box) {
+          return;
+        }
+        const view = hoveredView ?? 'top';
+        if (view === '3d') {
+          const camera = perspectiveCamera();
+          const rect = renderer.viewRects().get('3d');
+          if (camera && rect) {
+            const framed = framePerspective(
+              box,
+              rect.width / Math.max(1, rect.height),
+              camera.yaw,
+              camera.pitch,
+              camera.fovY,
+              0.5,
+            );
+            controller.setCamera('3d', framed);
+          }
+        } else {
+          const rect = renderer.viewRects().get(view);
+          if (rect) {
+            // The rects are backing-store pixels, the same unit the ortho
+            // zoom works in; dividing by the pixel ratio would shrink the
+            // fill on high-density displays.
+            const framed = frameOrtho(VIEW_AXES[view], box, rect.width, rect.height, 0.5);
+            // The depth coordinate stays, so the working plane for new
+            // brushes does not jump.
+            const camera = orthoCamera(view);
+            const depth = VIEW_AXES[view] === 'xy' ? 2 : VIEW_AXES[view] === 'xz' ? 1 : 0;
+            if (camera) framed.center[depth] = camera.center[depth];
+            controller.setCamera(view, framed);
+          }
+        }
+      };
+      switch (command) {
+        case 'undo':
+          app.undo();
+          return;
+        case 'redo':
+        case 'redo-y':
+          app.redo();
+          return;
+        case 'save':
+          void app.saveProject();
+          return;
+        case 'delete':
+        case 'delete-backspace':
+          app.deleteSelection();
+          return;
+        case 'copy':
+          void app.copySelection();
+          return;
+        case 'cut':
+          void app.cutSelection();
+          return;
+        case 'paste':
+          void app.pasteClipboard();
+          return;
+        case 'duplicate':
+          app.duplicateSelection();
+          return;
+        case 'grid-down':
+          stepGrid(-1);
+          return;
+        case 'grid-up':
+          stepGrid(1);
+          return;
+        case 'group':
+          app.groupSelection();
+          return;
+        case 'ungroup':
+          app.ungroupSelection();
+          return;
+        case 'settings':
+          setSettingsOpen(true);
+          return;
+        case 'command-palette':
+          setPaletteOpen((open) => !open);
+          return;
+        case 'open-map':
+          chooseMap();
+          return;
+        case 'export-map':
+          void app.exportMap();
+          return;
+        case 'export-resources':
+          setExportOpen(true);
+          return;
+        case 'game-data':
+          setGameDataOpen(true);
+          return;
+        case 'compile':
+          setCompileMenuOpen((open) => !open);
+          return;
+        case 'csg-subtract':
+          app.csgSubtract();
+          return;
+        case 'csg-intersect':
+          app.csgIntersect();
+          return;
+        case 'hollow-inward':
+          app.hollowSelection('inward', hollowThickness());
+          return;
+        case 'hollow-outward':
+          app.hollowSelection('outward', hollowThickness());
+          return;
+        case 'flip-x':
+          app.flipSelection(0);
+          return;
+        case 'flip-y':
+          app.flipSelection(1);
+          return;
+        case 'flip-z':
+          app.flipSelection(2);
+          return;
+        case 'mirror-x':
+          app.mirrorSelection(0);
+          return;
+        case 'mirror-y':
+          app.mirrorSelection(1);
+          return;
+        case 'mirror-z':
+          app.mirrorSelection(2);
+          return;
+        case 'rotate-90':
+          app.rotate90Selection();
+          return;
+        case 'align-center':
+          app.alignSelection('center', alignView());
+          return;
+        case 'align-top':
+          app.alignSelection('top', alignView());
+          return;
+        case 'align-bottom':
+          app.alignSelection('bottom', alignView());
+          return;
+        case 'align-left':
+          app.alignSelection('left', alignView());
+          return;
+        case 'align-right':
+          app.alignSelection('right', alignView());
+          return;
+        case 'apply-texture':
+          app.applyCurrentTexture();
+          return;
+        case 'fit-texture':
+          app.fitTextures();
+          return;
+        case 'reset-texture':
+          app.resetTextures();
+          return;
+        case 'justify-texture-left':
+          app.justifyTextures('left');
+          return;
+        case 'justify-texture-right':
+          app.justifyTextures('right');
+          return;
+        case 'justify-texture-top':
+          app.justifyTextures('top');
+          return;
+        case 'justify-texture-bottom':
+          app.justifyTextures('bottom');
+          return;
+        case 'toggle-theme':
+          toggleTheme();
+          return;
+        case 'toggle-texture-lock':
+          app.setTextureLock(!app.textureLockEnabled);
+          return;
+        case 'hide':
+        case 'lock':
+          // Captured but not yet wired: T5.22 implements per-node hide/lock.
+          return;
+        case 'toggle-group-pick':
+          if (!pointerLocked) {
+            setGroupPick(app.toggleGroupPick());
+          }
+          return;
+        case 'next-leak': {
+          // N steps the cameras along the leak path after a leaking compile.
+          const point = app.nextLeakPoint();
+          if (point) {
+            for (const view of ['top', 'front', 'side'] as const) {
+              const camera = controller.get(view);
+              if (camera.kind === 'ortho') {
+                controller.setCamera(view, { ...camera, center: [...point] });
+              }
+            }
+          }
+          return;
+        }
+        case 'frame-selection':
+          // Space frames the selection in the hovered view (T15.5): it
+          // fills about half of the view.
+          frameSelection();
+          return;
+        default: {
+          if (command.startsWith('tool-') && !pointerLocked) {
+            const tool =
+              command === 'tool-select'
+                ? 'select'
+                : command === 'tool-brush'
+                  ? 'brush'
+                  : command === 'tool-clip'
+                    ? 'clip'
+                    : command === 'tool-mirror'
+                      ? 'mirror'
+                      : command === 'tool-vertex-edge'
+                        ? 'vertex'
+                        : command === 'tool-face'
+                          ? 'face'
+                          : command === 'tool-entity'
+                            ? 'entity'
+                            : command === 'tool-rotate'
+                              ? 'rotate'
+                              : command === 'tool-scale'
+                                ? 'scale'
+                                : 'texture';
+            app.setToolMode(tool);
+          }
+          return;
+        }
+      }
+    };
     const keyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setViewMenu(null);
@@ -1227,169 +1478,20 @@ export function EditorShell(props: EditorShellProps) {
           return;
         }
       }
-      const action = shortcutAction({
-        key: event.key,
-        ctrl: event.ctrlKey || event.metaKey,
-        shift: event.shiftKey,
-        alt: event.altKey,
-      });
-      // N steps the cameras along the leak path after a leaking compile.
-      if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey) {
-        const point = app.nextLeakPoint();
-        if (point) {
-          event.preventDefault();
-          for (const view of ['top', 'front', 'side'] as const) {
-            const camera = controller.get(view);
-            if (camera.kind === 'ortho') {
-              controller.setCamera(view, { ...camera, center: [...point] });
-            }
-          }
-          return;
-        }
-      }
-      if (action === 'undo' || action === 'redo') {
+      const command = resolveKeyCommand(
+        {
+          key: event.key,
+          ctrl: event.ctrlKey || event.metaKey,
+          shift: event.shiftKey,
+          alt: event.altKey,
+        },
+        keyOverrides(),
+      );
+      if (command) {
+        // Every resolved command is captured so the browser never performs
+        // its own Ctrl/Cmd action, even when the command is a no-op.
         event.preventDefault();
-        if (action === 'undo') {
-          app.undo();
-        } else {
-          app.redo();
-        }
-        return;
-      }
-      if (action === 'save') {
-        event.preventDefault();
-        void app.saveProject();
-        return;
-      }
-      if (action === 'delete') {
-        event.preventDefault();
-        app.deleteSelection();
-        return;
-      }
-      if (action === 'copy' || action === 'cut' || action === 'paste' || action === 'duplicate') {
-        event.preventDefault();
-        if (action === 'copy') void app.copySelection();
-        if (action === 'cut') void app.cutSelection();
-        if (action === 'paste') void app.pasteClipboard();
-        if (action === 'duplicate') app.duplicateSelection();
-        return;
-      }
-      if (action === 'grid-down' || action === 'grid-up') {
-        event.preventDefault();
-        stepGrid(action === 'grid-down' ? -1 : 1);
-        return;
-      }
-      if (action === 'group') {
-        // Ctrl+G is the browser's find-next, so it must not fall through.
-        event.preventDefault();
-        app.groupSelection();
-        return;
-      }
-      // Space frames the selection in the hovered view (T15.5): it fills
-      // about half of the view.
-      if (
-        action === 'frame-selection' &&
-        !pointerLocked &&
-        viewShortcutAllowed(event.target, viewport)
-      ) {
-        const box = app.selectionBounds();
-        if (box) {
-          event.preventDefault();
-          const view = hoveredView ?? 'top';
-          if (view === '3d') {
-            const camera = perspectiveCamera();
-            const rect = renderer.viewRects().get('3d');
-            if (camera && rect) {
-              const framed = framePerspective(
-                box,
-                rect.width / Math.max(1, rect.height),
-                camera.yaw,
-                camera.pitch,
-                camera.fovY,
-                0.5,
-              );
-              controller.setCamera('3d', framed);
-            }
-          } else {
-            const rect = renderer.viewRects().get(view);
-            if (rect) {
-              // The rects are backing-store pixels, the same unit the ortho
-              // zoom works in; dividing by the pixel ratio would shrink the
-              // fill on high-density displays.
-              const framed = frameOrtho(VIEW_AXES[view], box, rect.width, rect.height, 0.5);
-              // The depth coordinate stays, so the working plane for new
-              // brushes does not jump.
-              const camera = orthoCamera(view);
-              const depth = VIEW_AXES[view] === 'xy' ? 2 : VIEW_AXES[view] === 'xz' ? 1 : 0;
-              if (camera) framed.center[depth] = camera.center[depth];
-              controller.setCamera(view, framed);
-            }
-          }
-          return;
-        }
-        event.preventDefault();
-        return;
-      }
-      if (action === 'ungroup') {
-        event.preventDefault();
-        app.ungroupSelection();
-        return;
-      }
-      if (action === 'toggle-group-pick' && !pointerLocked) {
-        event.preventDefault();
-        setGroupPick(app.toggleGroupPick());
-        return;
-      }
-      if (action === 'settings') {
-        event.preventDefault();
-        setSettingsOpen(true);
-        return;
-      }
-      if (
-        (action === 'tool-select' ||
-          action === 'tool-brush' ||
-          action === 'tool-clip' ||
-          action === 'tool-mirror' ||
-          action === 'tool-vertex-edge' ||
-          action === 'tool-face' ||
-          action === 'tool-texture' ||
-          action === 'tool-rotate' ||
-          action === 'tool-scale' ||
-          action === 'tool-entity') &&
-        !pointerLocked
-      ) {
-        event.preventDefault();
-        app.setToolMode(
-          action === 'tool-select'
-            ? 'select'
-            : action === 'tool-brush'
-              ? 'brush'
-              : action === 'tool-clip'
-                ? 'clip'
-                : action === 'tool-mirror'
-                  ? 'mirror'
-                  : action === 'tool-vertex-edge'
-                    ? 'vertex'
-                    : action === 'tool-face'
-                      ? 'face'
-                      : action === 'tool-entity'
-                        ? 'entity'
-                        : action === 'tool-rotate'
-                          ? 'rotate'
-                          : action === 'tool-scale'
-                            ? 'scale'
-                            : 'texture',
-        );
-        return;
-      }
-      if (action && action.startsWith('tool-') && !pointerLocked) {
-        event.preventDefault();
-        return;
-      }
-      if (action) {
-        // Commands whose work packages have not arrived yet are still
-        // captured here so the browser never performs its own Ctrl/Cmd action.
-        event.preventDefault();
+        runCommandRef(command, event);
         return;
       }
     };
@@ -1667,6 +1769,7 @@ export function EditorShell(props: EditorShellProps) {
   return (
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
+        keyOverrides={keyOverrides()}
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
@@ -2190,6 +2293,7 @@ export function EditorShell(props: EditorShellProps) {
             handleSize: handleSize(),
             toolbarScale: toolbarScale(),
           }}
+          keyOverrides={keyOverrides()}
           colors={colors()}
           layout={workspaceLayout()}
           layouts={namedLayouts()}
@@ -2232,6 +2336,13 @@ export function EditorShell(props: EditorShellProps) {
             Reload
           </button>
         </div>
+      </Show>
+      <Show when={paletteOpen()}>
+        <CommandPalette
+          keyOverrides={keyOverrides()}
+          onClose={() => setPaletteOpen(false)}
+          onRun={(command) => runCommandRef(command)}
+        />
       </Show>
       <Show when={exportOpen()}>
         <ExportResourcesDialog

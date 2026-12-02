@@ -71,6 +71,8 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Key-binding overrides per command id; an empty string unbinds (T5.1). */
+  readonly keyOverrides: Record<string, string>;
   /** Colour overrides per theme, only the changed tokens (T15.10). */
   readonly colors: {
     readonly dark: Record<string, string>;
@@ -106,6 +108,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  keyOverrides: {},
   colors: { dark: {}, light: {} },
 };
 
@@ -119,6 +122,16 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  keyOverrides: (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value as Record<string, unknown>).every(
+      ([id, chord]) =>
+        typeof id === 'string' &&
+        typeof chord === 'string' &&
+        (chord === '' || /^((ctrl\+)?(shift\+)?|shift\+ctrl\+)?\S+$/.test(chord)),
+    ),
   propertiesCollapsed: (value) => typeof value === 'boolean',
   bottomCollapsed: (value) => typeof value === 'boolean',
   colors: (value) => {

@@ -743,6 +743,8 @@ This example builds and tests a simple room using the features described above.
 
 `Ctrl` in this manual means `Ctrl` on Windows/Linux and `Cmd` on macOS. Letter shortcuts are typed without Ctrl, Alt or Shift and are ignored in text fields. Alt-modified shortcuts are not used.
 
+Every command's key binding can be changed in **Settings → Keys**: click the binding and press the new combination. **Unbind** removes the binding and **Reset** restores the default; combinations that collide with another command are flagged. Commands without a key binding — most of them — are reached through the menus or the command palette (`Ctrl+P`), which lists every command and runs it by name.
+
 ### Tools and views
 
 | Shortcut                               | Action                                                           |
