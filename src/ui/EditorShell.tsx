@@ -68,6 +68,7 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly undoLevels?: number;
     readonly keyOverrides?: Record<string, string>;
     readonly rightWidth: number;
     readonly bottomHeight: number;
@@ -284,6 +285,7 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [undoLevels, setUndoLevelsSignal] = createSignal(initialSettings?.undoLevels ?? 0);
   const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
   const [flySpeed, setFlySpeed] = createSignal(initialSettings?.flySpeed ?? 256);
   const [animatedTextures, setAnimatedTextures] = createSignal(
@@ -392,6 +394,10 @@ export function EditorShell(props: EditorShellProps) {
       setActiveLayoutId(
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
+    }
+    if (typeof partial['undoLevels'] === 'number') {
+      setUndoLevelsSignal(partial['undoLevels']);
+      app.setUndoLevels(partial['undoLevels']);
     }
     if (partial['keyOverrides'] && typeof partial['keyOverrides'] === 'object') {
       setKeyOverridesState({ ...(partial['keyOverrides'] as Record<string, string>) });
@@ -2320,6 +2326,7 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            undoLevels: undoLevels(),
             flySpeed: flySpeed(),
             animatedTextures: animatedTextures(),
             flyKeys: flyBindings(),

@@ -595,6 +595,7 @@ document.documentElement.dataset.theme = settings.theme;
 app.setCsgGrouping(settings.groupCsgResults);
 app.setHandleSize(settings.handleSize);
 if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = settings.rotationSnap;
+if (typeof settings.undoLevels === 'number') app.setUndoLevels(settings.undoLevels);
 renderer.setHandleSize(settings.handleSize);
 if (typeof settings?.gridSize === 'number') app.setGridSize(settings.gridSize);
 renderer.setGridSize(app.gridSize);

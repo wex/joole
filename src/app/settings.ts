@@ -71,6 +71,8 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Undo+redo entry cap; 0 is unlimited (T5.6). */
+  readonly undoLevels: number;
   /** Key-binding overrides per command id; an empty string unbinds (T5.1). */
   readonly keyOverrides: Record<string, string>;
   /** Colour overrides per theme, only the changed tokens (T15.10). */
@@ -108,6 +110,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  undoLevels: 0,
   keyOverrides: {},
   colors: { dark: {}, light: {} },
 };
@@ -122,6 +125,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  undoLevels: (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 10000,
   keyOverrides: (value) =>
     typeof value === 'object' &&
     value !== null &&

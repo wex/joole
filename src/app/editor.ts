@@ -1436,6 +1436,12 @@ export class EditorApp {
     return this.selectionManager.execute(command);
   }
 
+  /** Updates the undo entry cap live (T5.6); 0 is unlimited. */
+  setUndoLevels(levels: number): void {
+    this.bus.setEntryLimit(levels);
+    this.emit({ type: 'document' });
+  }
+
   get canUndo(): boolean {
     return this.bus.canUndo;
   }

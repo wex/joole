@@ -31,6 +31,7 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly undoLevels: number;
   readonly showEntities: boolean;
   readonly flySpeed: number;
   readonly animatedTextures: boolean;
@@ -679,6 +680,22 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onChange={(event) => {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Undo levels (0 = unlimited)</span>
+              <input
+                type="number"
+                min="0"
+                max="10000"
+                step="1"
+                data-testid="settings-undo-levels"
+                value={props.values.undoLevels}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (Number.isInteger(value) && value >= 0 && value <= 10000)
+                    props.onChange({ undoLevels: value });
                 }}
               />
             </label>
