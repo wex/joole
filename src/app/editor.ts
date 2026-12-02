@@ -8,6 +8,8 @@ import {
   applyPatch,
   mergePatches,
   replaceNodePatch,
+  checkMapProblems,
+  type MapProblem,
 } from '@core/doc/index';
 import {
   mergeEntityDefs,
@@ -2946,6 +2948,14 @@ export class EditorApp {
   /** The portal polygons of the last compile, drawn when toggled on (T5.46). */
   portalPolygons: readonly (readonly [number, number, number][])[] = [];
   portalsVisible = false;
+  /** The current map problems for the Problems tab (T5.47). */
+  mapProblems(): MapProblem[] {
+    const doc = this.bus.document;
+    if (!doc) return [];
+    const names = new Set(this.textureDims.keys());
+    return checkMapProblems(doc, (name) => names.has(name));
+  }
+
   /** Toggles the portal overlay and reports the new state (T5.46). */
   togglePortals(): boolean {
     this.portalsVisible = !this.portalsVisible;

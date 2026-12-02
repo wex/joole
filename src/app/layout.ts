@@ -1,7 +1,7 @@
 /** Bounded workspace-layout model: arrangement only, no docking or floating windows. */
 
 export type RightSectionId = 'properties' | 'textures';
-export type LayoutBottomTab = 'tree' | 'layers' | 'prefabs' | 'log';
+export type LayoutBottomTab = 'tree' | 'layers' | 'prefabs' | 'problems' | 'log';
 export type LayoutViewport = 'quad' | '3d' | 'top' | 'front' | 'side';
 
 export interface LayoutPanel<T extends string> {

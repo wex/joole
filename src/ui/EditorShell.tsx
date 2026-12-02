@@ -2873,6 +2873,42 @@ export function EditorShell(props: EditorShellProps) {
                 <Show when={bottomTab() === 'layers'}>
                   <LayersPanel app={app} version={panelVersion} />
                 </Show>
+                <Show when={bottomTab() === 'problems'}>
+                  <div
+                    data-testid="problems-panel"
+                    style="overflow-y: auto; height: 100%; font-size: 12px;"
+                  >
+                    <For each={app.mapProblems()}>
+                      {(problem) => (
+                        <div
+                          style={{
+                            padding: '2px 6px',
+                            cursor: problem.nodeId ? 'pointer' : 'default',
+                            color: problem.severity === 'error' ? '#f66' : '#fc6',
+                          }}
+                          onClick={() => {
+                            if (problem.nodeId) {
+                              app.setSelection([problem.nodeId]);
+                              const box = app.selectionBounds();
+                              if (box) {
+                                const cx = (box.min[0] + box.max[0]) / 2;
+                                const cy = (box.min[1] + box.max[1]) / 2;
+                                const cz = (box.min[2] + box.max[2]) / 2;
+                                for (const view of ['top', 'front', 'side'] as const) {
+                                  const camera = orthoCamera(view);
+                                  if (!camera) continue;
+                                  controller.setCamera(view, { ...camera, center: [cx, cy, cz] });
+                                }
+                              }
+                            }
+                          }}
+                        >
+                          {problem.message}
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
                 <Show when={bottomTab() === 'log'}>
                   <LogPanel
                     entries={entries()}
