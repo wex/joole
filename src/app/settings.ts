@@ -83,6 +83,8 @@ export interface EditorSettings {
   readonly scopeAutoCentre: boolean;
   /** Hide instead of dim everything outside the scope (T5.25). */
   readonly scopeHideOutside: boolean;
+  /** Persisted floating-window geometry per window id (T6.7). */
+  readonly windows: Record<string, { x: number; y: number; width: number; height: number }>;
   /** Tree ordering: document order, or sorted by name/position (T5.24). */
   readonly treeSort: 'document' | 'name' | 'x' | 'y' | 'z';
   /** Grid lines on/off (T5.15). */
@@ -148,6 +150,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   compileArgsQbsp: '',
   compileArgsVis: '',
   compileArgsRad: '',
+  windows: {},
   detailTint: true,
   scopeAutoCentre: false,
   scopeHideOutside: false,
@@ -181,6 +184,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   compileArgsVis: (value) => typeof value === 'string',
   compileArgsRad: (value) => typeof value === 'string',
   detailTint: (value) => typeof value === 'boolean',
+  windows: (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
   scopeAutoCentre: (value) => typeof value === 'boolean',
   scopeHideOutside: (value) => typeof value === 'boolean',
   treeSort: (value) =>
