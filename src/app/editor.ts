@@ -19,6 +19,7 @@ import {
   readPcxPalette,
   readProject,
   readWalHeader,
+  writePak,
   writeZip,
   writeMap,
   writeProject,
@@ -3601,12 +3602,17 @@ export class EditorApp {
    * default only custom resources are written: anything resolving from a
    * stock source is skipped, unless includeStock overrides it (D5).
    */
-  async exportResources(options: { includeStock: boolean; includeBsp: boolean }): Promise<boolean> {
+  async exportResources(options: {
+    includeStock: boolean;
+    includeBsp: boolean;
+    format?: 'zip' | 'pak';
+  }): Promise<boolean> {
     if (!this.vfs) {
       this.log('error', 'No game data is open.');
       return false;
     }
-    if (!this.deflate) {
+    const format = options.format ?? 'zip';
+    if (format === 'zip' && !this.deflate) {
       this.log('error', 'ZIP compression is unavailable.');
       return false;
     }
@@ -3687,10 +3693,14 @@ export class EditorApp {
       this.log('warning', 'Nothing to export: no custom resources resolved.');
       return false;
     }
-    const zip = await writeZip(entries, this.deflate);
+    // T5.36: the pak format is uncompressed, the zip stays the default (D6).
+    const archive =
+      format === 'pak'
+        ? writePak(entries.map((entry) => ({ name: entry.path, bytes: entry.data })))
+        : await writeZip(entries, this.deflate!);
     const mapBase = (this.map ?? 'map').replace(/\.(map|bsp|qle|joole\.json)$/i, '');
-    const fileName = `${mapBase}-resources.zip`;
-    const saved = this.saveBinaryFile ? await this.saveBinaryFile(fileName, zip) : false;
+    const fileName = `${mapBase}-resources.${format}`;
+    const saved = this.saveBinaryFile ? await this.saveBinaryFile(fileName, archive) : false;
     if (!saved) {
       return false;
     }
