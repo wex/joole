@@ -788,7 +788,21 @@ export class Renderer {
     const gl = this.gl;
     const u = this.face.uniforms;
     const opacity = FACE_OPACITY[batch.cls];
-    if (batch.cls === 'sky' || batch.cls === 'tool') {
+    const skyTexture =
+      batch.cls === 'sky' && this.mode3d === 'textured'
+        ? this.textures.get(this.resolveAnimated(batch.texture))
+        : null;
+    if (batch.cls === 'sky' && skyTexture?.loaded) {
+      // T5.42: sky faces show their texture in the textured view — the world
+      // sky preview — instead of the flat sky colour.
+      const texture = skyTexture;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+      gl.uniform2f(u.uTextureSize, texture.width, texture.height);
+      gl.uniform1i(u.uTextured, 1);
+      gl.uniform1i(u.uShaded, 1);
+      gl.uniform4f(u.uColor, 1, 1, 1, opacity);
+    } else if (batch.cls === 'sky' || batch.cls === 'tool') {
       const color = this.colors[batch.cls === 'sky' ? 'vp-sky' : 'vp-toolface'];
       gl.uniform1i(u.uTextured, 0);
       gl.uniform1i(u.uShaded, batch.cls === 'tool' ? 1 : 0);

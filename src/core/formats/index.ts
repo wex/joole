@@ -11,7 +11,7 @@ export * from './walRgba';
 export * from './project';
 export * from './quaked';
 export * from './entityMerge';
-export { parseMd2, type Md2Wireframe } from './md2';
+export { parseMd2, parseMd2Mesh, type Md2Mesh, type Md2Wireframe } from './md2';
 export { parsePts } from './pts';
 export {
   parseBsp,

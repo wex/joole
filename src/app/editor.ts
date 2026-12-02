@@ -13,6 +13,7 @@ import {
   mergeEntityDefs,
   parseQuakedBlocks,
   parseMap,
+  parseMd2Mesh,
   parseQle,
   qleToDocument,
   importBsp,
@@ -3550,6 +3551,7 @@ export class EditorApp {
   /** The renderer's lazy texture loader, over the open VFS, worker and cache. */
   /** The parsed frame-0 wireframe of a model path, once loaded. */
   readonly modelWireframes = new Map<string, Md2Wireframe | null>();
+  private readonly modelMeshes = new Map<string, import('@core/formats/index').Md2Mesh | null>();
 
   /**
    * Loads an md2 model through the virtual filesystem and parses its frame-0
@@ -3565,15 +3567,41 @@ export class EditorApp {
     }
     try {
       const bytes = await hit.read();
-      const wire = parseMd2(
-        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
-      );
+      const buffer = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+      const wire = parseMd2(buffer);
       this.modelWireframes.set(path, wire);
+      try {
+        this.modelMeshes.set(path, parseMd2Mesh(buffer));
+      } catch {
+        this.modelMeshes.set(path, null);
+      }
       return wire;
     } catch {
       this.modelWireframes.set(path, null);
       return null;
     }
+  }
+
+  /** The textured mesh of a class model, triggering the lazy load (T5.42). */
+  entityModelMesh(node: { readonly kind: string; readonly props?: [string, string][] }): {
+    mesh: import('@core/formats/index').Md2Mesh;
+    skin: string;
+  } | null {
+    const classname = node.props?.find(([k]) => k === 'classname')?.[1];
+    if (!classname) return null;
+    const model = CLASS_MODELS[classname];
+    if (!model) return null;
+    const mesh = this.modelMeshes.get(model);
+    if (!mesh) {
+      void this.loadModel(model).then((loaded) => {
+        if (loaded) this.emit({ type: 'document' });
+      });
+      return null;
+    }
+    return { mesh, skin: mesh.skins[0] ?? '' };
   }
 
   /**
