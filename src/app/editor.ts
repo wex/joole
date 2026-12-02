@@ -2549,6 +2549,41 @@ export class EditorApp {
     return true;
   }
 
+  /**
+   * Imports an external `.map` or `.qle` file into the prefab library
+   * (T5.38): the content round-trips through the existing parsers, so a qle
+   * becomes plain map text in the store.
+   */
+  async importPrefab(fileName: string, text: string): Promise<boolean> {
+    if (!this.prefabStore) {
+      this.log('warning', 'Prefab storage is unavailable.');
+      return false;
+    }
+    const base = fileName.replace(/\.(map|qle)$/i, '').replace(/[^a-zA-Z0-9_\/-]/g, '_');
+    if (!base) return false;
+    try {
+      let mapText: string;
+      if (/\.qle$/i.test(fileName)) {
+        const parsed = parseQle(text);
+        if (!parsed.ok) {
+          this.log('warning', `Prefab import failed: not a readable .qle file.`);
+          return false;
+        }
+        mapText = writeMap(qleToDocument(parsed.file), { mode: 'clipboard' }).text;
+      } else {
+        parseMap(text);
+        mapText = text;
+      }
+      await this.prefabStore.save(base, mapText);
+      this.emit({ type: 'game' });
+      this.log('ok', `Prefab ${base} imported.`);
+      return true;
+    } catch (error) {
+      this.log('warning', `Prefab import failed: ${errorText(error)}`);
+      return false;
+    }
+  }
+
   /** Lists the stored prefabs, newest first, after the built-in library (T375.13). */
   async listPrefabs(): Promise<readonly { name: string; savedAt: number }[]> {
     const library = PREFAB_LIBRARY.map(({ name }) => ({ name, savedAt: 0 }));
