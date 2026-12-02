@@ -221,8 +221,8 @@ export interface EditorAppOptions {
   readonly pickMapFile?: () => Promise<File | null>;
   readonly clipboard?: ClipboardLike;
   /** Saves project text; main.ts uses a file handle or a download. */
-  readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
-  readonly saveMapText?: (name: string, text: string) => Promise<boolean>;
+  readonly saveProjectText?: (name: string, text: string) => Promise<string | false>;
+  readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   readonly autosaveStore?: AutosaveStoreLike;
 }
 
@@ -290,8 +290,8 @@ export class EditorApp {
   private refreshSourceCb?: (id: string) => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
-  private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
-  private readonly saveMapText?: (name: string, text: string) => Promise<boolean>;
+  private readonly saveProjectText?: (name: string, text: string) => Promise<string | false>;
+  private readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   private readonly autosaveStore?: AutosaveStoreLike;
   private dirty = false;
   private recovery: string | null = null;
@@ -2116,11 +2116,31 @@ export class EditorApp {
       (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') ?? 'untitled') + '.joole.json';
     const saved = await this.saveProjectText(name, this.projectText());
     if (saved) {
+      this.map = typeof saved === 'string' ? saved : name;
       this.dirty = false;
       void this.autosaveStore?.clearAutosave();
-      this.log('ok', `Project saved as ${name}.`);
+      this.log('ok', `Project saved as ${this.map}.`);
     }
-    return saved;
+    return saved !== false;
+  }
+
+  /**
+   * Save As (T5.3): saves under the given name and adopts it as the
+   * document's name. The `.joole.json` extension is added when missing.
+   */
+  async saveProjectAs(name: string): Promise<boolean> {
+    if (!this.saveProjectText) return false;
+    const trimmed = name.trim().replace(/[/\\]/g, '');
+    if (!trimmed) return false;
+    const fileName = /\.joole\.json$/i.test(trimmed) ? trimmed : `${trimmed}.joole.json`;
+    const saved = await this.saveProjectText(fileName, this.projectText());
+    if (saved) {
+      this.map = typeof saved === 'string' ? saved : fileName;
+      this.dirty = false;
+      void this.autosaveStore?.clearAutosave();
+      this.log('ok', `Project saved as ${this.map}.`);
+    }
+    return saved !== false;
   }
 
   /** The surface-attribute bit tables for the properties panel. */
@@ -2514,7 +2534,7 @@ export class EditorApp {
     const result = this.exportMapText();
     for (const warning of result.warnings) this.log('warning', warning);
     const name = (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') ?? 'untitled') + '.map';
-    return this.saveMapText(name, result.text);
+    return (await this.saveMapText(name, result.text)) !== false;
   }
 
   async openProjectText(name: string, text: string): Promise<boolean> {

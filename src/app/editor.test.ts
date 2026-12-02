@@ -336,7 +336,7 @@ describe('EditorApp', () => {
     const { app } = makeApp({
       saveMapText: (_name, text) => {
         exported = text;
-        return Promise.resolve(true);
+        return Promise.resolve(_name as string | false);
       },
     });
     // This wal is a surface light by default. A source face that omitted the
@@ -360,7 +360,7 @@ describe('EditorApp', () => {
     const { app } = makeApp({
       saveMapText: (_name, text) => {
         exported = text;
-        return Promise.resolve(true);
+        return Promise.resolve(_name as string | false);
       },
     });
     expect(await app.openGameEntries(textureGameEntries(), 'fixture game')).toBe(true);
@@ -894,5 +894,33 @@ describe('newDocument (T5.2)', () => {
     expect(app.hasUnsavedChanges).toBe(false);
     expect(app.selection.size).toBe(0);
     expect(app.canUndo).toBe(false);
+  });
+});
+
+describe('saveProjectAs (T5.3)', () => {
+  it('saves under the new name and adopts it', async () => {
+    const saved: string[] = [];
+    const { app } = makeApp({
+      saveProjectText: (name) => {
+        saved.push(name);
+        return Promise.resolve(name as string | false);
+      },
+    });
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'box' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(await app.saveProjectAs('castle')).toBe(true);
+    expect(saved).toEqual(['castle.joole.json']);
+    expect(app.mapName).toBe('castle.joole.json');
+    expect(app.hasUnsavedChanges).toBe(false);
+  });
+
+  it('rejects empty and path-carrying names', async () => {
+    const { app } = makeApp({
+      saveProjectText: (name) => Promise.resolve(name as string | false),
+    });
+    expect(await app.saveProjectAs('   ')).toBe(false);
+    expect(await app.saveProjectAs('a/b')).toBe(true);
+    // Slashes are stripped rather than creating paths.
+    expect(app.mapName).toBe('ab.joole.json');
   });
 });

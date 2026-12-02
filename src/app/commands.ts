@@ -86,6 +86,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'close-map', title: 'Close Map', category: 'file' },
   { id: 'open-map', title: 'Open Map…', category: 'file' },
   { id: 'save', title: 'Save Project', category: 'file', defaultKey: 'ctrl+s' },
+  { id: 'save-as', title: 'Save Project As…', category: 'file', defaultKey: 'ctrl+shift+s' },
   { id: 'export-map', title: 'Export .map…', category: 'file' },
   { id: 'export-resources', title: 'Export Resources…', category: 'file' },
   { id: 'game-data', title: 'Game Data…', category: 'file' },

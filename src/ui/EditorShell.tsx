@@ -34,6 +34,7 @@ import { Dialog } from './Dialog';
 import { GameDataDialog } from './GameDataDialog';
 import { ExportResourcesDialog } from './ExportResourcesDialog';
 import { CommandPalette } from './CommandPalette';
+import { SaveAsDialog } from './SaveAsDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolHint } from './ToolHint';
 import { DEFAULT_SETTINGS } from '@app/settings';
@@ -192,6 +193,7 @@ export function EditorShell(props: EditorShellProps) {
   const [gameDataOpen, setGameDataOpen] = createSignal(false);
   const [exportOpen, setExportOpen] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
+  const [saveAsOpen, setSaveAsOpen] = createSignal(false);
   // The unsaved-changes guard (T5.2): the pending action waiting for the
   // user's Save / Don't Save / Cancel answer, or null.
   const [unsavedAction, setUnsavedAction] = createSignal<(() => void) | null>(null);
@@ -1177,6 +1179,9 @@ export function EditorShell(props: EditorShellProps) {
         case 'save':
           void app.saveProject();
           return;
+        case 'save-as':
+          setSaveAsOpen(true);
+          return;
         case 'delete':
         case 'delete-backspace':
           app.deleteSelection();
@@ -1793,6 +1798,7 @@ export function EditorShell(props: EditorShellProps) {
         onOpenGameData={() => setGameDataOpen(true)}
         onExportResources={() => setExportOpen(true)}
         onOpenMap={chooseMap}
+        onSaveAs={() => setSaveAsOpen(true)}
         onExportMap={() => void app.exportMap()}
         onSaveProject={() => void app.saveProject()}
         onUndo={() => app.undo()}
@@ -2399,6 +2405,13 @@ export function EditorShell(props: EditorShellProps) {
             Reload
           </button>
         </div>
+      </Show>
+      <Show when={saveAsOpen()}>
+        <SaveAsDialog
+          currentName={app.mapName}
+          onClose={() => setSaveAsOpen(false)}
+          onSave={(name) => void app.saveProjectAs(name)}
+        />
       </Show>
       <Show when={paletteOpen()}>
         <CommandPalette

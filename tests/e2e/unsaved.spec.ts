@@ -59,3 +59,19 @@ test('the unsaved guard offers cancel and discard (T5.2)', async ({ page }) => {
   await page.locator('[data-testid=menu-close-map]').click();
   await expect(page.locator('[data-testid=unsaved-dialog]')).toHaveCount(0);
 });
+
+test('Save As writes the project under a new name (T5.3)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
+  });
+  await openEditor(page);
+  const downloadPromise = page.waitForEvent('download', { timeout: 10000 });
+  await fileMenu(page).click();
+  await page.locator('[data-testid=menu-save-as]').click();
+  await expect(page.locator('[data-testid=save-as-dialog]')).toBeVisible();
+  await page.locator('[data-testid=save-as-name]').fill('my castle');
+  await page.locator('[data-testid=save-as-go]').click();
+  await expect(page.locator('[data-testid=save-as-dialog]')).toHaveCount(0);
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('my castle.joole.json');
+});

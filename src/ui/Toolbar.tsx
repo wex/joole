@@ -33,6 +33,7 @@ export interface ToolbarProps {
   readonly onOpenMap: () => void;
   readonly onOpenSettings: () => void;
   readonly onExportMap: () => void;
+  readonly onSaveAs: () => void;
   readonly onSaveProject: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -218,6 +219,16 @@ export function Toolbar(props: ToolbarProps) {
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onOpenMap)}>
                 Open Map…
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-save-as"
+                onClick={() => choose(props.onSaveAs)}
+              >
+                Save As… <span class={styles.shortcut}>{sc('save-as')}</span>
               </button>
             </li>
             <li role="none">

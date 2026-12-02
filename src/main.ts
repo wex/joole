@@ -96,7 +96,7 @@ function downloadText(name: string, text: string): boolean {
   return true;
 }
 
-async function saveTextFile(name: string, text: string): Promise<boolean> {
+async function saveTextFile(name: string, text: string): Promise<string | false> {
   const picker = (
     window as unknown as {
       showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
@@ -108,12 +108,12 @@ async function saveTextFile(name: string, text: string): Promise<boolean> {
       const writable = await handle.createWritable();
       await writable.write(text);
       await writable.close();
-      return true;
+      return handle.name;
     } catch {
       return false;
     }
   }
-  return downloadText(name, text);
+  return (await downloadText(name, text)) ? name : false;
 }
 
 async function saveBinaryFile(name: string, data: Uint8Array): Promise<boolean> {
