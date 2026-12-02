@@ -82,7 +82,7 @@ import type { GameFileEntry } from '@platform/index';
 import { CommandBus } from './commandBus';
 import { SelectionManager } from './selection';
 import type { PrefabStore } from '@platform/index';
-import { parseMd2, parsePts, type Md2Wireframe } from '@core/formats/index';
+import { parseMd2, parsePrt, parsePts, type Md2Wireframe } from '@core/formats/index';
 import { CLASS_MODELS } from '@game/q2/models';
 import {
   mapTextToPastePatch,
@@ -2943,6 +2943,15 @@ export class EditorApp {
 
   /** The parsed leak path of the last compile, or null when there is none. */
   leakPath: readonly [number, number, number][] | null = null;
+  /** The portal polygons of the last compile, drawn when toggled on (T5.46). */
+  portalPolygons: readonly (readonly [number, number, number][])[] = [];
+  portalsVisible = false;
+  /** Toggles the portal overlay and reports the new state (T5.46). */
+  togglePortals(): boolean {
+    this.portalsVisible = !this.portalsVisible;
+    this.emit({ type: 'document' });
+    return this.portalsVisible;
+  }
   private leakIndex = 0;
 
   /** The next leak point for the camera stepping command (N), advancing each time. */
@@ -3024,6 +3033,11 @@ export class EditorApp {
       );
       if (result.leaked) {
         this.leakPath = result.pts ? parsePts(new TextDecoder().decode(result.pts)) : null;
+        try {
+          this.portalPolygons = result.prt ? parsePrt(new TextDecoder().decode(result.prt)) : [];
+        } catch {
+          this.portalPolygons = [];
+        }
         this.log(
           'error',
           `The map leaks; the path is drawn in the views. N steps the camera along it.`,

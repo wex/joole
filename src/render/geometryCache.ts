@@ -78,6 +78,7 @@ export const STATE_ENTITY = 2;
 export const STATE_INVALID = 4;
 export const STATE_DIMMED = 8;
 export const STATE_LEAK = 16;
+export const STATE_PORTAL = 256;
 export const STATE_HANDLE = 64;
 export const STATE_EDITING = 32;
 export const STATE_FACE = 128;
@@ -232,6 +233,7 @@ export class GeometryCache {
   private invalidSegments: readonly LineSegment[] = [];
   private readonly invalidIndex: number;
   private readonly leakIndex: number;
+  private readonly portalIndex: number;
   private readonly cursorIndex: number;
   private crosshairIndex = 0;
   private readonly groupIndex: number;
@@ -239,6 +241,7 @@ export class GeometryCache {
   private groupSegments: readonly LineSegment[] = [];
   private groupHoverSegments: readonly LineSegment[] = [];
   private leakSegments: readonly LineSegment[] = [];
+  private portalSegments: readonly LineSegment[] = [];
   private cursorPoint: readonly [number, number, number] | null = null;
   readonly handles: GpuStore;
   private readonly handleCornerBuffer: WebGLBuffer;
@@ -270,6 +273,8 @@ export class GeometryCache {
     this.state[this.invalidIndex * 4] = STATE_SELECTED | STATE_INVALID;
     this.leakIndex = this.takeIndex();
     this.state[this.leakIndex * 4] = STATE_SELECTED | STATE_LEAK;
+    this.portalIndex = this.takeIndex();
+    this.state[this.portalIndex * 4] = STATE_SELECTED | STATE_PORTAL;
     this.cursorIndex = this.takeIndex();
     this.state[this.cursorIndex * 4] = STATE_SELECTED | STATE_HANDLE;
     this.crosshairIndex = this.takeIndex();
@@ -632,6 +637,12 @@ export class GeometryCache {
     this.rebuildOverlay();
   }
 
+  /** The portal polygons of the last compile, toggled with the portal viewer (T5.46). */
+  setPortalLines(segments: readonly LineSegment[]): void {
+    this.portalSegments = segments;
+    this.rebuildOverlay();
+  }
+
   /** Group-pick mode boxes (T1.13): every group in scope in the handle colour, the hovered one in the selection colour. */
   setGroupOverlay(segments: readonly LineSegment[], hover: readonly LineSegment[]): void {
     this.groupSegments = segments;
@@ -687,6 +698,15 @@ export class GeometryCache {
         '__overlayLeak',
         writeLines(this.leakSegments, this.leakIndex),
         this.leakSegments.length,
+      );
+    }
+    if (this.portalSegments.length === 0) {
+      this.lines.remove('__overlayPortal');
+    } else {
+      this.lines.write(
+        '__overlayPortal',
+        writeLines(this.portalSegments, this.portalIndex),
+        this.portalSegments.length,
       );
     }
     if (this.cursorPoint === null) {

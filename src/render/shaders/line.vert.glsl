@@ -22,6 +22,7 @@ uniform vec4 uInvalidColor;
 uniform vec4 uHandleColor;
 uniform vec4 uFaceColor;
 uniform vec4 uLeakColor;
+uniform vec4 uPortalColor;
 
 out vec4 vColor;
 
@@ -40,6 +41,7 @@ void main() {
   bool invalid = (state & 4u) != 0u;
   bool dimmed = (state & 8u) != 0u;
   bool leak = (state & 16u) != 0u;
+  bool portal = (state & 256u) != 0u;
   bool handle = (state & 64u) != 0u;
   vec4 a = uViewProjection * vec4(aA, 1.0);
   vec4 b = uViewProjection * vec4(aB, 1.0);
@@ -53,6 +55,9 @@ void main() {
   }
   if (leak) {
     vColor = uLeakColor;
+  }
+  if (portal) {
+    vColor = uPortalColor;
   }
   // Freed instances are zeroed, so a == b; they and filtered lines collapse.
   if (aA == aB || selected != (uPass == 1) || (uEntitiesOnly && !entity) ||

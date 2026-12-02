@@ -160,6 +160,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'filter-sky', title: 'Filter: Sky', category: 'view' },
   { id: 'filter-triggers', title: 'Filter: Triggers', category: 'view' },
   { id: 'filter-point-entities', title: 'Filter: Point Entities', category: 'view' },
+  { id: 'toggle-portals', title: 'Portal Viewer', category: 'view' },
   { id: 'command-palette', title: 'Command Palette', category: 'view', defaultKey: 'ctrl+p' },
   { id: 'render-wireframe', title: '3D Wireframe', category: 'view' },
   { id: 'render-flat', title: '3D Flat', category: 'view' },

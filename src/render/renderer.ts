@@ -101,6 +101,7 @@ const LINE_UNIFORMS = [
   'uSelectColor',
   'uInvalidColor',
   'uLeakColor',
+  'uPortalColor',
   'uHandleColor',
   'uFaceColor',
 ] as const;
@@ -318,6 +319,11 @@ export class Renderer {
   /** Draws the qbsp3 leak polyline in the leak colour (empty clears it). */
   setLeakPath(segments: readonly (readonly [Vec3, Vec3])[]): void {
     this.cache.setLeakPath(segments);
+  }
+
+  /** The compile portals overlay (T5.46): empty hides it. */
+  setPortalLines(segments: readonly (readonly [Vec3, Vec3])[]): void {
+    this.cache.setPortalLines(segments);
   }
 
   /** Rebuilds one node's geometry, e.g. when its model finished loading. */
@@ -677,6 +683,7 @@ export class Renderer {
     gl.uniform4fv(u.uInvalidColor, this.colors['vp-invalid']);
     gl.uniform4fv(u.uHandleColor, this.colors['vp-handle']);
     gl.uniform4fv(u.uLeakColor, this.colors['vp-leak']);
+    gl.uniform4fv(u.uPortalColor, this.colors['vp-portal']);
     gl.uniform4fv(u.uFaceColor, this.colors['vp-face']);
     gl.bindVertexArray(lines.vao);
     for (const pass of passes) {

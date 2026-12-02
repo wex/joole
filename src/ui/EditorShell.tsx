@@ -1714,6 +1714,10 @@ export function EditorShell(props: EditorShellProps) {
           syncDisplayFilter();
           return;
         }
+        case 'toggle-portals': {
+          app.togglePortals();
+          return;
+        }
         case 'zoom-in':
         case 'zoom-out': {
           // T5.9: keyboard zoom for the view under the pointer, in steps of
