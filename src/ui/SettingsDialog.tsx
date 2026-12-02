@@ -31,6 +31,7 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly snapSize: number;
   readonly snapEnabled: boolean;
   readonly showCoordinates: boolean;
   readonly showBrushInfo: boolean;
@@ -686,6 +687,22 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onChange={(event) => {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Snap size (0 = grid)</span>
+              <input
+                type="number"
+                min="0"
+                max="256"
+                step="1"
+                data-testid="settings-snap-size"
+                value={props.values.snapSize}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (Number.isInteger(value) && value >= 0 && value <= 256)
+                    props.onChange({ snapSize: value });
                 }}
               />
             </label>

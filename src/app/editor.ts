@@ -367,7 +367,7 @@ export class EditorApp {
     this.selectionManager = new SelectionManager(this.bus);
     this.selectTool = new SelectTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
       () => this.textureLock,
       (errorTexels) =>
         this.log(
@@ -382,28 +382,28 @@ export class EditorApp {
     );
     this.brushTool = new BrushTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
       undefined,
       () => this.insertionParent,
     );
     this.clipTool = new ClipTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
     );
     this.mirrorTool = new MirrorTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
     );
     this.vertexTool = new VertexTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
       () => this.selection,
       () => this.handleSizePx,
       () => this.snapEnabled,
     );
     this.textureTool = new TextureTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
     );
     this.entityTool = new EntityTool(
       () => this.document,
@@ -470,6 +470,18 @@ export class EditorApp {
 
   get gridSize(): number {
     return this.grid;
+  }
+
+  /** The snap step (T5.14): the explicit snap size, or the display grid while tied. */
+  get snapGridSize(): number {
+    return this.snapSizeValue > 0 ? this.snapSizeValue : this.grid;
+  }
+
+  /** The explicit snap step; zero keeps it tied to the display grid. */
+  snapSizeValue = 0;
+
+  setSnapSize(value: number): void {
+    this.snapSizeValue = value;
   }
 
   get canPickGameFolder(): boolean {

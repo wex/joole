@@ -597,6 +597,7 @@ app.setHandleSize(settings.handleSize);
 if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = settings.rotationSnap;
 if (typeof settings.undoLevels === 'number') app.setUndoLevels(settings.undoLevels);
 app.snapEnabled = settings.snapEnabled;
+app.setSnapSize(settings.snapSize);
 if (typeof settings.renderStyle === 'string')
   renderer.setMode3d(settings.renderStyle as 'wireframe' | 'flat' | 'textured');
 renderer.setHandleSize(settings.handleSize);
@@ -758,6 +759,7 @@ mountEditorShell(
       layouts: settings.layouts,
       activeLayoutId: settings.activeLayoutId,
       colors: settings.colors,
+      snapSize: settings.snapSize,
       snapEnabled: settings.snapEnabled,
       showCoordinates: settings.showCoordinates,
       showBrushInfo: settings.showBrushInfo,

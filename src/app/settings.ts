@@ -71,6 +71,8 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Snap step; zero follows the display grid (T5.14). */
+  readonly snapSize: number;
   /** Grid snapping on/off; Alt suppresses it per drag either way (T5.13). */
   readonly snapEnabled: boolean;
   /** Coordinate readout in the view titles (T5.11). */
@@ -124,6 +126,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  snapSize: 0,
   snapEnabled: true,
   showCoordinates: true,
   showBrushInfo: true,
@@ -146,6 +149,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  snapSize: (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 256,
   snapEnabled: (value) => typeof value === 'boolean',
   showCoordinates: (value) => typeof value === 'boolean',
   showBrushInfo: (value) => typeof value === 'boolean',
