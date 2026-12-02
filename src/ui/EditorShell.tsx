@@ -1197,6 +1197,47 @@ export function EditorShell(props: EditorShellProps) {
           }
         }
       };
+      const focusOrigin = () => {
+        // T5.8: inside a scope the views centre on the scope's contents; at
+        // the top level they centre on the world origin. 2D views keep zoom
+        // and depth, the 3D camera frames the focus box.
+        const box = (app.scope ? app.scopeBounds() : null) ?? {
+          min: [-64, -64, -64],
+          max: [64, 64, 64],
+        };
+        for (const view of VIEW_ORDER) {
+          if (view === '3d') {
+            const camera = perspectiveCamera();
+            const rect = renderer.viewRects().get('3d');
+            if (camera && rect) {
+              const framed = framePerspective(
+                box as never,
+                rect.width / Math.max(1, rect.height),
+                camera.yaw,
+                camera.pitch,
+                camera.fovY,
+                0.5,
+              );
+              controller.setCamera('3d', framed);
+            }
+          } else {
+            const camera = orthoCamera(view);
+            if (!camera) continue;
+            const axes = VIEW_AXES[view];
+            const depthAxis = axes === 'xy' ? 2 : axes === 'xz' ? 1 : 0;
+            const centre = [
+              ((box.min[0] ?? 0) + (box.max[0] ?? 0)) / 2,
+              ((box.min[1] ?? 0) + (box.max[1] ?? 0)) / 2,
+              ((box.min[2] ?? 0) + (box.max[2] ?? 0)) / 2,
+            ];
+            const center = [...camera.center] as [number, number, number];
+            for (let axis = 0; axis < 3; axis++) {
+              if (axis !== depthAxis) center[axis] = centre[axis]!;
+            }
+            controller.setCamera(view, { ...camera, center });
+          }
+        }
+      };
       switch (command) {
         case 'undo':
           app.undo();

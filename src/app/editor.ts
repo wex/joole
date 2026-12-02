@@ -1583,6 +1583,15 @@ export class EditorApp {
     return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
   }
 
+  /** The bounding box of everything inside the current scope (T5.8). */
+  scopeBounds(): { min: Vec3; max: Vec3 } | null {
+    if (!this.scopeId) return null;
+    const ids = new Set([...this.document.nodes.keys()].filter((id) => this.inScope(id)));
+    if (ids.size === 0) return null;
+    const box = selectionBounds(this.document, ids, (node) => this.entityVisualBounds(node));
+    return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
+  }
+
   /** The idle handle dot diameter in CSS px; the hit radius follows it (T15.3). */
   setHandleSize(value: number): void {
     this.handleSizePx = value;

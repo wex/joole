@@ -105,3 +105,20 @@ describe('scope', () => {
     expect(app.inScope(first)).toBe(true);
   });
 });
+
+describe('scopeBounds (T5.8)', () => {
+  it('is null at the top level and bounds the scope contents inside one', async () => {
+    const app = makeApp();
+    const a = addBrush(app, [0, 0, 0], [64, 64, 64]);
+    addBrush(app, [512, 512, 512], [640, 640, 640]);
+    expect(app.scopeBounds()).toBeNull();
+    // group the first brush and enter it
+    const { patch, id } = groupNodesPatch(app.document, [a], createId);
+    app.executeCommand({ label: 'group', run: () => patch });
+    app.enterScope(id);
+    const box = app.scopeBounds();
+    expect(box).not.toBeNull();
+    expect(box!.min[0]).toBe(0);
+    expect(box!.max[0]).toBe(64);
+  });
+});
