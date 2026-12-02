@@ -2,13 +2,22 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
+type Joole = {
+  joole: {
+    camera(name: string): { center: [number, number, number]; zoom: number };
+    selection(): string[];
+    texture(name?: string): string;
+    viewRects(): Record<string, { x: number; y: number; width: number; height: number }>;
+  };
+};
+
 const fixtures = path.dirname(fileURLToPath(new URL('../fixtures/room.map', import.meta.url)));
 
 async function worldScreen(page: Page, point: [number, number, number]) {
   return page.evaluate((p) => {
-    const joole = (window as any).joole;
+    const joole = (window as unknown as Joole).joole;
     const c = joole.camera('top');
-    const r = joole.viewRects().top;
+    const r = joole.viewRects().top!;
     const cv = document.querySelector('canvas')!.getBoundingClientRect();
     return {
       x: cv.left + r.x + (p[0] - c.center[0]) * c.zoom + r.width / 2,
@@ -35,7 +44,7 @@ test('the Problems tab lists problems and clicking one selects and frames it (T6
 
   // Draw a brush and give it a texture the game data does not have.
   await page.getByRole('tab', { name: 'Tree', exact: true }).click();
-  await page.evaluate(() => (window as any).joole.texture('e1u1/nope_missing'));
+  await page.evaluate(() => (window as unknown as Joole).joole.texture('e1u1/nope_missing'));
   await page.keyboard.press('b');
   const a = await worldScreen(page, [0, 0, 0]);
   const b = await worldScreen(page, [64, 64, 0]);
@@ -56,12 +65,12 @@ test('the Problems tab lists problems and clicking one selects and frames it (T6
   // Clicking the problem selects the brush and centres the 2D cameras on it.
   await page.keyboard.press('Escape');
   const cameraBefore = await page.evaluate(() =>
-    JSON.stringify((window as any).joole.camera('top')),
+    JSON.stringify((window as unknown as Joole).joole.camera('top')),
   );
   await missing.first().click();
-  expect(await page.evaluate(() => (window as any).joole.selection().length)).toBe(1);
+  expect(await page.evaluate(() => (window as unknown as Joole).joole.selection().length)).toBe(1);
   const cameraAfter = await page.evaluate(() =>
-    JSON.stringify((window as any).joole.camera('top')),
+    JSON.stringify((window as unknown as Joole).joole.camera('top')),
   );
   expect(cameraAfter).not.toBe(cameraBefore);
 });

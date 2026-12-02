@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
 
+type Joole = {
+  joole: {
+    project(): string;
+    viewRects(): Record<string, { x: number; y: number; width: number; height: number }>;
+  };
+};
+
 test('Ctrl+V over a 2D view pastes a copied entity subtree (T6.6d)', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -9,7 +16,7 @@ test('Ctrl+V over a 2D view pastes a copied entity subtree (T6.6d)', async ({ pa
   // Place a light entity, select and copy it.
   await page.keyboard.press('e');
   const r = await page.evaluate(() => {
-    const rect = (window as any).joole.viewRects().top;
+    const rect = (window as unknown as Joole).joole.viewRects().top!;
     const cv = document.querySelector('canvas')!.getBoundingClientRect();
     return { x: cv.left + rect.x, y: cv.top + rect.y, width: rect.width, height: rect.height };
   });
@@ -17,7 +24,7 @@ test('Ctrl+V over a 2D view pastes a copied entity subtree (T6.6d)', async ({ pa
   await page.keyboard.press('s');
   await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
   const before = await page.evaluate(
-    () => (window as any).joole.project().split('classname').length,
+    () => (window as unknown as Joole).joole.project().split('classname').length,
   );
   await page.keyboard.press('Control+c');
 
@@ -27,7 +34,7 @@ test('Ctrl+V over a 2D view pastes a copied entity subtree (T6.6d)', async ({ pa
   await page.waitForTimeout(400);
   expect(errors, errors.join('; ')).toEqual([]);
   const after = await page.evaluate(
-    () => (window as any).joole.project().split('classname').length,
+    () => (window as unknown as Joole).joole.project().split('classname').length,
   );
   expect(after).toBeGreaterThan(before);
 });
