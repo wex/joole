@@ -23,6 +23,7 @@ import {
   writeProject,
 } from '@core/formats/index';
 import q2defText from '../game/q2/q2.def?raw';
+import { addRecentFile, removeRecentFile } from './recentFiles';
 import { convertBrushesToEntityPatch } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
@@ -222,6 +223,14 @@ export interface EditorAppOptions {
   readonly clipboard?: ClipboardLike;
   /** Saves project text; main.ts uses a file handle or a download. */
   readonly saveProjectText?: (name: string, text: string) => Promise<string | false>;
+  /** Persists the recent-files list (T5.4). */
+  readonly saveRecentFiles?: (names: readonly string[]) => Promise<void>;
+  /** Loads a stored file handle for a recent file, or null (T5.4). */
+  readonly loadRecentFileHandle?: (name: string) => Promise<FileSystemHandle | null>;
+  /** Drops the stored handle of an unreadable recent file (T5.4). */
+  readonly deleteRecentFileHandle?: (name: string) => Promise<void>;
+  /** The startup recent-files list (T5.4). */
+  readonly initialRecentFiles?: readonly string[];
   readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   readonly autosaveStore?: AutosaveStoreLike;
 }
@@ -233,7 +242,8 @@ export type EditorEvent =
   | { readonly type: 'grid' }
   | { readonly type: 'selection' }
   | { readonly type: 'tool'; readonly source?: 'user' | 'internal' }
-  | { readonly type: 'recovery' };
+  | { readonly type: 'recovery' }
+  | { readonly type: 'recent' };
 
 export type EditorListener = (event: EditorEvent) => void;
 export type EditorToolMode =
@@ -291,9 +301,13 @@ export class EditorApp {
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
   private readonly saveProjectText?: (name: string, text: string) => Promise<string | false>;
+  private saveRecentFilesCb?: (names: readonly string[]) => Promise<void>;
+  private loadRecentFileHandleCb?: (name: string) => Promise<FileSystemHandle | null>;
+  private deleteRecentFileHandleCb?: (name: string) => Promise<void>;
   private readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   private readonly autosaveStore?: AutosaveStoreLike;
   private dirty = false;
+  private recentFiles: readonly string[] = [];
   private recovery: string | null = null;
   private entries: LogEntry[] = [];
   private nextLogId = 1;
@@ -340,6 +354,10 @@ export class EditorApp {
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
     this.saveProjectText = options.saveProjectText;
+    this.saveRecentFilesCb = options.saveRecentFiles;
+    this.loadRecentFileHandleCb = options.loadRecentFileHandle;
+    this.deleteRecentFileHandleCb = options.deleteRecentFileHandle;
+    this.recentFiles = options.initialRecentFiles ?? [];
     this.saveMapText = options.saveMapText;
     this.autosaveStore = options.autosaveStore;
     this.bus = new CommandBus(createInitialDocument());
@@ -1222,6 +1240,77 @@ export class EditorApp {
   }
 
   /** The native open-file-picker path. Returns false when the user cancels. */
+  /** The recent-files list, most recent first (T5.4). */
+  get recentFileNames(): readonly string[] {
+    return this.recentFiles;
+  }
+
+  /** Records a successfully opened or saved file at the front of the list. */
+  private recordRecent(name: string): void {
+    const next = addRecentFile(this.recentFiles, name);
+    if (
+      next.length === this.recentFiles.length &&
+      next.every((n, i) => n === this.recentFiles[i])
+    ) {
+      return;
+    }
+    this.recentFiles = next;
+    void this.saveRecentFilesCb?.(next);
+    this.emit({ type: 'recent' });
+  }
+
+  /** Drops a recent entry whose file can no longer be opened. */
+  private dropRecent(name: string): void {
+    this.recentFiles = removeRecentFile(this.recentFiles, name);
+    void this.saveRecentFilesCb?.(this.recentFiles);
+    void this.deleteRecentFileHandleCb?.(name);
+    this.emit({ type: 'recent' });
+  }
+
+  /** True when stored handles let recent files reopen without a picker. */
+  get canReopenRecentFiles(): boolean {
+    return this.loadRecentFileHandleCb !== undefined;
+  }
+
+  /**
+   * Reopens a recent file through its stored handle (T5.4). The click
+   * that calls this is the user gesture the permission request needs.
+   * Entries that cannot be read any more are dropped with a log line.
+   */
+  async openRecentFile(name: string): Promise<boolean> {
+    if (!this.loadRecentFileHandleCb) {
+      return false;
+    }
+    try {
+      const handle = await this.loadRecentFileHandleCb(name);
+      if (!handle) {
+        this.dropRecent(name);
+        this.log('warning', `Recent file ${name} is no longer available and was removed.`);
+        return false;
+      }
+      const permissionApi = handle as FileSystemHandle & {
+        queryPermission?: (desc: { mode: string }) => Promise<string>;
+        requestPermission?: (desc: { mode: string }) => Promise<string>;
+      };
+      if (permissionApi.queryPermission && permissionApi.requestPermission) {
+        let permission = await permissionApi.queryPermission({ mode: 'read' });
+        if (permission === 'prompt') {
+          permission = await permissionApi.requestPermission({ mode: 'read' });
+        }
+        if (permission !== 'granted') {
+          this.log('warning', `Permission to read ${name} was not granted.`);
+          return false;
+        }
+      }
+      const file = await (handle as FileSystemFileHandle).getFile();
+      return await this.openMapFile(file);
+    } catch (error) {
+      this.dropRecent(name);
+      this.log('warning', `Recent file ${name} is no longer available and was removed.`);
+      return false;
+    }
+  }
+
   /**
    * Returns to an empty document (T5.2): File → New and Close both end
    * here, because the editor always holds exactly one document.
@@ -1269,6 +1358,7 @@ export class EditorApp {
       this.textureTool.syncDocument(doc);
       this.map = name;
       this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log('ok', `Opened map ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -1297,6 +1387,7 @@ export class EditorApp {
       this.textureTool.syncDocument(doc);
       this.map = name;
       this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log('ok', `Opened qoole scene ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -1321,6 +1412,7 @@ export class EditorApp {
       this.textureTool.syncDocument(doc);
       this.map = name;
       this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log(
         'ok',
@@ -2118,6 +2210,7 @@ export class EditorApp {
     if (saved) {
       this.map = typeof saved === 'string' ? saved : name;
       this.dirty = false;
+      this.recordRecent(this.map);
       void this.autosaveStore?.clearAutosave();
       this.log('ok', `Project saved as ${this.map}.`);
     }
@@ -2137,6 +2230,7 @@ export class EditorApp {
     if (saved) {
       this.map = typeof saved === 'string' ? saved : fileName;
       this.dirty = false;
+      this.recordRecent(this.map);
       void this.autosaveStore?.clearAutosave();
       this.log('ok', `Project saved as ${this.map}.`);
     }
@@ -2550,6 +2644,7 @@ export class EditorApp {
       this.textureTool.syncDocument(doc);
       this.map = name;
       this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log('ok', `Opened project ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;

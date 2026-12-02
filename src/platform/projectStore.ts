@@ -66,4 +66,15 @@ export class ProjectStore {
   saveRecentFiles(names: readonly string[]): Promise<void> {
     return this.write('recent.json', JSON.stringify(names.slice(0, 10)));
   }
+
+  async loadRecentFiles(): Promise<readonly string[]> {
+    const text = await this.read('recent.json');
+    if (!text) return [];
+    try {
+      const value = JSON.parse(text) as unknown;
+      return Array.isArray(value) ? value.filter((n): n is string => typeof n === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
 }

@@ -924,3 +924,36 @@ describe('saveProjectAs (T5.3)', () => {
     expect(app.mapName).toBe('ab.joole.json');
   });
 });
+
+describe('recent files (T5.4)', () => {
+  it('records opened and saved files most-recent-first', async () => {
+    const persisted: string[][] = [];
+    const { app } = makeApp({
+      saveRecentFiles: (names) => {
+        persisted.push([...names]);
+        return Promise.resolve();
+      },
+      saveProjectText: (name) => Promise.resolve(name as string | false),
+    });
+    await app.openMapText('first.map', '// entity 0\n{\n"classname" "worldspawn"\n}\n');
+    expect(app.recentFileNames[0]).toBe('first.map');
+    await app.saveProjectAs('second');
+    expect(app.recentFileNames[0]).toBe('second.joole.json');
+    expect(app.recentFileNames).toContain('first.map');
+    expect(persisted.length).toBeGreaterThan(0);
+    // Re-opening the same file moves it to the front once, no duplicate.
+    await app.openMapText('first.map', '// entity 0\n{\n"classname" "worldspawn"\n}\n');
+    expect(app.recentFileNames.filter((n) => n === 'first.map')).toHaveLength(1);
+    expect(app.recentFileNames[0]).toBe('first.map');
+  });
+
+  it('drops recent entries whose handle is gone', async () => {
+    const { app } = makeApp({
+      loadRecentFileHandle: () => Promise.resolve(null),
+      initialRecentFiles: ['gone.map'],
+    });
+    expect(app.canReopenRecentFiles).toBe(true);
+    expect(await app.openRecentFile('gone.map')).toBe(false);
+    expect(app.recentFileNames).toEqual([]);
+  });
+});

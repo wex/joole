@@ -80,7 +80,14 @@ async function pickMapFile(): Promise<File | null> {
         },
       ],
     });
-    return handles[0] ? handles[0].getFile() : null;
+    if (!handles[0]) {
+      return null;
+    }
+    const file = await handles[0].getFile();
+    // Retain the handle so the Recent Files menu can reopen the file
+    // without a picker (T5.4).
+    void saveSourceHandle(`recent-file:${file.name}`, handles[0]);
+    return file;
   } catch {
     return null;
   }
@@ -164,6 +171,11 @@ const app = new EditorApp({
   pickMapFile: 'showOpenFilePicker' in window ? pickMapFile : undefined,
   clipboard: navigator.clipboard,
   saveProjectText: saveTextFile,
+  saveRecentFiles: (names) =>
+    projectStore ? projectStore.saveRecentFiles(names) : Promise.resolve(),
+  loadRecentFileHandle: (name) => loadSourceHandle(`recent-file:${name}`),
+  deleteRecentFileHandle: (name) => deleteSourceHandle(`recent-file:${name}`),
+  initialRecentFiles: projectStore ? await projectStore.loadRecentFiles() : [],
   saveMapText: saveTextFile,
   autosaveStore: projectStore ?? undefined,
   saveSourceHandle,
@@ -625,7 +637,6 @@ app.subscribe((event) => {
     } else {
       renderer.setDocument(app.document);
     }
-    if (app.mapName) void projectStore?.saveRecentFiles([app.mapName]);
     renderer.setScope(app.scope);
     const overlay = app.groupOverlay();
     renderer.setGroupOverlay(overlay.segments, overlay.hover);

@@ -26,6 +26,8 @@ export interface ToolbarProps {
   readonly activeTool: ToolbarTool;
   readonly brushPrimitive: PrimitiveKind;
   readonly brushSides: number;
+  readonly recentFiles?: readonly string[];
+  readonly onOpenRecent?: (name: string) => void;
   readonly onNewMap: () => void;
   readonly onCloseMap: () => void;
   readonly onOpenGameData: () => void;
@@ -221,6 +223,24 @@ export function Toolbar(props: ToolbarProps) {
                 Open Map…
               </button>
             </li>
+            <Show when={(props.recentFiles ?? []).length > 0}>
+              <li role="separator" class={styles.separator} aria-hidden="true" />
+              <For each={(props.recentFiles ?? []).slice(0, 8)}>
+                {(name) => (
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid={`menu-recent-${name}`}
+                      onClick={() => choose(() => props.onOpenRecent?.(name))}
+                    >
+                      {name}
+                    </button>
+                  </li>
+                )}
+              </For>
+              <li role="separator" class={styles.separator} aria-hidden="true" />
+            </Show>
             <li role="none">
               <button
                 type="button"

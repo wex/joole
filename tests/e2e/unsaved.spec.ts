@@ -75,3 +75,16 @@ test('Save As writes the project under a new name (T5.3)', async ({ page }) => {
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('my castle.joole.json');
 });
+
+test('the File menu lists recent files after reopening (T5.4)', async ({ page }) => {
+  await openEditor(page);
+  await openFixtureMap(page);
+  await fileMenu(page).click();
+  await expect(page.locator('[data-testid="menu-recent-room.map"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // The list survives a reload.
+  await page.reload();
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+  await fileMenu(page).click();
+  await expect(page.locator('[data-testid="menu-recent-room.map"]')).toBeVisible();
+});

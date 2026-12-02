@@ -213,6 +213,7 @@ export function EditorShell(props: EditorShellProps) {
   const [textureList, setTextureList] = createSignal(app.textureList());
   const [currentTexture, setCurrentTexture] = createSignal(app.currentTextureName);
   const [gridSize, setGridSize] = createSignal(app.gridSize);
+  const [recentFiles, setRecentFiles] = createSignal<readonly string[]>(app.recentFileNames);
   const [canUndo, setCanUndo] = createSignal(app.canUndo);
   const [canRedo, setCanRedo] = createSignal(app.canRedo);
   const [entries, setEntries] = createSignal<readonly LogEntry[]>(app.logEntries());
@@ -634,6 +635,16 @@ export function EditorShell(props: EditorShellProps) {
       void app.openGameFolder();
     } else {
       gameInput?.click();
+    }
+  };
+  // Reopening a recent file (T5.4): handles reopen directly where they
+  // exist; elsewhere the picker opens so the user can point at the file.
+  const openRecent = async (name: string) => {
+    if (app.canReopenRecentFiles && (await app.openRecentFile(name))) {
+      return;
+    }
+    if (!app.canReopenRecentFiles) {
+      chooseMap();
     }
   };
   const chooseMap = () => {
@@ -1594,6 +1605,9 @@ export function EditorShell(props: EditorShellProps) {
       if (event.type === 'tool') {
         setClipGuide(app.activeTool === 'clip' ? app.clipGuideText() : null);
       }
+      if (event.type === 'recent') {
+        setRecentFiles(app.recentFileNames);
+      }
       if (event.type === 'recovery') {
         setRecoveryAvailable(app.recoveryProject !== null);
       }
@@ -1790,6 +1804,8 @@ export function EditorShell(props: EditorShellProps) {
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
         keyOverrides={keyOverrides()}
+        recentFiles={recentFiles()}
+        onOpenRecent={(name) => guardUnsaved(() => void openRecent(name))}
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
@@ -1797,7 +1813,7 @@ export function EditorShell(props: EditorShellProps) {
         onCloseMap={() => guardUnsaved(() => app.newDocument())}
         onOpenGameData={() => setGameDataOpen(true)}
         onExportResources={() => setExportOpen(true)}
-        onOpenMap={chooseMap}
+        onOpenMap={() => guardUnsaved(chooseMap)}
         onSaveAs={() => setSaveAsOpen(true)}
         onExportMap={() => void app.exportMap()}
         onSaveProject={() => void app.saveProject()}
