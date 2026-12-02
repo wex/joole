@@ -208,6 +208,38 @@ export function orbitPerspective(
   return { ...camera, position, yaw, pitch };
 }
 
+/**
+ * Locks the 3D camera onto the shared focus point (T6.10): yaw, pitch and
+ * the distance along the view direction stay, only the position moves so
+ * the focus sits on the view ray at that distance. A minimum distance of
+ * 32 units keeps the camera out of the focus.
+ */
+export function lockPerspectiveToFocus(camera: PerspectiveCamera, focus: Vec3): PerspectiveCamera {
+  const forward = forwardFromAngles(camera.yaw, camera.pitch);
+  const along =
+    (focus[0] - camera.position[0]) * forward[0] +
+    (focus[1] - camera.position[1]) * forward[1] +
+    (focus[2] - camera.position[2]) * forward[2];
+  const distance = Math.max(32, along);
+  return {
+    ...camera,
+    position: [
+      focus[0] - forward[0] * distance,
+      focus[1] - forward[1] * distance,
+      focus[2] - forward[2] * distance,
+    ],
+  };
+}
+
+/**
+ * Applies a locked-2D focus change to another ortho view (T6.10): centre
+ * and zoom follow exactly, including the depth coordinate, because one
+ * shared 3D point is what the lock means.
+ */
+export function lockOrthoToFocus(camera: OrthoCamera, focus: Vec3, zoom: number): OrthoCamera {
+  return { ...camera, center: [...focus], zoom };
+}
+
 /** Fly movement for one frame, with diagonal movement normalised. */
 export function movePerspective(
   camera: PerspectiveCamera,

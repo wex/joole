@@ -90,10 +90,28 @@ export function mapTextToPastePatch(
 
 /** The bounds centre of a .map snippet's brushes (T5.16), or null when empty. */
 export function snippetCentre(text: string): Vec3 | null {
-  const parsed = parseMap(text);
+  // T6.6d: entities and groups copy as JSON subtrees (T5.37); computing the
+  // centre must not parse them as .map text.
+  const brushes: BrushNode[] = [];
+  if (text.trimStart().startsWith('joole-snippet-v1:')) {
+    const json = JSON.parse(text.trimStart().slice('joole-snippet-v1:'.length)) as {
+      roots: { kind: string; data: Record<string, unknown>; children: unknown[] }[];
+    };
+    const walk = (
+      nodes: readonly { kind: string; data: Record<string, unknown>; children: unknown[] }[],
+    ) => {
+      for (const node of nodes) {
+        if (node.kind === 'brush') brushes.push(node.data as unknown as BrushNode);
+        walk(node.children as typeof nodes);
+      }
+    };
+    walk(json.roots ?? []);
+  } else {
+    brushes.push(...brushesIn(parseMap(text)));
+  }
   let min: Vec3 | null = null;
   let max: Vec3 | null = null;
-  for (const brush of brushesIn(parsed)) {
+  for (const brush of brushes) {
     const aabb = analyzeBrush(brush).aabb;
     if (!aabb) continue;
     if (!min) {

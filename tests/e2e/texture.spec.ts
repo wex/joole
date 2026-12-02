@@ -82,13 +82,13 @@ test('applying a texture through the UI changes faces and renders in the views',
   await page.mouse.up();
   expect((await brushNode(page)).faces).toHaveLength(6);
 
-  // Apply the test texture to the whole selected brush through the Edit menu.
+  // Apply the test texture to the whole selected brush through the Texture menu.
   await page.evaluate(() => {
     (window as unknown as { joole: { texture(name: string): string } }).joole.texture(
       'e1u1/e2u1test',
     );
   });
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Texture', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Apply Texture' }).click();
   for (const face of (await brushNode(page)).faces!) {
     expect(face.tex.name).toBe('e1u1/e2u1test');
@@ -112,7 +112,7 @@ test('applying a texture through the UI changes faces and renders in the views',
       'e1u1/faceonly',
     );
   });
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Texture', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Apply Texture' }).click();
   const names = (await brushNode(page)).faces!.map((face) => face.tex.name);
   expect(names.filter((name) => name === 'e1u1/faceonly')).toHaveLength(1);

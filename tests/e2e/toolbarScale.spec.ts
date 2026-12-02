@@ -7,9 +7,10 @@ const gameDir = path.join(fixtureDir, 'game-browser');
 
 async function setToolbarScale(page: Page, value: string) {
   await page.keyboard.press('Control+,');
-  const slider = page.locator('[data-testid=toolbar-scale-slider]');
-  await expect(slider).toBeVisible();
-  await slider.fill(value);
+  const input = page.locator('[data-testid=settings-toolbar-scale]');
+  await expect(input).toBeVisible();
+  await input.fill(value);
+  await page.locator('[data-testid=settings-search]').click();
   await page.keyboard.press('Escape');
 }
 

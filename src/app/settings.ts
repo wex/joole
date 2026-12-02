@@ -83,6 +83,14 @@ export interface EditorSettings {
   readonly scopeAutoCentre: boolean;
   /** Hide instead of dim everything outside the scope (T5.25). */
   readonly scopeHideOutside: boolean;
+  /** Persistent dimension labels on the selection in the 2D views (T6.12). */
+  readonly dimensionLabels: boolean;
+  /** Locked 2D views share one focus point and zoom (T6.10). */
+  readonly lock2dViews: boolean;
+  /** The 3D camera follows the shared focus point (T6.10). */
+  readonly lock3dView: boolean;
+  /** Persisted floating-window geometry per window id (T6.7). */
+  readonly windows: Record<string, { x: number; y: number; width: number; height: number }>;
   /** Tree ordering: document order, or sorted by name/position (T5.24). */
   readonly treeSort: 'document' | 'name' | 'x' | 'y' | 'z';
   /** Grid lines on/off (T5.15). */
@@ -104,7 +112,13 @@ export interface EditorSettings {
   /** Crosshair at the 3D orbit pivot (T5.10). */
   readonly orbitCrosshair: boolean;
   /** The 3D render style (T5.7). */
-  readonly renderStyle: 'wireframe' | 'flat' | 'textured';
+  readonly renderStyle: 'wireframe' | 'flat' | 'textured' | 'lit';
+  /** Lit preview tessellation grid in world units (T6.20). */
+  readonly litGrid: number;
+  /** Ambient light level 0–1 of the Lit preview (T6.20). */
+  readonly litAmbient: number;
+  /** Brightness scale of the direct light in the Lit preview (T6.20). */
+  readonly litBrightness: number;
   /** Undo+redo entry cap; 0 is unlimited (T5.6). */
   readonly undoLevels: number;
   /** Key-binding overrides per command id; an empty string unbinds (T5.1). */
@@ -148,6 +162,10 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   compileArgsQbsp: '',
   compileArgsVis: '',
   compileArgsRad: '',
+  dimensionLabels: false,
+  lock2dViews: false,
+  lock3dView: false,
+  windows: {},
   detailTint: true,
   scopeAutoCentre: false,
   scopeHideOutside: false,
@@ -162,6 +180,9 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   invertMouse: false,
   orbitCrosshair: false,
   renderStyle: 'textured',
+  litGrid: 64,
+  litAmbient: 0.06,
+  litBrightness: 0.004,
   undoLevels: 0,
   keyOverrides: {},
   colors: { dark: {}, light: {} },
@@ -181,6 +202,10 @@ const checks: Record<string, (value: unknown) => boolean> = {
   compileArgsVis: (value) => typeof value === 'string',
   compileArgsRad: (value) => typeof value === 'string',
   detailTint: (value) => typeof value === 'boolean',
+  windows: (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
+  dimensionLabels: (value) => typeof value === 'boolean',
+  lock2dViews: (value) => typeof value === 'boolean',
+  lock3dView: (value) => typeof value === 'boolean',
   scopeAutoCentre: (value) => typeof value === 'boolean',
   scopeHideOutside: (value) => typeof value === 'boolean',
   treeSort: (value) =>
@@ -196,7 +221,11 @@ const checks: Record<string, (value: unknown) => boolean> = {
   scopeRelativeCoords: (value) => typeof value === 'boolean',
   invertMouse: (value) => typeof value === 'boolean',
   orbitCrosshair: (value) => typeof value === 'boolean',
-  renderStyle: (value) => value === 'wireframe' || value === 'flat' || value === 'textured',
+  renderStyle: (value) =>
+    value === 'wireframe' || value === 'flat' || value === 'textured' || value === 'lit',
+  litGrid: (value) => typeof value === 'number' && value >= 8 && value <= 512,
+  litAmbient: (value) => typeof value === 'number' && value >= 0 && value <= 1,
+  litBrightness: (value) => typeof value === 'number' && value > 0 && value <= 1,
   undoLevels: (value) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 10000,
   keyOverrides: (value) =>

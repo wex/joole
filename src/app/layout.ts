@@ -25,7 +25,7 @@ export interface WorkspaceLayout {
 }
 
 export const RIGHT_SECTION_IDS = ['properties', 'textures'] as const;
-export const BOTTOM_TAB_IDS = ['tree', 'layers', 'prefabs', 'log'] as const;
+export const BOTTOM_TAB_IDS = ['tree', 'layers', 'prefabs', 'problems', 'log'] as const;
 export const LAYOUT_VIEWPORTS = ['quad', '3d', 'top', 'front', 'side'] as const;
 
 export const DEFAULT_WORKSPACE_LAYOUT: WorkspaceLayout = {
@@ -39,6 +39,7 @@ export const DEFAULT_WORKSPACE_LAYOUT: WorkspaceLayout = {
     { id: 'tree', visible: true },
     { id: 'layers', visible: true },
     { id: 'prefabs', visible: true },
+    { id: 'problems', visible: true },
     { id: 'log', visible: true },
   ],
   bottomActiveTab: 'tree',

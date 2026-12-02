@@ -29,4 +29,51 @@ export interface TextureErrorResponse {
   readonly message: string;
 }
 
-export type TextureWorkerResponse = TextureConvertedResponse | TextureErrorResponse;
+/** Request to quantise rgba8 into a .wal in the texture worker (T6.15). */
+export interface TextureImportRequest {
+  readonly type: 'import';
+  readonly id: number;
+  /** RGBA8 pixels, width times height times 4. */
+  readonly rgba: ArrayBuffer;
+  readonly width: number;
+  readonly height: number;
+  readonly palette: ArrayBuffer;
+  readonly name: string;
+  readonly dither: boolean;
+  readonly animname: string;
+  readonly flags: number;
+  readonly contents: number;
+  readonly value: number;
+}
+
+export interface TextureImportedResponse {
+  readonly type: 'imported';
+  readonly id: number;
+  /** The finished .wal file. */
+  readonly wal: ArrayBuffer;
+}
+
+/** Request to decode a pcx or tga image to rgba8 in the worker (T6.6i). */
+export interface TextureDecodeRequest {
+  readonly type: 'decode';
+  readonly id: number;
+  readonly image: ArrayBuffer;
+  readonly format: 'pcx' | 'tga';
+}
+
+export interface TextureDecodedResponse {
+  readonly type: 'decoded';
+  readonly id: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: ArrayBuffer;
+}
+
+export type TextureWorkerRequest =
+  TextureConvertRequest | TextureImportRequest | TextureDecodeRequest;
+
+export type TextureWorkerResponse =
+  | TextureConvertedResponse
+  | TextureErrorResponse
+  | TextureImportedResponse
+  | TextureDecodedResponse;

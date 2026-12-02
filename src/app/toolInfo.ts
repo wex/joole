@@ -26,6 +26,13 @@ export const TOOL_INFO: readonly ToolInfo[] = [
     description: 'Drag a rectangle in a 2D view to paint a new brush.',
   },
   {
+    id: 'measure',
+    name: 'Measure',
+    shortcut: '',
+    description:
+      'Drag in a 2D view to measure a distance. Shift+Delete or Clear Measurement removes the tape.',
+  },
+  {
     id: 'entity',
     name: 'Entity',
     shortcut: 'E',

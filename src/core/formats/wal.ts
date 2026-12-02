@@ -17,7 +17,7 @@ export class WalFormatError extends Error {
   }
 }
 
-const WAL_HEADER_SIZE = 100;
+export const WAL_HEADER_SIZE = 100;
 
 /**
  * The .wal header: miptex_t in common/qfiles.h, 100 little-endian bytes.

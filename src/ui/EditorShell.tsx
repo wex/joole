@@ -1,6 +1,8 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
-import { resolveKeyCommand } from '@app/index';
+import { commandSpec, resolveKeyCommand, type CommandId } from '@app/index';
+import { parsePts } from '@core/formats/index';
+import type { EditorSettings } from '@app/settings';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
 import { frameOrtho, framePerspective, orthoBasis, VIEW_AXES, VIEW_ORDER } from '@render/index';
 import { dot } from '@core/geom/index';
@@ -18,12 +20,15 @@ import {
   perspectiveRayDirection,
   WHEEL_ZOOM_STEP,
   zoomOrthoAt,
+  lockOrthoToFocus,
+  lockPerspectiveToFocus,
 } from './cameras';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
 import { LogPanel } from './LogPanel';
 import { MeasureOverlay, type MeasureBox } from './MeasureOverlay';
 import { COLOR_TOKENS } from '@app/colors';
+import { encodePng } from '@platform/png';
 import { countNewErrors, newestLogId } from '@app/logErrors';
 import { PanelTabs, type BottomTab } from './PanelTabs';
 import { brushFullyFiltered, entityFiltered, faceFiltered } from '../app/displayFilter';
@@ -39,9 +44,12 @@ import { CommandPalette } from './CommandPalette';
 import { SaveAsDialog } from './SaveAsDialog';
 import { GeneratorDialog, GENERATOR_DEFINITIONS } from './GeneratorDialog';
 import type { GeneratorDefinition } from '../app/generators';
-import { SettingsDialog } from './SettingsDialog';
+import { SettingsWindow } from './SettingsWindow';
+import { ImportTexturesWindow } from './ImportTexturesWindow';
+import { PrefabLibraryWindow } from './PrefabLibraryWindow';
+import { extractPreviewLights } from '@app/lightPreview';
+import { parseWindowRect, type WindowRect } from '@app/windowGeometry';
 import { ToolHint } from './ToolHint';
-import { DEFAULT_SETTINGS } from '@app/settings';
 import {
   DEFAULT_LAYOUT_SNAPSHOT,
   normalizeNamedLayouts,
@@ -71,67 +79,7 @@ export interface EditorShellProps {
   readonly canvas: HTMLCanvasElement;
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
-  readonly settings?: {
-    readonly gridVisible?: boolean;
-    readonly gridMajorEvery?: number;
-    readonly compileArgsQbsp?: string;
-    readonly compileArgsVis?: string;
-    readonly compileArgsRad?: string;
-    readonly detailTint?: boolean;
-    readonly scopeAutoCentre?: boolean;
-    readonly scopeHideOutside?: boolean;
-    readonly treeSort?: 'document' | 'name' | 'x' | 'y' | 'z';
-    readonly snapSize?: number;
-    readonly snapEnabled?: boolean;
-    readonly showCoordinates?: boolean;
-    readonly showBrushInfo?: boolean;
-    readonly scopeRelativeCoords?: boolean;
-    readonly invertMouse?: boolean;
-    readonly orbitCrosshair?: boolean;
-    readonly renderStyle?: 'wireframe' | 'flat' | 'textured';
-    readonly undoLevels?: number;
-    readonly keyOverrides?: Record<string, string>;
-    readonly rightWidth: number;
-    readonly bottomHeight: number;
-    readonly dockSplit: number;
-    readonly propertiesCollapsed: boolean;
-    readonly texturesCollapsed: boolean;
-    readonly thumbSize: number;
-    readonly theme: 'dark' | 'light';
-    readonly wheelStep: number;
-    readonly hollowThickness: number;
-    readonly rotationSnap: number;
-    readonly showEntities: boolean;
-    readonly textureLists?: readonly {
-      readonly name: string;
-      readonly textures: readonly string[];
-    }[];
-    readonly textureBookmarks?: readonly string[];
-    readonly flySpeed?: number;
-    readonly animatedTextures?: boolean;
-    readonly flyKeys?: {
-      readonly forward: string;
-      readonly back: string;
-      readonly left: string;
-      readonly right: string;
-      readonly up: string;
-      readonly down: string;
-    };
-    readonly mouseLookSensitivity: number;
-    readonly showToolOverlay: boolean;
-    readonly groupCsgResults: boolean;
-    readonly handleSize: number;
-    readonly toolbarScale?: number;
-    readonly texturePreview?: boolean;
-    readonly bottomCollapsed: boolean;
-    readonly layout?: unknown;
-    readonly layouts?: unknown;
-    readonly activeLayoutId?: unknown;
-    readonly colors: {
-      readonly dark: Record<string, string>;
-      readonly light: Record<string, string>;
-    };
-  };
+  readonly settings?: EditorSettings;
   readonly onSettingsChange?: (partial: Record<string, unknown>) => void;
 }
 
@@ -240,6 +188,13 @@ export function EditorShell(props: EditorShellProps) {
   const [textureList, setTextureList] = createSignal(app.textureList());
   const [currentTexture, setCurrentTexture] = createSignal(app.currentTextureName);
   const [gridSize, setGridSize] = createSignal(app.gridSize);
+  // T6.20: the lit preview controls, mutable because the settings window
+  // writes them through applySettingsChange.
+  const litControls = {
+    grid: initialSettings?.litGrid ?? 64,
+    ambient: initialSettings?.litAmbient ?? 0.06,
+    brightness: initialSettings?.litBrightness ?? 0.004,
+  };
   const [recentFiles, setRecentFiles] = createSignal<readonly string[]>(app.recentFileNames);
   const [canUndo, setCanUndo] = createSignal(app.canUndo);
   const [canRedo, setCanRedo] = createSignal(app.canRedo);
@@ -316,6 +271,8 @@ export function EditorShell(props: EditorShellProps) {
   const [thumbSize, setThumbSize] = createSignal(initialSettings?.thumbSize ?? 64);
   // The dialog settings (T1.15).
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [importTexturesOpen, setImportTexturesOpen] = createSignal(false);
+  const [prefabLibraryOpen, setPrefabLibraryOpen] = createSignal(false);
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
@@ -349,7 +306,14 @@ export function EditorShell(props: EditorShellProps) {
   const [orbitCrosshair, setOrbitCrosshair] = createSignal(
     initialSettings?.orbitCrosshair ?? false,
   );
-  const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured'>(
+  const [lock2dViews, setLock2dViews] = createSignal(initialSettings?.lock2dViews ?? false);
+  const [dimensionLabels, setDimensionLabels] = createSignal(
+    initialSettings?.dimensionLabels ?? false,
+  );
+  // Bumped on selection and document changes so the dimension labels follow.
+  const [selectionTick, setSelectionTick] = createSignal(0);
+  const [lock3dView, setLock3dView] = createSignal(initialSettings?.lock3dView ?? false);
+  const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured' | 'lit'>(
     initialSettings?.renderStyle ?? 'textured',
   );
   const [undoLevels, setUndoLevelsSignal] = createSignal(initialSettings?.undoLevels ?? 0);
@@ -397,6 +361,12 @@ export function EditorShell(props: EditorShellProps) {
 
   /** Applies one dialog change immediately: signals, side effects, persistence. */
   const updateCrosshair = () => {
+    // T6.10: the 3D lock marks the shared focus with the crosshair, even
+    // when the orbit crosshair setting is off.
+    if (lock3dView()) {
+      renderer.setCrosshair([...editFocus]);
+      return;
+    }
     if (!orbitCrosshair()) {
       renderer.setCrosshair(null);
       return;
@@ -411,6 +381,35 @@ export function EditorShell(props: EditorShellProps) {
       (box.min[1]! + box.max[1]!) / 2,
       (box.min[2]! + box.max[2]!) / 2,
     ]);
+  };
+
+  // T6.7/T6.9: floating-window geometry, persisted per window id in the
+  // `windows` settings key. The merge base is kept in a plain variable,
+  // because geometry writes are one-way.
+  let windowRects: Record<string, WindowRect> = { ...initialSettings?.windows };
+  const settingsWindowGeometry = () => parseWindowRect(initialSettings?.windows?.['settings']);
+  const saveWindowGeometry = (id: string, rect: WindowRect) => {
+    windowRects = { ...windowRects, [id]: rect };
+    applySettingsChange({ windows: windowRects });
+  };
+
+  // T6.18/T6.19: the light list of the document plus the preview controls,
+  // pushed into the renderer whenever the document, the game data or the
+  // settings change. The extraction is cheap — one pass over the entities
+  // and a flag lookup per face texture. main.ts calls the same push on
+  // document and game events through the exposed setter below.
+  const pushPreviewLights = () => {
+    const textures = new Map<string, { flags: number; value: number }>();
+    for (const name of app.textureAttributes.keys()) {
+      const a = app.textureAttributes.get(name)!;
+      textures.set(name, { flags: a.flags, value: a.value });
+    }
+    renderer.setPreviewLights({
+      lights: extractPreviewLights(app.document, textures),
+      grid: litControls.grid,
+      ambient: litControls.ambient,
+      brightness: litControls.brightness,
+    });
   };
 
   const applySettingsChange = (partial: Record<string, unknown>) => {
@@ -535,6 +534,16 @@ export function EditorShell(props: EditorShellProps) {
     if (typeof partial['scopeRelativeCoords'] === 'boolean')
       setScopeRelativeCoords(partial['scopeRelativeCoords']);
     if (typeof partial['invertMouse'] === 'boolean') setInvertMouse(partial['invertMouse']);
+    if (typeof partial['dimensionLabels'] === 'boolean') {
+      setDimensionLabels(partial['dimensionLabels']);
+    }
+    if (typeof partial['lock2dViews'] === 'boolean') {
+      setLock2dViews(partial['lock2dViews']);
+    }
+    if (typeof partial['lock3dView'] === 'boolean') {
+      setLock3dView(partial['lock3dView']);
+      updateCrosshair();
+    }
     if (typeof partial['orbitCrosshair'] === 'boolean') {
       setOrbitCrosshair(partial['orbitCrosshair']);
       updateCrosshair();
@@ -542,10 +551,22 @@ export function EditorShell(props: EditorShellProps) {
     if (
       partial['renderStyle'] === 'wireframe' ||
       partial['renderStyle'] === 'flat' ||
-      partial['renderStyle'] === 'textured'
+      partial['renderStyle'] === 'textured' ||
+      partial['renderStyle'] === 'lit'
     ) {
       setRenderStyle(partial['renderStyle']);
       renderer.setMode3d(partial['renderStyle']);
+    }
+    if (
+      typeof partial['litGrid'] === 'number' ||
+      typeof partial['litAmbient'] === 'number' ||
+      typeof partial['litBrightness'] === 'number'
+    ) {
+      if (typeof partial['litGrid'] === 'number') litControls.grid = partial['litGrid'];
+      if (typeof partial['litAmbient'] === 'number') litControls.ambient = partial['litAmbient'];
+      if (typeof partial['litBrightness'] === 'number')
+        litControls.brightness = partial['litBrightness'];
+      pushPreviewLights();
     }
     if (typeof partial['undoLevels'] === 'number') {
       setUndoLevelsSignal(partial['undoLevels']);
@@ -705,6 +726,7 @@ export function EditorShell(props: EditorShellProps) {
   };
 
   let viewportElement: HTMLDivElement | undefined;
+  let leakInputElement: HTMLInputElement | undefined;
   let dockElement: HTMLElement | undefined;
   let mainElement: HTMLDivElement | undefined;
   let centerElement: HTMLDivElement | undefined;
@@ -713,9 +735,57 @@ export function EditorShell(props: EditorShellProps) {
   let dirInput: HTMLInputElement | undefined;
   let mapInput: HTMLInputElement | undefined;
 
+  // T6.11: a screenshot is the GL content of one view at backing-store
+  // resolution, encoded as PNG and saved through the binary save path.
+  const screenshotView = async (view: ViewId) => {
+    const capture = renderer.captureView(view);
+    if (!capture) return;
+    const png = await encodePng(capture.width, capture.height, capture.pixels);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const base = (app.mapName ?? 'untitled').replace(/\.[^.]+$/, '');
+    const name = `${base}-${view}-${stamp}.png`;
+    const saved = app.saveBinaryFile ? await app.saveBinaryFile(name, png) : false;
+    app.log(saved ? 'ok' : 'warning', saved ? `Saved ${name}.` : 'Screenshot was not saved.');
+  };
+
+  // T6.10: the shared edit focus. When a lock is on, an ortho camera change
+  // moves the focus to that view's centre, and the locked views follow:
+  // the other 2D views copy centre and zoom exactly (Lock 2D Views), and
+  // the 3D camera is repositioned onto the focus keeping its orientation
+  // and distance (Lock 3D View). The guard stops the propagation cascade.
+  let editFocus: Vec3 = [0, 0, 0];
+  let linking = false;
+  // The constructor fires onChange for every view; propagation only makes
+  // sense once the controller reference exists.
+  let controllerReady = false;
   const controller = new CameraController((view, camera) => {
     renderer.setCamera(view, camera);
+    if (!controllerReady || linking || camera.kind !== 'ortho') return;
+    if (!lock2dViews() && !lock3dView()) return;
+    editFocus = [...camera.center];
+    linking = true;
+    try {
+      if (lock2dViews()) {
+        for (const other of ['top', 'front', 'side'] as const) {
+          if (other === view) continue;
+          const current = controller.get(other);
+          if (current.kind === 'ortho') {
+            controller.setCamera(other, lockOrthoToFocus(current, editFocus, camera.zoom));
+          }
+        }
+      }
+      if (lock3dView() && !document.pointerLockElement) {
+        const camera3d = controller.get('3d');
+        if (camera3d.kind === 'perspective') {
+          controller.setCamera('3d', lockPerspectiveToFocus(camera3d, editFocus));
+        }
+      }
+      updateCrosshair();
+    } finally {
+      linking = false;
+    }
   });
+  controllerReady = true;
 
   const setPanelWidth = (width: number) => {
     const next = clamp(Math.round(width), minRightWidth, maxRightWidth);
@@ -1339,27 +1409,108 @@ export function EditorShell(props: EditorShellProps) {
     // The single command dispatcher (T5.1): the keymap, the palette and
     // future command surfaces all route here. Guards that depend on the
     // pointer lock or the event target stay in the handlers.
-    // eslint-disable-next-line solid/reactivity -- invoked only from event handlers and the palette, never from a tracked scope
-    runCommandRef = (command: string, event?: KeyboardEvent) => {
-      const alignView = () => {
-        const view = activeView();
-        return view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'];
+    const alignView = () => {
+      const view = activeView();
+      return view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'];
+    };
+    const frameSelection = (event?: KeyboardEvent) => {
+      // T6.6c: only the keyboard path needs the shortcut guard; the menu and
+      // palette invoke the command without an event and must frame in the
+      // hovered view, else the active one.
+      if (pointerLocked || (event && !viewShortcutAllowed(event.target, viewport))) {
+        return;
+      }
+      const box = app.selectionBounds();
+      if (!box) {
+        return;
+      }
+      const view = hoveredView ?? activeView();
+      if (view === '3d') {
+        const camera = perspectiveCamera();
+        const rect = renderer.viewRects().get('3d');
+        if (camera && rect) {
+          const framed = framePerspective(
+            box,
+            rect.width / Math.max(1, rect.height),
+            camera.yaw,
+            camera.pitch,
+            camera.fovY,
+            0.5,
+          );
+          controller.setCamera('3d', framed);
+        }
+      } else {
+        const rect = renderer.viewRects().get(view);
+        if (rect) {
+          // The rects are backing-store pixels, the same unit the ortho
+          // zoom works in; dividing by the pixel ratio would shrink the
+          // fill on high-density displays.
+          const framed = frameOrtho(VIEW_AXES[view], box, rect.width, rect.height, 0.5);
+          // The depth coordinate stays, so the working plane for new
+          // brushes does not jump.
+          const camera = orthoCamera(view);
+          const depth = VIEW_AXES[view] === 'xy' ? 2 : VIEW_AXES[view] === 'xz' ? 1 : 0;
+          if (camera) framed.center[depth] = camera.center[depth];
+          controller.setCamera(view, framed);
+        }
+      }
+    };
+    // T5.26: pushes the app's display-filter state into the renderer as
+    // predicates; render/ cannot import app/, so the mapping happens here.
+    const syncDisplayFilter = () => {
+      const filter = app.displayFilter;
+      const active = Object.values(filter).some(Boolean);
+      renderer.setDisplayFilter(active ? (tex) => faceFiltered(tex, filter) : null, (node) => {
+        // T5.28: layer-hidden nodes drop out regardless of the category
+        // filters; layer-locked stays pickable-visible but unpickable.
+        if (app.layerStateOf(node.id).hidden) return true;
+        if (!active) return false;
+        return (
+          entityFiltered(node, filter) ||
+          (node.kind === 'brush' && brushFullyFiltered(node, filter))
+        );
+      });
+    };
+
+    // T6.5: layer colours tint the 2D views. The detail tint wins inside
+    // the cache; this predicate only maps a brush to its layer's colour.
+    const syncLayerTint = () => {
+      renderer.setBrushTint((node) => {
+        const layer = app.layerOf(node.id);
+        if (!layer?.color) return null;
+        const hex = layer.color.replace('#', '');
+        if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
+        return [
+          parseInt(hex.slice(0, 2), 16) / 255,
+          parseInt(hex.slice(2, 4), 16) / 255,
+          parseInt(hex.slice(4, 6), 16) / 255,
+        ] as const;
+      });
+    };
+    app.subscribe((event: { type: string }) => {
+      if (event.type === 'layers') {
+        syncDisplayFilter();
+        syncLayerTint();
+      }
+    });
+    syncDisplayFilter();
+    syncLayerTint();
+
+    const focusOrigin = () => {
+      // T5.8: inside a scope the views centre on the scope's contents; at
+      // the top level they centre on the world origin. 2D views keep zoom
+      // and depth, the 3D camera frames the focus box.
+      const box = (app.scope ? app.scopeBounds() : null) ?? {
+        min: [-64, -64, -64],
+        max: [64, 64, 64],
       };
-      const frameSelection = () => {
-        if (pointerLocked || !event || !viewShortcutAllowed(event.target, viewport)) {
-          return;
-        }
-        const box = app.selectionBounds();
-        if (!box) {
-          return;
-        }
-        const view = hoveredView ?? 'top';
+      for (const view of VIEW_ORDER) {
         if (view === '3d') {
           const camera = perspectiveCamera();
           const rect = renderer.viewRects().get('3d');
           if (camera && rect) {
             const framed = framePerspective(
-              box,
+              box as never,
               rect.width / Math.max(1, rect.height),
               camera.yaw,
               camera.pitch,
@@ -1369,414 +1520,440 @@ export function EditorShell(props: EditorShellProps) {
             controller.setCamera('3d', framed);
           }
         } else {
-          const rect = renderer.viewRects().get(view);
-          if (rect) {
-            // The rects are backing-store pixels, the same unit the ortho
-            // zoom works in; dividing by the pixel ratio would shrink the
-            // fill on high-density displays.
-            const framed = frameOrtho(VIEW_AXES[view], box, rect.width, rect.height, 0.5);
-            // The depth coordinate stays, so the working plane for new
-            // brushes does not jump.
-            const camera = orthoCamera(view);
-            const depth = VIEW_AXES[view] === 'xy' ? 2 : VIEW_AXES[view] === 'xz' ? 1 : 0;
-            if (camera) framed.center[depth] = camera.center[depth];
-            controller.setCamera(view, framed);
-          }
-        }
-      };
-      // T5.26: pushes the app's display-filter state into the renderer as
-      // predicates; render/ cannot import app/, so the mapping happens here.
-      const syncDisplayFilter = () => {
-        const filter = app.displayFilter;
-        const active = Object.values(filter).some(Boolean);
-        renderer.setDisplayFilter(active ? (tex) => faceFiltered(tex, filter) : null, (node) => {
-          // T5.28: layer-hidden nodes drop out regardless of the category
-          // filters; layer-locked stays pickable-visible but unpickable.
-          if (app.layerStateOf(node.id).hidden) return true;
-          if (!active) return false;
-          return (
-            entityFiltered(node, filter) ||
-            (node.kind === 'brush' && brushFullyFiltered(node, filter))
-          );
-        });
-      };
-
-      app.subscribe((event: { type: string }) => {
-        if (event.type === 'layers') syncDisplayFilter();
-      });
-      syncDisplayFilter();
-
-      const focusOrigin = () => {
-        // T5.8: inside a scope the views centre on the scope's contents; at
-        // the top level they centre on the world origin. 2D views keep zoom
-        // and depth, the 3D camera frames the focus box.
-        const box = (app.scope ? app.scopeBounds() : null) ?? {
-          min: [-64, -64, -64],
-          max: [64, 64, 64],
-        };
-        for (const view of VIEW_ORDER) {
-          if (view === '3d') {
-            const camera = perspectiveCamera();
-            const rect = renderer.viewRects().get('3d');
-            if (camera && rect) {
-              const framed = framePerspective(
-                box as never,
-                rect.width / Math.max(1, rect.height),
-                camera.yaw,
-                camera.pitch,
-                camera.fovY,
-                0.5,
-              );
-              controller.setCamera('3d', framed);
-            }
-          } else {
-            const camera = orthoCamera(view);
-            if (!camera) continue;
-            const axes = VIEW_AXES[view];
-            const depthAxis = axes === 'xy' ? 2 : axes === 'xz' ? 1 : 0;
-            const centre = [
-              ((box.min[0] ?? 0) + (box.max[0] ?? 0)) / 2,
-              ((box.min[1] ?? 0) + (box.max[1] ?? 0)) / 2,
-              ((box.min[2] ?? 0) + (box.max[2] ?? 0)) / 2,
-            ];
-            const center = [...camera.center] as [number, number, number];
-            for (let axis = 0; axis < 3; axis++) {
-              if (axis !== depthAxis) center[axis] = centre[axis]!;
-            }
-            controller.setCamera(view, { ...camera, center });
-          }
-        }
-      };
-      switch (command) {
-        case 'undo':
-          app.undo();
-          return;
-        case 'redo':
-        case 'redo-y':
-          app.redo();
-          return;
-        case 'save':
-          void app.saveProject();
-          return;
-        case 'save-as':
-          setSaveAsOpen(true);
-          return;
-        case 'delete':
-        case 'delete-backspace':
-          app.deleteSelection();
-          return;
-        case 'copy':
-          void app.copySelection();
-          return;
-        case 'cut':
-          void app.cutSelection();
-          return;
-        case 'paste': {
-          // T5.16: the paste centres on the view under the pointer.
-          // The 2D centre is the paste target; over the 3D view the paste
-          // stays in place rather than landing at the camera.
-          const view = hoveredView ?? activeView();
-          const camera = view === '3d' ? null : orthoCamera(view);
-          void app.pasteClipboard(
-            camera ? ([...camera.center] as [number, number, number]) : undefined,
-          );
-          return;
-        }
-        case 'duplicate':
-          app.duplicateSelection();
-          return;
-        case 'grid-down':
-          stepGrid(-1);
-          return;
-        case 'grid-up':
-          stepGrid(1);
-          return;
-        case 'group':
-          app.groupSelection();
-          return;
-        case 'ungroup':
-          app.ungroupSelection();
-          return;
-        case 'settings':
-          setSettingsOpen(true);
-          return;
-        case 'command-palette':
-          setPaletteOpen((open) => !open);
-          return;
-        case 'new-map':
-        case 'close-map':
-          guardUnsaved(() => app.newDocument());
-          return;
-        case 'open-map':
-          guardUnsaved(chooseMap);
-          return;
-        case 'export-map':
-          void app.exportMap();
-          return;
-        case 'export-resources':
-          setExportOpen(true);
-          return;
-        case 'game-data':
-          setGameDataOpen(true);
-          return;
-        case 'compile':
-          setCompileMenuOpen((open) => !open);
-          return;
-        case 'csg-merge':
-          app.csgMerge();
-          return;
-        case 'csg-subtract':
-          app.csgSubtract();
-          return;
-        case 'csg-intersect':
-          app.csgIntersect();
-          return;
-        case 'hollow-inward':
-          app.hollowSelection('inward', hollowThickness());
-          return;
-        case 'hollow-outward':
-          app.hollowSelection('outward', hollowThickness());
-          return;
-        case 'flip-x':
-          app.flipSelection(0);
-          return;
-        case 'flip-y':
-          app.flipSelection(1);
-          return;
-        case 'flip-z':
-          app.flipSelection(2);
-          return;
-        case 'mirror-x':
-          app.mirrorSelection(0);
-          return;
-        case 'mirror-y':
-          app.mirrorSelection(1);
-          return;
-        case 'mirror-z':
-          app.mirrorSelection(2);
-          return;
-        case 'rotate-90':
-          app.rotate90Selection();
-          return;
-        case 'align-center':
-          app.alignSelection('center', alignView());
-          return;
-        case 'align-top':
-          app.alignSelection('top', alignView());
-          return;
-        case 'align-bottom':
-          app.alignSelection('bottom', alignView());
-          return;
-        case 'align-left':
-          app.alignSelection('left', alignView());
-          return;
-        case 'align-right':
-          app.alignSelection('right', alignView());
-          return;
-        case 'apply-texture':
-          app.applyCurrentTexture();
-          return;
-        case 'fit-texture':
-          app.fitTextures();
-          return;
-        case 'reset-texture':
-          app.resetTextures();
-          return;
-        case 'justify-texture-left':
-          app.justifyTextures('left');
-          return;
-        case 'justify-texture-right':
-          app.justifyTextures('right');
-          return;
-        case 'justify-texture-top':
-          app.justifyTextures('top');
-          return;
-        case 'justify-texture-bottom':
-          app.justifyTextures('bottom');
-          return;
-        case 'render-wireframe':
-          applySettingsChange({ renderStyle: 'wireframe' });
-          return;
-        case 'render-flat':
-          applySettingsChange({ renderStyle: 'flat' });
-          return;
-        case 'render-textured':
-          applySettingsChange({ renderStyle: 'textured' });
-          return;
-        case 'toggle-theme':
-          toggleTheme();
-          return;
-        case 'toggle-texture-lock':
-          app.setTextureLock(!app.textureLockEnabled);
-          return;
-        case 'toggle-group-pick':
-          if (!pointerLocked) {
-            setGroupPick(app.toggleGroupPick());
-          }
-          return;
-        case 'next-leak': {
-          // N steps the cameras along the leak path after a leaking compile.
-          const point = app.nextLeakPoint();
-          if (point) {
-            for (const view of ['top', 'front', 'side'] as const) {
-              const camera = controller.get(view);
-              if (camera.kind === 'ortho') {
-                controller.setCamera(view, { ...camera, center: [...point] });
-              }
-            }
-          }
-          return;
-        }
-        case 'frame-selection':
-          // Space frames the selection in the hovered view (T15.5): it
-          // fills about half of the view.
-          frameSelection();
-          return;
-        case 'focus-origin':
-          focusOrigin();
-          return;
-        case 'select-all':
-          app.selectAll();
-          return;
-        case 'select-invert':
-          app.invertSelection();
-          return;
-        case 'select-by-texture':
-          app.selectByTexture();
-          return;
-        case 'select-touching':
-          app.selectTouching();
-          return;
-        case 'select-inside':
-          app.selectInside();
-          return;
-        case 'hide':
-          app.hideSelection();
-          return;
-        case 'lock':
-          app.lockSelection();
-          return;
-        case 'unlock':
-          app.unlockSelection();
-          return;
-        case 'unhide-all':
-          app.unhideAll();
-          return;
-        case 'jump-to-target':
-          app.jumpToTarget();
-          return;
-        case 'make-detail':
-          app.setDetailOnSelection(true);
-          return;
-        case 'make-structural':
-          app.setDetailOnSelection(false);
-          return;
-        case 'copy-texture-alignment':
-          app.copyTextureAlignment();
-          return;
-        case 'paste-texture-alignment':
-          app.pasteTextureAlignment();
-          return;
-        case 'align-texture-adjacent':
-          app.alignTextureToAdjacent();
-          return;
-        case 'replace-texture': {
-          const find = window.prompt('Replace texture named:');
-          if (!find) return;
-          const replace = window.prompt('Replace with texture:');
-          if (!replace) return;
-          app.replaceTexture(find, replace);
-          return;
-        }
-        case 'scope-enter': {
-          const group = [...app.selection].find(
-            (id) => app.document.nodes.get(id)?.kind === 'group',
-          );
-          if (group && app.enterScope(group)) {
-            if (scopeAutoCentre()) focusOrigin();
-          }
-          return;
-        }
-        case 'scope-exit':
-          app.exitScope();
-          return;
-        case 'filter-clip':
-        case 'filter-hintskip':
-        case 'filter-detail':
-        case 'filter-liquids':
-        case 'filter-sky':
-        case 'filter-triggers':
-        case 'filter-point-entities': {
-          const keyMap = {
-            'filter-clip': 'clip',
-            'filter-hintskip': 'hintSkip',
-            'filter-detail': 'detail',
-            'filter-liquids': 'liquids',
-            'filter-sky': 'sky',
-            'filter-triggers': 'triggers',
-            'filter-point-entities': 'pointEntities',
-          } as const;
-          const key = keyMap[command as keyof typeof keyMap];
-          app.toggleDisplayFilter(key);
-          syncDisplayFilter();
-          return;
-        }
-        case 'clear-measure': {
-          app.clearMeasure();
-          return;
-        }
-        case 'toggle-portals': {
-          app.togglePortals();
-          return;
-        }
-        case 'zoom-in':
-        case 'zoom-out': {
-          // T5.9: keyboard zoom for the view under the pointer, in steps of
-          // 1.25× around the view centre.
-          const view = hoveredView ?? activeView();
           const camera = orthoCamera(view);
-          if (camera) {
-            const factor = command === 'zoom-in' ? 1.25 : 0.8;
-            controller.setCamera(view, { ...camera, zoom: camera.zoom * factor });
+          if (!camera) continue;
+          const axes = VIEW_AXES[view];
+          const depthAxis = axes === 'xy' ? 2 : axes === 'xz' ? 1 : 0;
+          const centre = [
+            ((box.min[0] ?? 0) + (box.max[0] ?? 0)) / 2,
+            ((box.min[1] ?? 0) + (box.max[1] ?? 0)) / 2,
+            ((box.min[2] ?? 0) + (box.max[2] ?? 0)) / 2,
+          ];
+          const center = [...camera.center] as [number, number, number];
+          for (let axis = 0; axis < 3; axis++) {
+            if (axis !== depthAxis) center[axis] = centre[axis]!;
           }
-          return;
-        }
-        default: {
-          if (command.startsWith('generate-')) {
-            const kind = command.slice('generate-'.length);
-            const definition = GENERATOR_DEFINITIONS.find((d) => d.kind === kind);
-            if (definition) {
-              setGeneratorDef(definition);
-              setPaletteOpen(false);
-            }
-          } else if (command.startsWith('tool-') && !pointerLocked) {
-            const tool =
-              command === 'tool-select'
-                ? 'select'
-                : command === 'tool-brush'
-                  ? 'brush'
-                  : command === 'tool-clip'
-                    ? 'clip'
-                    : command === 'tool-measure'
-                      ? 'measure'
-                      : command === 'tool-mirror'
-                        ? 'mirror'
-                        : command === 'tool-vertex-edge'
-                          ? 'vertex'
-                          : command === 'tool-face'
-                            ? 'face'
-                            : command === 'tool-entity'
-                              ? 'entity'
-                              : command === 'tool-rotate'
-                                ? 'rotate'
-                                : command === 'tool-scale'
-                                  ? 'scale'
-                                  : 'texture';
-            app.setToolMode(tool);
-          }
-          return;
+          controller.setCamera(view, { ...camera, center });
         }
       }
+    };
+    // T6.3: the command handlers as a table typed over CommandId — a registry
+    // entry without a handler is a type error here.
+    const openGenerator = (kind: string) => {
+      const definition = GENERATOR_DEFINITIONS.find((d) => d.kind === kind);
+      if (definition) {
+        setGeneratorDef(definition);
+        setPaletteOpen(false);
+      }
+    };
+    const activateTool = (tool: Parameters<typeof app.setToolMode>[0]) => {
+      if (!pointerLocked) {
+        app.setToolMode(tool);
+      }
+    };
+    const commandHandlers: Record<CommandId, (event?: KeyboardEvent) => void> = {
+      'new-map': () => {
+        guardUnsaved(() => app.newDocument());
+      },
+      'close-map': () => {
+        guardUnsaved(() => app.newDocument());
+      },
+      'open-map': () => {
+        guardUnsaved(chooseMap);
+      },
+      save: () => {
+        void app.saveProject();
+      },
+      'save-as': () => {
+        setSaveAsOpen(true);
+      },
+      'export-map': () => {
+        void app.exportMap();
+      },
+      'export-resources': () => {
+        setExportOpen(true);
+      },
+      'game-data': () => {
+        setGameDataOpen(true);
+      },
+      'import-textures': () => {
+        setImportTexturesOpen(true);
+      },
+      'prefab-library': () => {
+        setPrefabLibraryOpen(true);
+      },
+      settings: () => {
+        setSettingsOpen(true);
+      },
+      undo: () => {
+        app.undo();
+      },
+      redo: () => {
+        app.redo();
+      },
+      'redo-y': () => {
+        app.redo();
+      },
+      cut: () => {
+        void app.cutSelection();
+      },
+      copy: () => {
+        void app.copySelection();
+      },
+      paste: () => {
+        // T5.16: the paste centres on the view under the pointer.
+        // The 2D centre is the paste target; over the 3D view the paste
+        // stays in place rather than landing at the camera.
+        const view = hoveredView ?? activeView();
+        const camera = view === '3d' ? null : orthoCamera(view);
+        void app.pasteClipboard(
+          camera ? ([...camera.center] as [number, number, number]) : undefined,
+        );
+      },
+      duplicate: () => {
+        app.duplicateSelection();
+      },
+      delete: () => {
+        app.deleteSelection();
+      },
+      'delete-backspace': () => {
+        app.deleteSelection();
+      },
+      hide: () => {
+        app.hideSelection();
+      },
+      lock: () => {
+        app.lockSelection();
+      },
+      unlock: () => {
+        app.unlockSelection();
+      },
+      'unhide-all': () => {
+        app.unhideAll();
+      },
+      group: () => {
+        app.groupSelection();
+      },
+      ungroup: () => {
+        app.ungroupSelection();
+      },
+      'toggle-group-pick': () => {
+        if (!pointerLocked) {
+          setGroupPick(app.toggleGroupPick());
+        }
+      },
+      'csg-subtract': () => {
+        app.csgSubtract();
+      },
+      'csg-intersect': () => {
+        app.csgIntersect();
+      },
+      'csg-merge': () => {
+        app.csgMerge();
+      },
+      'hollow-inward': () => {
+        app.hollowSelection('inward', hollowThickness());
+      },
+      'hollow-outward': () => {
+        app.hollowSelection('outward', hollowThickness());
+      },
+      'flip-x': () => {
+        app.flipSelection(0);
+      },
+      'flip-y': () => {
+        app.flipSelection(1);
+      },
+      'flip-z': () => {
+        app.flipSelection(2);
+      },
+      'mirror-x': () => {
+        app.mirrorSelection(0);
+      },
+      'mirror-y': () => {
+        app.mirrorSelection(1);
+      },
+      'mirror-z': () => {
+        app.mirrorSelection(2);
+      },
+      'rotate-90': () => {
+        app.rotate90Selection();
+      },
+      'align-center': () => {
+        app.alignSelection('center', alignView());
+      },
+      'align-top': () => {
+        app.alignSelection('top', alignView());
+      },
+      'align-bottom': () => {
+        app.alignSelection('bottom', alignView());
+      },
+      'align-left': () => {
+        app.alignSelection('left', alignView());
+      },
+      'align-right': () => {
+        app.alignSelection('right', alignView());
+      },
+      'grid-down': () => {
+        stepGrid(-1);
+      },
+      'grid-up': () => {
+        stepGrid(1);
+      },
+      'frame-selection': (event) => {
+        // Space frames the selection in the hovered view (T15.5): it
+        // fills about half of the view.
+        frameSelection(event);
+      },
+      'focus-origin': () => {
+        focusOrigin();
+      },
+      'scope-enter': () => {
+        const group = [...app.selection].find((id) => app.document.nodes.get(id)?.kind === 'group');
+        if (group && app.enterScope(group)) {
+          if (scopeAutoCentre()) focusOrigin();
+        }
+      },
+      'scope-exit': () => {
+        app.exitScope();
+      },
+      'replace-texture': () => {
+        const find = window.prompt('Replace texture named:');
+        if (!find) return;
+        const replace = window.prompt('Replace with texture:');
+        if (!replace) return;
+        app.replaceTexture(find, replace);
+      },
+      'copy-texture-alignment': () => {
+        app.copyTextureAlignment();
+      },
+      'paste-texture-alignment': () => {
+        app.pasteTextureAlignment();
+      },
+      'align-texture-adjacent': () => {
+        app.alignTextureToAdjacent();
+      },
+      'jump-to-target': () => {
+        app.jumpToTarget();
+      },
+      'make-detail': () => {
+        app.setDetailOnSelection(true);
+      },
+      'make-structural': () => {
+        app.setDetailOnSelection(false);
+      },
+      'select-all': () => {
+        app.selectAll();
+      },
+      'select-invert': () => {
+        app.invertSelection();
+      },
+      'select-by-texture': () => {
+        app.selectByTexture();
+      },
+      'select-by-classname': () => {
+        // T6.5: same window.prompt pattern as replace-texture.
+        const classname = window.prompt('Select entities with classname:');
+        if (classname) {
+          const count = app.selectByClassname(classname);
+          app.log('info', `Selected ${count} entities with classname ${classname}.`);
+        }
+      },
+      'toggle-snap': () => {
+        applySettingsChange({ snapEnabled: !snapEnabled() });
+      },
+      'toggle-entities': () => {
+        applySettingsChange({ showEntities: !showEntities() });
+      },
+      'lock-2d-views': () => {
+        applySettingsChange({ lock2dViews: !lock2dViews() });
+      },
+      'lock-3d-view': () => {
+        applySettingsChange({ lock3dView: !lock3dView() });
+      },
+      'screenshot-view': () => {
+        // T6.11: capture the view under the pointer, or the active view.
+        void screenshotView(hoveredView ?? activeView());
+      },
+      'toggle-dimension-labels': () => {
+        applySettingsChange({ dimensionLabels: !dimensionLabels() });
+      },
+      'select-touching': () => {
+        app.selectTouching();
+      },
+      'select-inside': () => {
+        app.selectInside();
+      },
+      'zoom-in': () => {
+        const view = hoveredView ?? activeView();
+        // T6.6f: in 3D zooming moves along the view direction, like the wheel.
+        if (view === '3d') {
+          const camera3d = perspectiveCamera();
+          if (camera3d) controller.setCamera('3d', dollyPerspective(camera3d, wheelStep()));
+          return;
+        }
+        const camera = orthoCamera(view);
+        if (camera) {
+          controller.setCamera(view, { ...camera, zoom: camera.zoom * 1.25 });
+        }
+      },
+      'zoom-out': () => {
+        const view = hoveredView ?? activeView();
+        if (view === '3d') {
+          const camera3d = perspectiveCamera();
+          if (camera3d) controller.setCamera('3d', dollyPerspective(camera3d, -wheelStep()));
+          return;
+        }
+        const camera = orthoCamera(view);
+        if (camera) {
+          controller.setCamera(view, { ...camera, zoom: camera.zoom * 0.8 });
+        }
+      },
+      'load-leak-file': () => {
+        leakInputElement?.click();
+      },
+      'clear-leak-display': () => {
+        app.clearLeakDisplay();
+        app.log('info', 'Leak display cleared.');
+      },
+      'next-leak': () => {
+        // N steps the cameras along the leak path after a leaking compile.
+        const point = app.nextLeakPoint();
+        if (point) {
+          for (const view of ['top', 'front', 'side'] as const) {
+            const camera = controller.get(view);
+            if (camera.kind === 'ortho') {
+              controller.setCamera(view, { ...camera, center: [...point] });
+            }
+          }
+        }
+      },
+      'toggle-theme': () => {
+        toggleTheme();
+      },
+      'toggle-texture-lock': () => {
+        app.setTextureLock(!app.textureLockEnabled);
+      },
+      'filter-clip': () => {
+        app.toggleDisplayFilter('clip');
+        syncDisplayFilter();
+      },
+      'filter-hintskip': () => {
+        app.toggleDisplayFilter('hintSkip');
+        syncDisplayFilter();
+      },
+      'filter-detail': () => {
+        app.toggleDisplayFilter('detail');
+        syncDisplayFilter();
+      },
+      'filter-liquids': () => {
+        app.toggleDisplayFilter('liquids');
+        syncDisplayFilter();
+      },
+      'filter-sky': () => {
+        app.toggleDisplayFilter('sky');
+        syncDisplayFilter();
+      },
+      'filter-triggers': () => {
+        app.toggleDisplayFilter('triggers');
+        syncDisplayFilter();
+      },
+      'filter-point-entities': () => {
+        app.toggleDisplayFilter('pointEntities');
+        syncDisplayFilter();
+      },
+      'toggle-portals': () => {
+        app.togglePortals();
+      },
+      'clear-measure': () => {
+        app.clearMeasure();
+      },
+      'command-palette': () => {
+        setPaletteOpen((open) => !open);
+      },
+      'render-wireframe': () => {
+        applySettingsChange({ renderStyle: 'wireframe' });
+      },
+      'render-flat': () => {
+        applySettingsChange({ renderStyle: 'flat' });
+      },
+      'render-textured': () => {
+        applySettingsChange({ renderStyle: 'textured' });
+      },
+      'render-lit': () => {
+        applySettingsChange({ renderStyle: 'lit' });
+      },
+      'tool-select': () => {
+        activateTool('select');
+      },
+      'tool-brush': () => {
+        activateTool('brush');
+      },
+      'tool-entity': () => {
+        activateTool('entity');
+      },
+      'tool-clip': () => {
+        activateTool('clip');
+      },
+      'tool-measure': () => {
+        activateTool('measure');
+      },
+      'generate-room': () => {
+        openGenerator('room');
+      },
+      'generate-stairs': () => {
+        openGenerator('stairs');
+      },
+      'generate-spiral-stairs': () => {
+        openGenerator('spiral-stairs');
+      },
+      'generate-arch': () => {
+        openGenerator('arch');
+      },
+      'tool-mirror': () => {
+        activateTool('mirror');
+      },
+      'tool-rotate': () => {
+        activateTool('rotate');
+      },
+      'tool-scale': () => {
+        activateTool('scale');
+      },
+      'tool-vertex-edge': () => {
+        activateTool('vertex');
+      },
+      'tool-face': () => {
+        activateTool('face');
+      },
+      'tool-texture': () => {
+        activateTool('texture');
+      },
+      'apply-texture': () => {
+        app.applyCurrentTexture();
+      },
+      'fit-texture': () => {
+        app.fitTextures();
+      },
+      'justify-texture-left': () => {
+        app.justifyTextures('left');
+      },
+      'justify-texture-right': () => {
+        app.justifyTextures('right');
+      },
+      'justify-texture-top': () => {
+        app.justifyTextures('top');
+      },
+      'justify-texture-bottom': () => {
+        app.justifyTextures('bottom');
+      },
+      'reset-texture': () => {
+        app.resetTextures();
+      },
+      compile: () => {
+        setCompileMenuOpen((open) => !open);
+      },
+    };
+    runCommandRef = (command: CommandId, event?: KeyboardEvent) => {
+      commandHandlers[command as CommandId]?.(event);
     };
     const keyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -1812,11 +1989,6 @@ export function EditorShell(props: EditorShellProps) {
         if (output.guide !== undefined) {
           setClipGuide(output.guide ?? null);
         }
-        return;
-      }
-      if (event.key === 'h' && !event.ctrlKey && !event.metaKey && !pointerLocked) {
-        event.preventDefault();
-        applySettingsChange({ showEntities: !showEntities() });
         return;
       }
       // Texture bookmarks (T375.6): Alt+digit stores the current texture in the
@@ -1996,6 +2168,9 @@ export function EditorShell(props: EditorShellProps) {
     window.addEventListener('blur', blur);
 
     const unsubscribe = app.subscribe((event) => {
+      if (event.type === 'document' || event.type === 'selection') {
+        setSelectionTick((tick) => tick + 1);
+      }
       if (event.type === 'document') {
         setCanUndo(app.canUndo);
         setCanRedo(app.canRedo);
@@ -2310,6 +2485,74 @@ export function EditorShell(props: EditorShellProps) {
     onCleanup(() => clearInterval(interval));
   }
 
+  // T6.3/T6.4: the menu enabled and checked states, evaluated when a menu
+  // renders. Selection-dependent items are fresh because menus close after
+  // every action; the undo/redo icon buttons read the reactive signals.
+  const commandEnabled = (id: CommandId): boolean => {
+    const when = commandSpec(id)?.enabledWhen;
+    switch (when) {
+      case 'selection':
+        return app.selection.size > 0;
+      case 'undo':
+        return canUndo();
+      case 'redo':
+        return canRedo();
+      case 'leak':
+        return app.leakPath !== null;
+      case 'game-data':
+        return app.gameOpen;
+      case 'measure':
+        // T6.6g: measuring needs no selection, only an existing tape.
+        return app.measurePoints !== null;
+      default:
+        return true;
+    }
+  };
+  const commandChecked = (id: CommandId): boolean | undefined => {
+    switch (id) {
+      case 'toggle-group-pick':
+        return groupPick();
+      case 'toggle-texture-lock':
+        return textureLock();
+      case 'toggle-snap':
+        return snapEnabled();
+      case 'toggle-entities':
+        return showEntities();
+      case 'lock-2d-views':
+        return lock2dViews();
+      case 'lock-3d-view':
+        return lock3dView();
+      case 'toggle-dimension-labels':
+        return dimensionLabels();
+      case 'toggle-portals':
+        return app.portalsVisible;
+      case 'render-wireframe':
+        return renderStyle() === 'wireframe';
+      case 'render-flat':
+        return renderStyle() === 'flat';
+      case 'render-textured':
+        return renderStyle() === 'textured';
+      case 'render-lit':
+        return renderStyle() === 'lit';
+      case 'filter-clip':
+        return app.displayFilter.clip;
+      case 'filter-hintskip':
+        return app.displayFilter.hintSkip;
+      case 'filter-detail':
+        return app.displayFilter.detail;
+      case 'filter-liquids':
+        return app.displayFilter.liquids;
+      case 'filter-sky':
+        return app.displayFilter.sky;
+      case 'filter-triggers':
+        return app.displayFilter.triggers;
+      case 'filter-point-entities':
+        return app.displayFilter.pointEntities;
+      default:
+        return undefined;
+    }
+  };
+
   return (
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
@@ -2319,52 +2562,15 @@ export function EditorShell(props: EditorShellProps) {
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
-        onNewMap={() => guardUnsaved(() => app.newDocument())}
-        onCloseMap={() => guardUnsaved(() => app.newDocument())}
-        onOpenGameData={() => setGameDataOpen(true)}
-        onExportResources={() => setExportOpen(true)}
-        onOpenMap={() => guardUnsaved(chooseMap)}
-        onSaveAs={() => setSaveAsOpen(true)}
-        onExportMap={() => void app.exportMap()}
-        onSaveProject={() => void app.saveProject()}
-        onUndo={() => app.undo()}
-        onRedo={() => app.redo()}
-        canUndo={canUndo()}
-        canRedo={canRedo()}
         gameOpen={gameOpen()}
-        onCompile={() => setCompileMenuOpen((v) => !v)}
-        onDelete={() => app.deleteSelection()}
-        onGroup={() => app.groupSelection()}
-        onUngroup={() => app.ungroupSelection()}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onToggleGroupPick={() => setGroupPick(app.toggleGroupPick())}
-        groupPick={groupPick}
-        onCsgSubtract={() => app.csgSubtract()}
-        onCsgIntersect={() => app.csgIntersect()}
-        onCsgMerge={() => app.csgMerge()}
-        onHollow={(direction) => app.hollowSelection(direction, hollowThickness())}
-        onFlip={(axis) => app.flipSelection(axis)}
-        onMirror={(axis) => app.mirrorSelection(axis)}
-        onAlign={(mode) => {
-          const view = activeView();
-          app.alignSelection(
-            mode,
-            view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'],
-          );
-        }}
-        onRotate90={() => app.rotate90Selection()}
-        onApplyTexture={() => app.applyCurrentTexture()}
-        onFitTexture={() => app.fitTextures()}
-        onResetTexture={() => app.resetTextures()}
-        onJustifyTexture={(edge) => app.justifyTextures(edge)}
+        onCommand={(id) => runCommandRef(id)}
+        commandEnabled={commandEnabled}
+        commandChecked={commandChecked}
         onGridSize={(size) => app.setGridSize(size)}
-        onToggleTheme={toggleTheme}
         textureLock={textureLock()}
-        onToggleTextureLock={() => app.setTextureLock(!app.textureLockEnabled)}
         activeTool={activeTool()}
         brushPrimitive={brushPrimitive()}
         brushSides={brushSides()}
-        onTool={(tool) => app.setToolMode(tool)}
         onBrushPrimitive={(kind, sides) => app.setBrushPrimitive(kind, sides)}
       />
       <div
@@ -2467,6 +2673,31 @@ export function EditorShell(props: EditorShellProps) {
                 >
                   Compile
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class={styles.contextMenuItem}
+                  data-testid="load-leak"
+                  onClick={() => {
+                    setCompileMenuOpen(false);
+                    leakInputElement?.click();
+                  }}
+                >
+                  Load Leak File…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class={styles.contextMenuItem}
+                  data-testid="clear-leak"
+                  onClick={() => {
+                    setCompileMenuOpen(false);
+                    app.clearLeakDisplay();
+                    app.log('info', 'Leak display cleared.');
+                  }}
+                >
+                  Clear Leak Display
+                </button>
               </div>
             </Show>
             <Show when={compiling()}>
@@ -2505,6 +2736,19 @@ export function EditorShell(props: EditorShellProps) {
                         ? ` · depth ${viewDepths()[view]}`
                         : ''}
                     </span>
+                    <button
+                      type="button"
+                      data-viewport-overlay
+                      class={styles.renderStyle}
+                      title="Screenshot view"
+                      data-testid={`screenshot-${view}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void screenshotView(view);
+                      }}
+                    >
+                      📷
+                    </button>
                     <Show when={groupPick()}>
                       <span class={styles.groupChip} data-testid="group-pick-chip">
                         Group
@@ -2616,16 +2860,22 @@ export function EditorShell(props: EditorShellProps) {
                         type="button"
                         data-viewport-overlay
                         class={styles.renderStyle}
-                        title="3D render style — click to cycle wireframe, flat, textured"
+                        title="3D render style — click to cycle wireframe, flat, textured, lit"
                         data-testid="render-style"
                         onClick={(event) => {
                           event.stopPropagation();
-                          const order = ['wireframe', 'flat', 'textured'] as const;
+                          const order = ['wireframe', 'flat', 'textured', 'lit'] as const;
                           const next = order[(order.indexOf(renderStyle()) + 1) % order.length]!;
                           applySettingsChange({ renderStyle: next });
                         }}
                       >
-                        {renderStyle() === 'wireframe' ? 'W' : renderStyle() === 'flat' ? 'F' : 'T'}
+                        {renderStyle() === 'wireframe'
+                          ? 'W'
+                          : renderStyle() === 'flat'
+                            ? 'F'
+                            : renderStyle() === 'textured'
+                              ? 'T'
+                              : 'L'}
                       </button>
                     </Show>
                     <span class={styles.titleSpacer} />
@@ -2782,7 +3032,16 @@ export function EditorShell(props: EditorShellProps) {
               )}
             </Show>
             <MeasureOverlay
-              measure={measure}
+              measure={() => {
+                // T6.12: a drag's own measure box wins; otherwise the
+                // selection's extents show when the setting is on.
+                const dragged = measure();
+                if (dragged) return dragged;
+                if (!dimensionLabels()) return null;
+                selectionTick();
+                const box = app.selectionBounds();
+                return box ? { min: box.min, max: box.max } : null;
+              }}
               camera={orthoCamera}
               rects={() => renderer.viewRects()}
               ratio={() => renderer.backingRatio()}
@@ -2889,7 +3148,11 @@ export function EditorShell(props: EditorShellProps) {
                   />
                 </Show>
                 <Show when={bottomTab() === 'prefabs'}>
-                  <PrefabBrowser app={app} version={panelVersion} />
+                  <PrefabBrowser
+                    app={app}
+                    version={panelVersion}
+                    onOpenLibrary={() => setPrefabLibraryOpen(true)}
+                  />
                 </Show>
                 <Show when={bottomTab() === 'layers'}>
                   <LayersPanel app={app} version={panelVersion} />
@@ -3002,7 +3265,7 @@ export function EditorShell(props: EditorShellProps) {
         </Show>
       </div>
       <Show when={settingsOpen()}>
-        <SettingsDialog
+        <SettingsWindow
           values={{
             theme: theme(),
             wheelStep: wheelStep(),
@@ -3035,6 +3298,17 @@ export function EditorShell(props: EditorShellProps) {
             groupCsgResults: groupCsgResults(),
             handleSize: handleSize(),
             toolbarScale: toolbarScale(),
+            // T6.6h: these seven were missing, so the window showed wrong
+            // values (the Lit fields read as zero).
+            renderStyle: renderStyle(),
+            treeSort: treeSort(),
+            texturePreview: texturePreview(),
+            dimensionLabels: dimensionLabels(),
+            litGrid: litControls.grid,
+            litAmbient: litControls.ambient,
+            litBrightness: litControls.brightness,
+            lock2dViews: lock2dViews(),
+            lock3dView: lock3dView(),
           }}
           keyOverrides={keyOverrides()}
           colors={colors()}
@@ -3043,10 +3317,32 @@ export function EditorShell(props: EditorShellProps) {
           activeLayoutId={activeLayoutId()}
           currentLayoutSnapshot={currentLayoutSnapshot}
           defaultLayoutSnapshot={DEFAULT_LAYOUT_SNAPSHOT}
+          geometry={settingsWindowGeometry()}
+          onGeometry={(rect) => saveWindowGeometry('settings', rect)}
           onChange={applySettingsChange}
-          onReset={() => applySettingsChange({ ...DEFAULT_SETTINGS })}
           onResetColors={() => applySettingsChange({ colors: { dark: {}, light: {} } })}
           onClose={() => setSettingsOpen(false)}
+        />
+      </Show>
+      <Show when={importTexturesOpen()}>
+        <ImportTexturesWindow
+          geometry={parseWindowRect(initialSettings?.windows?.['import-textures'])}
+          onGeometry={(rect) => saveWindowGeometry('import-textures', rect)}
+          palette={app.paletteBytes ?? new Uint8Array(768)}
+          existingIn={(directory) => app.textureNamesIn(directory)}
+          quantise={(input) => app.quantiseImportedTexture(input)}
+          store={(files) => app.storeImportedTextures(files)}
+          log={(kind, message) => app.log(kind, message)}
+          onClose={() => setImportTexturesOpen(false)}
+        />
+      </Show>
+      <Show when={prefabLibraryOpen()}>
+        <PrefabLibraryWindow
+          app={app}
+          version={panelVersion}
+          geometry={parseWindowRect(initialSettings?.windows?.['prefab-library'])}
+          onGeometry={(rect) => saveWindowGeometry('prefab-library', rect)}
+          onClose={() => setPrefabLibraryOpen(false)}
         />
       </Show>
       <Show when={unsavedAction()}>
@@ -3242,6 +3538,38 @@ export function EditorShell(props: EditorShellProps) {
           const file = input.files?.[0];
           if (file) {
             guardUnsaved(() => void app.openMapFile(file));
+          }
+          input.value = '';
+        }}
+      />
+      <input
+        type="file"
+        accept=".lin,.pts"
+        class={styles.fileInput}
+        ref={(el) => (leakInputElement = el)}
+        data-testid="leak-input"
+        onChange={(event) => {
+          const input = event.currentTarget;
+          const file = input.files?.[0];
+          if (file) {
+            void (async () => {
+              try {
+                // T6.13: `.lin` and `.pts` share the one-point-per-line
+                // pointfile layout, verified against qbsp3's leakfile.c.
+                const points = parsePts(await file.text());
+                if (points.length === 0) throw new Error('empty pointfile');
+                app.loadLeakPoints(points as [number, number, number][]);
+                app.log(
+                  'ok',
+                  `Leak path loaded from ${file.name} (${points.length} points). N steps the camera along it.`,
+                );
+              } catch (error) {
+                app.log(
+                  'error',
+                  `Not a leak file: ${error instanceof Error ? error.message : error}`,
+                );
+              }
+            })();
           }
           input.value = '';
         }}

@@ -1,10 +1,11 @@
-import type { Id, MapDocument, MapNode, Patch, Vec3 } from '@core/types/index';
+import type { BrushNode, Id, MapDocument, MapNode, Patch, Vec3 } from '@core/types/index';
 import { CONTENTS_DETAIL } from '@game/q2/index';
 import { RangeAllocator } from './allocator';
 import {
   HANDLE_STRIDE,
   boxEdges,
   buildBrushMesh,
+  buildModelMesh,
   entityBox,
   entityOrigin,
   FACE_OFFSET_INDEX,
@@ -268,6 +269,13 @@ export class GeometryCache {
     private readonly entityLocalBoundsOf: (
       node: MapNode,
     ) => { readonly min: Vec3; readonly max: Vec3 } | null = () => null,
+    /** Textured model triangles for point entities with an md2 (T6.6i). */
+    private readonly entityModelOf: (node: MapNode) => {
+      readonly positions: Float32Array;
+      readonly uvs: Float32Array;
+      readonly numTris: number;
+      readonly skin: string;
+    } | null = () => null,
   ) {
     this.invalidIndex = this.takeIndex();
     this.state[this.invalidIndex * 4] = STATE_SELECTED | STATE_INVALID;
@@ -413,7 +421,8 @@ export class GeometryCache {
             this.detailTint &&
             node.faces.length > 0 &&
             node.faces.every((face) => (face.tex.contents & CONTENTS_DETAIL) !== 0);
-          this.setEntityColor(record.index, allDetail ? [0.25, 0.85, 0.55] : null);
+          const layerTint = allDetail ? null : (this.brushTintOf?.(node) ?? null);
+          this.setEntityColor(record.index, allDetail ? [0.25, 0.85, 0.55] : layerTint);
         }
       }
     }
@@ -964,7 +973,27 @@ export class GeometryCache {
     if (this.showEntities) {
       this.lines.write(node.id, writeLines(segments, index), segments.length);
     }
-    this.records.set(node.id, { kind: 'entity', index, aabb: box, batchKeys: [] });
+    // T6.6i: a loaded model also writes its skinned triangles into the face
+    // batches, drawn in the textured 3D mode.
+    const batchKeys: string[] = [];
+    const model = this.entityModelOf(node);
+    if (model && model.numTris > 0 && model.skin) {
+      const part = buildModelMesh(
+        model.positions,
+        model.uvs,
+        model.numTris,
+        origin,
+        model.skin,
+        index,
+      );
+      this.batch(part.key, part.cls, part.texture).store.write(
+        node.id,
+        part.data,
+        part.vertexCount,
+      );
+      batchKeys.push(part.key);
+    }
+    this.records.set(node.id, { kind: 'entity', index, aabb: box, batchKeys });
     this.setState(index, 'entity', this.selected.has(node.id), false, this.editing.has(node.id));
     this.setEntityColor(index, this.entityColorOf(node));
   }
@@ -1036,6 +1065,22 @@ export class GeometryCache {
   setDetailTint(doc: Readonly<MapDocument>, enabled: boolean): void {
     if (this.detailTint === enabled) return;
     this.detailTint = enabled;
+    this.refreshStatesWith(doc);
+    this.rebuildOverlay();
+  }
+
+  /**
+   * T6.5: optional per-brush layer tint. The detail tint wins when both
+   * apply, because it is the stronger structural signal.
+   */
+  private brushTintOf: ((node: BrushNode) => readonly [number, number, number] | null) | null =
+    null;
+
+  setBrushTint(
+    doc: Readonly<MapDocument>,
+    fn: ((node: BrushNode) => readonly [number, number, number] | null) | null,
+  ): void {
+    this.brushTintOf = fn;
     this.refreshStatesWith(doc);
     this.rebuildOverlay();
   }

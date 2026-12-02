@@ -71,6 +71,26 @@ export class PrefabStore {
     return this.readRaw(this.fileName(name));
   }
 
+  /** Renames a prefab, keeping its text and original save time (T6.21). */
+  async rename(name: string, next: string): Promise<void> {
+    const text = await this.load(name);
+    if (text === null) return;
+    const index = await this.readIndex();
+    const savedAt = index[name] ?? Date.now();
+    const file = await this.dir.getFileHandle(this.fileName(next), { create: true });
+    const writable = await file.createWritable();
+    await writable.write(new TextEncoder().encode(text));
+    await writable.close();
+    try {
+      await this.dir.removeEntry(this.fileName(name));
+    } catch {
+      // already gone
+    }
+    delete index[name];
+    index[next] = savedAt;
+    await this.writeRaw('index.json', JSON.stringify(index));
+  }
+
   async remove(name: string): Promise<void> {
     try {
       await this.dir.removeEntry(this.fileName(name));

@@ -22,10 +22,10 @@ export function parseMd2(buffer: ArrayBuffer): Md2Wireframe {
   if (view.getInt32(0, true) !== MD2_IDENT) throw new Error('not an md2: bad ident');
   if (view.getInt32(4, true) !== MD2_VERSION) throw new Error('unsupported md2 version');
   const numXyz = view.getInt32(24, true);
-  const numTris = view.getInt32(36, true);
-  const numFrames = view.getInt32(44, true);
-  const ofsTris = view.getInt32(56, true);
-  const ofsFrames = view.getInt32(60, true);
+  const numTris = view.getInt32(32, true);
+  const numFrames = view.getInt32(40, true);
+  const ofsTris = view.getInt32(52, true);
+  const ofsFrames = view.getInt32(56, true);
   const frameSize = view.getInt32(16, true);
   if (numXyz <= 0 || numTris <= 0 || numFrames <= 0) throw new Error('md2 has no geometry');
   if (ofsFrames + frameSize > view.byteLength) throw new Error('md2 frame data truncated');
@@ -110,11 +110,11 @@ export function parseMd2Mesh(buffer: ArrayBuffer): Md2Mesh {
   const numSkins = view.getInt32(20, true);
   const numXyz = view.getInt32(24, true);
   const numSts = view.getInt32(28, true);
-  const numTris = view.getInt32(36, true);
-  const ofsSkins = view.getInt32(48, true);
-  const ofsSts = view.getInt32(52, true);
-  const ofsTris = view.getInt32(56, true);
-  const ofsFrames = view.getInt32(60, true);
+  const numTris = view.getInt32(32, true);
+  const ofsSkins = view.getInt32(44, true);
+  const ofsSts = view.getInt32(48, true);
+  const ofsTris = view.getInt32(52, true);
+  const ofsFrames = view.getInt32(56, true);
   if (numXyz <= 0 || numTris <= 0) throw new Error('md2 has no geometry');
 
   // Skins: 64-byte zero-terminated paths each.

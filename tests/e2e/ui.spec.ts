@@ -592,7 +592,10 @@ test('Space frames the selection in the hovered view (T15.5)', async ({ page }) 
 test('the top bar shows the application version before the theme toggle', async ({ page }) => {
   await openEditor(page);
   const version = page.locator('[data-testid=app-version]');
-  await expect(version).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await expect(version).toHaveText(/^Joole v\d+\.\d+\.\d+$/);
+  await expect(version).toHaveAttribute('href', 'https://github.com/wex/joole');
+  await expect(version).toHaveAttribute('target', '_blank');
+  await expect(version).toHaveAttribute('rel', /noopener/);
   // It sits immediately before the theme toggle.
   const order = await page.evaluate(() => {
     const v = document.querySelector('[data-testid=app-version]');

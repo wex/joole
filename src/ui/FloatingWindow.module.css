@@ -1,0 +1,112 @@
+/* The non-modal floating window (T6.7): draggable, resizable, persistent. */
+.window {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  min-height: 160px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.window.focused {
+  border-color: var(--line-strong);
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--surface-2);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.titlebar:active {
+  cursor: grabbing;
+}
+
+.title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.close {
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.close:hover {
+  border-color: var(--line-strong);
+}
+
+.content {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-sm);
+}
+
+/* Resize handles: the edges and corners, invisible strips along the frame. */
+.handle {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.handleN {
+  inset: -3px 8px auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+.handleS {
+  inset: auto 8px -3px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.handleE {
+  inset: 8px -3px 8px auto;
+  width: 6px;
+  cursor: ew-resize;
+}
+.handleW {
+  inset: 8px auto 8px -3px;
+  width: 6px;
+  cursor: ew-resize;
+}
+.handleNe {
+  inset: -3px -3px auto auto;
+  width: 10px;
+  height: 10px;
+  cursor: nesw-resize;
+}
+.handleNw {
+  inset: -3px auto auto -3px;
+  width: 10px;
+  height: 10px;
+  cursor: nwse-resize;
+}
+.handleSe {
+  inset: auto -3px -3px auto;
+  width: 10px;
+  height: 10px;
+  cursor: nwse-resize;
+}
+.handleSw {
+  inset: auto auto -3px -3px;
+  width: 10px;
+  height: 10px;
+  cursor: nesw-resize;
+}

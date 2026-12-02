@@ -1,5 +1,35 @@
 # Release notes
 
+## 2.5.0
+
+Joole 2.5 is the build-13 GUI release: the settings and prefab windows are rebuilt, the views link and capture screenshots, textures import from PNG/TGA/PCX, a per-vertex lighting preview joins the render styles, and a full audit of the interface against every earlier phase fixed everything it found.
+
+### Interface
+
+- A start-up loading screen is visible from the first paint instead of a black page, and start-up errors are reported on it
+- The menu bar renders from the command registry, so every command is reachable from a menu; long menus cap at the window height and scroll
+- The settings dialog is a floating window with a category sidebar, search and immediate apply, driven by a schema that guarantees every setting is present
+- The Prefab Library is a floating window with a folder tree, search, wireframe preview, statistics and drag-insert; the bottom tab compacts to quick save/insert
+- Inapplicable commands say why instead of doing nothing
+
+### Views
+
+- Linked views: the 2D views optionally share one focus point and the 3D camera target follows it
+- A screenshot of any view renders offscreen to a PNG at up to 4× resolution
+- The selection's dimension labels stay visible after the drag ends
+- Zoom In/Out moves the 3D camera, Frame Selection works from the menu and palette, and the measure tool has a toolbar button and a hint
+- Textured md2 models draw with their skins in the textured 3D style, and the worldspawn `sky` environment renders behind the view
+
+### Textures and lighting
+
+- Import Textures converts PNG/TGA/PCX to `.wal` with palette quantisation, optional dithering, mip construction and per-file previews; imports persist in a browser-owned source that joins the search order and exports with resources
+- The Lit render style tessellates faces and shades them per-vertex from point, spot and surface lights — an approximation without shadows, documented in the manual
+
+### Compilation and checking
+
+- A `.lin`/`.pts` pointfile can be loaded manually through the View menu
+- The Problems tab renders the problem checker's output, including the new off-grid, duplicate-brush and Quake 2 limit checks
+
 ## 2.0.0 — 01.12.2026
 
 Joole 2.0 builds on the 1.x editor with Qoole-parity interaction features, much stronger entity editing, configurable compile control, qoole scene import and lossy Quake 2 BSP recovery.

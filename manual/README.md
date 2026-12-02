@@ -34,6 +34,8 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 
 ## Quick start
 
+The editor shows a loading screen while it opens local storage and restores game data. If start-up fails, the screen shows the error and a Reload button instead of a black page.
+
 1. Open Joole in a supported browser.
 2. Choose **File → Game Data…** and press **Set game folder…**, then select the Quake 2 installation directory — the directory that contains `baseq2/` (picking `baseq2/` itself also works). In browsers without a directory picker, use the folder upload fallback or press **Add pak files…** and select the `.pak` files in `baseq2/` — several can be picked at once.
 3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes, Quake 2 `.bsp` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
@@ -175,13 +177,11 @@ Choose **Recover** to load the autosave as `recovered.joole.json`, or **Discard*
 
 ### Settings
 
-**File → Settings…** (`Ctrl+,`) opens the settings dialog. Every change applies immediately and is remembered between sessions; there is no OK or Cancel step. **Reset to Defaults** restores every setting at once. Escape closes the dialog.
+**File → Settings…** (`Ctrl+,`) opens the settings window. It is a floating window, not a modal dialog: the editor stays usable underneath, the window is dragged by its title bar, resized from its edges and corners, and remembers its position and size between sessions. Escape closes it when the focus is inside it. Every change applies immediately and is remembered between sessions; there is no OK or Cancel step.
 
-![The Layout tab of the settings dialog](images/settings-layout.png)
+The window has a category sidebar — **General**, **Views**, **Grid and Snap**, **Tools**, **Textures**, **Compile**, **Layout**, **Colors** and **Keys** — and a search field that filters settings across the simple categories and groups the matches by category. Each simple category has its own **Reset** button restoring only its settings.
 
-![The Colors tab of the settings dialog](images/settings-colors.png)
-
-The dialog has four tabs. **General** holds the theme, the view and grid options, the texture thumbnail size, the tool overlay, the handle size, CSG grouping and the undo levels cap (0 is unlimited; beyond the cap the oldest undo steps are forgotten). **Layout** controls the bounded workspace arrangement: the right dock can be hidden, Properties and Textures can be reordered or hidden, the bottom dock can be hidden, Tree/Prefabs/Log can be reordered or hidden, and the viewport arrangement can be the four-view grid or one maximized view. A visible dock keeps at least one visible section or tab; hiding the whole dock is the explicit way to remove all of them. The same tab saves the current arrangement — including dock visibility, panel order/visibility, collapsed state, panel sizes, the dock split, the active bottom tab and the viewport arrangement — under a name. Saved layouts can be applied, renamed, updated with the current arrangement or deleted. **Reset layout** returns the current arrangement to the built-in default without deleting saved layouts. Layout names must be unique, are limited to 40 characters, and at most 32 layouts can be saved. Changing the arrangement manually makes it a custom arrangement again. **Colors** lists every colour of the editor — the views and the interface — for the current theme: change one with its colour well, restore one row with its × button, or restore them all with **Reset colours** (which clears both themes). Colours apply at once and are remembered per theme. **Keys** lists every command with its key binding: click the binding and press the new combination, **Unbind** removes it and **Reset** restores the default, and combinations that collide with another command are flagged.
+**Layout** controls the bounded workspace arrangement: the right dock can be hidden, Properties and Textures can be reordered or hidden, the bottom dock can be hidden, Tree/Prefabs/Log can be reordered or hidden, and the viewport arrangement can be the four-view grid or one maximized view. A visible dock keeps at least one visible section or tab; hiding the whole dock is the explicit way to remove all of them. The same pane saves the current arrangement — including dock visibility, panel order/visibility, collapsed state, panel sizes, the dock split, the active bottom tab and the viewport arrangement — under a name. Saved layouts can be applied, renamed, updated with the current arrangement or deleted. **Reset layout** returns the current arrangement to the built-in default without deleting saved layouts. Layout names must be unique, are limited to 40 characters, and at most 32 layouts can be saved. Changing the arrangement manually makes it a custom arrangement again. **Colors** lists every colour of the editor — the views and the interface — for the current theme: change one with its colour well, restore one row with its × button, or restore them all with **Reset colours** (which clears both themes). Colours apply at once and are remembered per theme. **Keys** lists the fly keys and every command with its key binding: click the binding and press the new combination, **Unbind** removes it and **Reset** restores the default, and combinations that collide with another command are flagged.
 
 | Setting                    | Effect                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------- |
@@ -206,27 +206,31 @@ The toolbar is arranged left to right in functional groups. At the right end, be
 
 Picking a tool — from the toolbar, with its shortcut or from a view's context menu — shows a large translucent overlay at the bottom centre of the views for a few seconds: the tool's icon, name, shortcut and a one-line description. The overlay never blocks the views, it hides while fly mode is on, and **Settings → Show tool overlay** turns it off.
 
-### File and Edit menus
+### Menus
+
+The menu bar has six menus, all rendered from the same command registry as the command palette and the key bindings, so every command shows its effective shortcut at the right edge of its row. Commands that need a selection, an undo step or a leak path are disabled rather than missing when they do not apply, and toggles render as checkbox items.
 
 The **File** menu is documented in [Files, saving and autosave](#files-saving-and-autosave).
 
-![Edit menu](images/edit-menu.png)
+The **Edit** menu holds the clipboard, grouping, visibility and object-state operations: Undo and Redo, Cut/Copy/Paste/Duplicate/Delete, Group, Ungroup, Group Pick mode, entering and leaving a group scope, Hide/Lock/Unlock/Unhide All, Make Detail and Make Structural, Jump to Target and Clear Measurement.
 
-The **Edit** menu contains the brush and texture operations that do not have dedicated tool modes:
+The **Select** menu holds the selection commands: **Select All** (`Ctrl+A`), **Invert Selection**, **Select by Texture** (the current texture), **Select Touching** (anything overlapping the selection's bounds, counting face contact) and **Select Inside** (full containment). All respect scope, hidden and locked state.
 
-- **CSG Subtract** — inside a group scope only the scope's brushes are cut; outside a scope the whole map is eligible as before. The selection commands — **Select All** (`Ctrl+A`), **Invert Selection**, **Select by Texture** (the current texture), **Select Touching** (anything overlapping the selection's bounds, counting face contact) and **Select Inside** (full containment) — are in the palette and respect scope, hidden and locked state.
+- **Select by Classname…** asks for a classname and selects every entity of that kind.
+
+The **Tools** menu lists every tool mode, the CSG and hollow operations, Flip, Mirror and Rotate, the Align commands and the parametric generators:
+
+- **CSG Subtract** — inside a group scope only the scope's brushes are cut; outside a scope the whole map is eligible as before.
 - **CSG Intersect**
 - **CSG Merge (convex)** — combines same-parent selected brushes into one when their union is exactly convex; the log explains why otherwise. Merged faces keep their original textures.
-- **Hollow Inward**
-- **Hollow Outward**
-- **Flip X**, **Flip Y**, **Flip Z**
+- **Hollow Inward** and **Hollow Outward**
+- **Flip X/Y/Z**, **Mirror X/Y/Z**, **Rotate 90°**
 - **Align Center/Top/Bottom/Left/Right** — snap the selection bounding box's centre or the named edge onto the nearest grid line in the active view's axes, moving the whole selection by the difference. Useful for repairing geometry that drifted off the grid. The 3D view falls back to the top view's axes.
-- **Mirror X**, **Mirror Y**, **Mirror Z**
-- **Rotate 90°**
-- **Apply Texture**
-- **Fit Texture**
-- **Justify Left**, **Justify Right**, **Justify Top**, **Justify Bottom**
-- **Reset Texture**
+- **Generate Room/Stairs/Spiral Stairs/Arch** — the parametric generators.
+
+The **Texture** menu holds the texture operations: Apply, Fit and Reset Texture, the four Justify commands, Copy/Paste Texture Alignment, Align Texture to Adjacent Face and Find and Replace Texture.
+
+The **View** menu holds the view commands: zoom, Frame Selection, Focus Origin, the grid size steps, the three 3D render styles as a radio group, the display filters, the portal viewer, texture lock and theme toggles, Next Leak Point and the command palette.
 
 Their exact behavior is described in [Brush editing commands](#brush-editing-commands) and [Textures and surface properties](#textures-and-surface-properties).
 
@@ -537,6 +541,19 @@ The point order of faces is corrected so face normals continue to point outward.
 
 ## Textures and surface properties
 
+### Importing custom textures
+
+**File → Import Textures…** converts PNG, PCX and TGA images into `.wal` textures the editor, the compile and Export Resources use like any other custom texture. The command needs open game data, because quantising uses the game's palette.
+
+The window lists every picked image with a thumbnail and the texture it becomes. The options:
+
+- **Directory** — the texture directory inside `textures/` (for example `e1u1`);
+- **Resize** — what to do when the image size is not a multiple of 16: **Pad** repeats the edge pixels, **Crop** cuts the bottom and right, **Stretch** resamples;
+- **Dither** — Floyd–Steinberg dithering of the quantisation;
+- **Flags**, **Contents** and **Value** — the surface attributes written into the `.wal` header.
+
+The textures land in the browser-owned **Imported textures** game-data source, which sits at the top of the source list and is stored in browser storage, so they survive restarts without touching the game data. A name that already exists is replaced. Malformed images are reported in place and skipped.
+
 ### Texture browser
 
 ![The texture browser](images/texture-browser.png)
@@ -681,6 +698,10 @@ The current tree UI does not provide a rename field; newly created groups use th
 
 ### Prefabs
 
+The **Prefab Library** window — Tools → Prefab Library…, the palette, or the **Open Library** button of the bottom Prefabs tab — is the full management view: a collapsible folder tree and a searchable list on the left, and on the right an always-visible orbitable preview with the prefab's bounds size and brush and entity counts. Its actions are **Save Selection As…**, **Import…** (`.map`/`.qle` files), **Rename**, **Move to Folder**, **Delete** and **Insert**; the starter `library/` entries are read-only and cannot be renamed, moved or deleted. Rows drag from the window into the 2D views to place them, exactly as from the tab. The bottom tab stays as the compact drag-to-place list.
+
+### Prefabs
+
 ![The prefab browser with one saved prefab](images/prefabs.png)
 
 Prefabs are reusable `.map` snippets stored locally in OPFS.
@@ -701,6 +722,14 @@ The **starter library** ships with the editor: `library/archway`, `library/doorf
 **Delete a prefab:** choose `×` on its row. Deletion affects only the stored prefab, not copies already inserted in the map.
 
 Prefab insertion is undoable. Because prefabs use `.map` text, they can contain full-precision brush geometry. In the current implementation prefab saving serializes brushes only; point entities, entity containers and group structure are not included.
+
+## Lighting preview
+
+The fourth 3D render style, **Lit** (the View menu, the style radio group, or cycling the 3D title button), shows an approximate live lighting preview: every face is tessellated on a world-aligned grid and every grid vertex is lit by the map's `light` and `light_spot` entities — including spotlight cones and targets — and by faces whose texture carries the LIGHT surface flag with a value.
+
+The preview is **not** the compiled result: there are no shadows, no bounced light and no coloured style logic, and the sampling is per vertex rather than per luxel. It exists so light placement, intensity and colour read correctly while editing without a compile round-trip.
+
+Three settings in _Settings → Views_ tune it: **Lit grid** (the tessellation size, default 64 units — smaller is smoother and slower), **Lit ambient** (light added everywhere) and **Lit brightness** (the scale of the direct light; the default suits the 300 of a default light).
 
 ## Compiling and testing a map
 
@@ -877,4 +906,12 @@ Quake texture axes cannot represent every transformed orientation exactly. A war
 - Entities preview as wireframe models in the 3D view; the textured md2 skins are not drawn yet.
 - Qoole's vertex insertion has no equivalent: brushes are plane intersections here, so a vertex can be removed (Ctrl+click in vertex mode) but not added on an edge or face. Use Clip or CSG to add detail instead.
 
-These are implementation limitations, not intentional format restrictions. They do not affect the validity of saved `.joole.json` projects or exported `.map` files.
+These are implementation limitations, not intentional format restrictions. They do not affect the validity of saved `.joole.json` projects or exported `.map` files.### Leak files
+
+When a compile finds a leak, the path is drawn automatically and `N` steps the camera along it. **View → Load Leak File…** loads a `.lin` or `.pts` pointfile written by an external qbsp3 — both share the one-point-per-line layout — and shows it through the same display. **View → Clear Leak Display** removes it. A malformed file is reported in the log and changes nothing.
+
+### Screenshots
+
+**View → Screenshot View** captures the view under the pointer, and the camera button in each view's title bar captures that view. The PNG is the GL content at the backing-store resolution — DOM overlays like size labels and readouts are not part of it — saved as `<map>-<view>-<timestamp>.png` through the usual save path.### Dimension labels
+
+**View → Dimension Labels** shows the selection's extents next to its edges in the 2D views whenever nothing is being dragged; a drag's own measure box takes precedence. The toggle is off by default and remembered between sessions.

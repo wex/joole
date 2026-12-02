@@ -1,6 +1,6 @@
 import { dot } from '@core/geom/index';
 import type { Mat4 } from '@core/geom/index';
-import type { MapNode, Id, MapDocument, Patch, Vec3 } from '@core/types/index';
+import type { BrushNode, MapNode, Id, MapDocument, Patch, Vec3 } from '@core/types/index';
 import type { FaceClass } from './brushMesh';
 import {
   aabbInFrustum,
@@ -16,19 +16,25 @@ import {
 import { readViewportColors, type Rgba, type ViewportColors } from './colors';
 import { GeometryCache, type FaceBatch } from './geometryCache';
 import { createProgram, uniformLocations, type Uniforms } from './gl';
+import { buildLitBrushMesh, type LitShadeOptions } from './litMesh';
+import type { PreviewLight } from '@core/geom/lightPreview';
 import { glRect, layoutViews, VIEW_ORDER, type ViewId, type ViewRect } from './layout';
 import { TextureManager, type TextureLoader } from './textures';
 import faceFragment from './shaders/face.frag.glsl?raw';
 import faceVertex from './shaders/face.vert.glsl?raw';
 import gridFragment from './shaders/grid.frag.glsl?raw';
 import gridVertex from './shaders/grid.vert.glsl?raw';
+import skyFragment from './shaders/sky.frag.glsl?raw';
+import skyVertex from './shaders/sky.vert.glsl?raw';
 import lineFragment from './shaders/line.frag.glsl?raw';
 import lineVertex from './shaders/line.vert.glsl?raw';
 import handleVertex from './shaders/handle.vert.glsl?raw';
 import handleFragment from './shaders/handle.frag.glsl?raw';
+import litVertex from './shaders/lit.vert.glsl?raw';
+import litFragment from './shaders/lit.frag.glsl?raw';
 
 /** The draw modes of the 3D view. */
-export type Mode3d = 'wireframe' | 'flat' | 'textured';
+export type Mode3d = 'wireframe' | 'flat' | 'textured' | 'lit';
 
 /** Whether nodraw, clip, hint and skip faces are dimmed or hidden in 3D. */
 export type ToolFaceMode = 'dim' | 'hide';
@@ -53,6 +59,12 @@ export interface RendererOptions {
   readonly entityLocalBoundsOf?: (
     node: MapNode,
   ) => { readonly min: Vec3; readonly max: Vec3 } | null;
+  readonly entityModelOf?: (node: MapNode) => {
+    readonly positions: Float32Array;
+    readonly uvs: Float32Array;
+    readonly numTris: number;
+    readonly skin: string;
+  } | null;
 }
 
 export interface RendererStats {
@@ -88,6 +100,8 @@ const FACE_UNIFORMS = [
   'uShaded',
   'uSelectColor',
 ] as const;
+const LIT_UNIFORMS = ['uViewProjection', 'uTextureSize', 'uTexture'] as const;
+const SKY_UNIFORMS = ['uViewProjection', 'uCenter', 'uScale', 'uTexture'] as const;
 const LINE_UNIFORMS = [
   'uViewProjection',
   'uViewportSize',
@@ -146,6 +160,63 @@ function defaultCamera(view: ViewId): Camera {
  * only core types and camera data, and draws only on demand: every change
  * calls invalidate(), which schedules a single frame.
  */
+
+/**
+ * The skybox cube of the worldspawn sky environment (T6.6i), built with the
+ * face mapping of `ref_gl/gl_warp.c` (verified 09.12.2026): st_to_vec per
+ * face, the quad corners (-1,-1) (-1,1) (1,1) (1,-1), uv u=(s+1)/2, v=1-(t+1)/2
+ * and the texture permutation skytexorder — face i binds image rt/bk/lf/ft/up/dn
+ * index [0,2,1,3,4,5][i]. Positions are the unit cube; the shader scales and
+ * centres them on the camera.
+ */
+const SKY_ST_TO_VEC = [
+  [3, -1, 2],
+  [-3, 1, 2],
+  [1, 3, 2],
+  [-1, -3, 2],
+  [-2, -1, 3],
+  [2, -1, -3],
+] as const;
+/** Face i uses the env image with this suffix index (rt bk lf ft up dn). */
+const SKY_TEX_ORDER = [0, 2, 1, 3, 4, 5] as const;
+const SKY_SUFFIXES = ['rt', 'bk', 'lf', 'ft', 'up', 'dn'] as const;
+
+function buildSkyboxData(): Float32Array {
+  const out = new Float32Array(6 * 6 * 5);
+  let at = 0;
+  for (let face = 0; face < 6; face++) {
+    const corners: [number, number][] = [
+      [-1, -1],
+      [-1, 1],
+      [1, 1],
+      [1, -1],
+    ];
+    const verts = corners.map(([sc, tc]) => {
+      const b = [sc, tc, 1];
+      const pos = [0, 0, 0];
+      for (let j = 0; j < 3; j++) {
+        const k = SKY_ST_TO_VEC[face]![j]!;
+        pos[j] = k < 0 ? -b[-k - 1]! : b[k - 1]!;
+      }
+      return { pos, uv: [(sc + 1) / 2, 1 - (tc + 1) / 2] };
+    });
+    for (const tri of [
+      [0, 1, 2],
+      [0, 2, 3],
+    ]) {
+      for (const c of tri) {
+        const v = verts[c]!;
+        out[at++] = v.pos[0]!;
+        out[at++] = v.pos[1]!;
+        out[at++] = v.pos[2]!;
+        out[at++] = v.uv[0]!;
+        out[at++] = v.uv[1]!;
+      }
+    }
+  }
+  return out;
+}
+
 export class Renderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly cache: GeometryCache;
@@ -159,6 +230,10 @@ export class Renderer {
   private readonly face: Program<(typeof FACE_UNIFORMS)[number]>;
   private readonly line: Program<(typeof LINE_UNIFORMS)[number]>;
   private readonly handle: Program<(typeof HANDLE_UNIFORMS)[number]>;
+  private readonly lit: Program<(typeof LIT_UNIFORMS)[number]>;
+  private readonly sky: Program<(typeof SKY_UNIFORMS)[number]>;
+  private skyVao: WebGLVertexArrayObject | null = null;
+  private skyName: string | null = null;
   private readonly grid: Program<(typeof GRID_UNIFORMS)[number]>;
   private readonly emptyVao: WebGLVertexArrayObject;
   private readonly multiDraw: WEBGL_multi_draw | null;
@@ -174,6 +249,20 @@ export class Renderer {
   private handleSize = 14;
   private doc: Readonly<MapDocument> | null = null;
   private mode3d: Mode3d = 'textured';
+  // T6.19: the lit style's tessellated meshes, built lazily on entry and
+  // rebuilt on any document or light change while the style is active.
+  private litOptions: LitShadeOptions = {
+    lights: [],
+    grid: 64,
+    ambient: 0.06,
+    brightness: 0.004,
+  };
+  private litDirty = true;
+  private litMeshes = new Map<
+    string,
+    { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; texture: string; vertexCount: number }[]
+  >();
+  private litBuilt = false;
   private toolFaces: ToolFaceMode = 'dim';
   private maximized: ViewId | null = null;
   private gridSize = 8;
@@ -212,6 +301,10 @@ export class Renderer {
     this.line = { program: line, uniforms: uniformLocations(gl, line, LINE_UNIFORMS) };
     this.grid = { program: grid, uniforms: uniformLocations(gl, grid, GRID_UNIFORMS) };
     this.handle = { program: handle, uniforms: uniformLocations(gl, handle, HANDLE_UNIFORMS) };
+    const lit = createProgram(gl, litVertex, litFragment);
+    this.lit = { program: lit, uniforms: uniformLocations(gl, lit, LIT_UNIFORMS) };
+    const skyProgram = createProgram(gl, skyVertex, skyFragment);
+    this.sky = { program: skyProgram, uniforms: uniformLocations(gl, skyProgram, SKY_UNIFORMS) };
     this.emptyVao = gl.createVertexArray();
 
     this.cache = new GeometryCache(
@@ -219,6 +312,7 @@ export class Renderer {
       options.entityColorOf,
       options.entityWireframeOf,
       options.entityLocalBoundsOf,
+      options.entityModelOf,
     );
     this.textures = new TextureManager(
       gl,
@@ -299,6 +393,7 @@ export class Renderer {
     this.lastDocument = doc;
     this.doc = doc;
     this.cache.setDocument(doc);
+    if (this.mode3d === 'lit') this.litDirty = true;
     this.invalidate();
   }
 
@@ -306,6 +401,7 @@ export class Renderer {
   applyPatch(doc: Readonly<MapDocument>, patch: Patch): void {
     this.doc = doc;
     this.cache.applyPatch(doc, patch);
+    if (this.mode3d === 'lit') this.litDirty = true;
     this.invalidate();
   }
 
@@ -337,6 +433,13 @@ export class Renderer {
   setDetailTint(enabled: boolean): void {
     if (!this.doc) return;
     this.cache.setDetailTint(this.doc, enabled);
+    this.invalidate();
+  }
+
+  /** T6.5: per-brush layer tint, null clears it. */
+  setBrushTint(fn: ((node: BrushNode) => readonly [number, number, number] | null) | null): void {
+    if (!this.doc) return;
+    this.cache.setBrushTint(this.doc, fn);
     this.invalidate();
   }
 
@@ -442,9 +545,123 @@ export class Renderer {
     return this.cameras.get(view)!;
   }
 
+  /**
+   * Captures one view as RGBA pixels (T6.11): draws synchronously and
+   * reads the view's rectangle back in the same task, so
+   * `preserveDrawingBuffer` stays off. The rows are flipped to top-down
+   * image order. Returns null for a view smaller than one pixel.
+   */
+  captureView(view: ViewId): { width: number; height: number; pixels: Uint8Array } | null {
+    const rect = this.viewRects().get(view);
+    if (!rect || rect.width < 1 || rect.height < 1) return null;
+    if (this.frameRequest !== null) {
+      cancelAnimationFrame(this.frameRequest);
+      this.frameRequest = null;
+    }
+    this.draw();
+    const [x, y, w, h] = glRect(rect, this.canvas.height);
+    const raw = new Uint8Array(w * h * 4);
+    this.gl.readPixels(x, y, w, h, this.gl.RGBA, this.gl.UNSIGNED_BYTE, raw);
+    const pixels = new Uint8Array(w * h * 4);
+    const row = w * 4;
+    for (let i = 0; i < h; i++) {
+      pixels.set(raw.subarray((h - 1 - i) * row, (h - i) * row), i * row);
+    }
+    return { width: w, height: h, pixels };
+  }
+
+  /** The worldspawn sky environment name, or null for no skybox (T6.6i). */
+  setSky(name: string | null): void {
+    if (this.skyName === name) return;
+    this.skyName = name;
+    this.invalidate();
+  }
+
   setMode3d(mode: Mode3d): void {
     this.mode3d = mode;
+    if (mode !== 'lit') {
+      // T6.19/D10: the tessellated meshes exist only while the style is
+      // active; leaving it frees them.
+      this.freeLitMeshes();
+    }
     this.invalidate();
+  }
+
+  /** The lights and shading controls of the Lit style (T6.19). */
+  setPreviewLights(options: {
+    lights: readonly PreviewLight[];
+    grid?: number;
+    ambient?: number;
+    brightness?: number;
+  }): void {
+    this.litOptions = {
+      lights: options.lights,
+      grid: options.grid ?? this.litOptions.grid,
+      ambient: options.ambient ?? this.litOptions.ambient,
+      brightness: options.brightness ?? this.litOptions.brightness,
+    };
+    if (this.mode3d === 'lit') {
+      this.litDirty = true;
+      this.invalidate();
+    }
+  }
+
+  private freeLitMeshes(): void {
+    const gl = this.gl;
+    for (const parts of this.litMeshes.values()) {
+      for (const part of parts) {
+        gl.deleteVertexArray(part.vao);
+        gl.deleteBuffer(part.buffer);
+      }
+    }
+    this.litMeshes.clear();
+    this.litBuilt = false;
+    this.litDirty = true;
+  }
+
+  /**
+   * Builds the tessellated lit meshes of every brush in the document.
+   * Deliberately simple: a full rebuild on entry and on change while the
+   * style is active — the preview is meant for editing feedback, not for
+   * per-frame updates, and the tessellation is pure javascript so a full
+   * rebuild of even a large map stays interactive.
+   */
+  private buildLitMeshes(): void {
+    if (!this.doc) return;
+    const gl = this.gl;
+    this.freeLitMeshes();
+    const options = this.litOptions;
+    for (const node of this.doc.nodes.values()) {
+      if (node.kind !== 'brush' || node.hidden) continue;
+      const built = buildLitBrushMesh(node, options);
+      const parts: {
+        vao: WebGLVertexArrayObject;
+        buffer: WebGLBuffer;
+        texture: string;
+        vertexCount: number;
+      }[] = [];
+      for (const part of built) {
+        if (part.vertexCount === 0) continue;
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, part.data, gl.STATIC_DRAW);
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 3, gl.UNSIGNED_BYTE, true, 24, 20);
+        gl.bindVertexArray(null);
+        parts.push({ vao, buffer, texture: part.texture, vertexCount: part.vertexCount });
+      }
+      if (parts.length > 0) {
+        this.litMeshes.set(node.id, parts);
+      }
+    }
+    this.litDirty = false;
+    this.litBuilt = true;
   }
 
   setToolFaces(mode: ToolFaceMode): void {
@@ -546,10 +763,12 @@ export class Renderer {
     this.cache.dispose();
     this.textures.dispose();
     const gl = this.gl;
+    this.freeLitMeshes();
     gl.deleteProgram(this.face.program);
     gl.deleteProgram(this.line.program);
     gl.deleteProgram(this.handle.program);
     gl.deleteProgram(this.grid.program);
+    gl.deleteProgram(this.lit.program);
     gl.deleteVertexArray(this.emptyVao);
   }
 
@@ -697,7 +916,94 @@ export class Renderer {
     this.drawLines(vp, w, h, false, false, this.cache.faceLines, [1]);
   }
 
+  private draw3dLit(vp: Mat4, w: number, h: number): void {
+    if (this.litDirty || !this.litBuilt) {
+      this.buildLitMeshes();
+    }
+    const gl = this.gl;
+    const { program, uniforms: u } = this.lit;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(u.uViewProjection, false, toGlMatrix(vp, this.matrix));
+    gl.uniform1i(u.uTexture, 0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.frontFace(gl.CCW);
+    gl.activeTexture(gl.TEXTURE0);
+    for (const parts of this.litMeshes.values()) {
+      for (const part of parts) {
+        const texture = this.textures.get(this.resolveAnimated(part.texture));
+        gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+        gl.uniform2f(u.uTextureSize, texture.width, texture.height);
+        gl.bindVertexArray(part.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, part.vertexCount);
+      }
+    }
+    gl.disable(gl.CULL_FACE);
+    this.drawLines(vp, w, h, false, true);
+    this.drawFaceLines(vp, w, h);
+    gl.disable(gl.DEPTH_TEST);
+    this.drawHandles(vp, w, h);
+  }
+
+  /**
+   * The worldspawn sky environment (T6.6i): a cube centred on the camera,
+   * drawn before everything without writing depth, so the world covers it.
+   * Faces whose env image is missing are skipped; the geometry and texture
+   * order follow ref_gl/gl_warp.c. Textured mode only.
+   */
+  private drawSkybox(vp: Mat4): void {
+    if (!this.skyName) return;
+    const camera = this.cameras.get('3d');
+    if (!camera || camera.kind !== 'perspective') return;
+    const gl = this.gl;
+    const faces: { texture: WebGLTexture; face: number }[] = [];
+    for (let face = 0; face < 6; face++) {
+      const suffix = SKY_SUFFIXES[SKY_TEX_ORDER[face]!]!;
+      const bound = this.textures.get(`env/${this.skyName}${suffix}.pcx`);
+      if (bound.loaded) faces.push({ texture: bound.texture, face });
+    }
+    if (faces.length === 0) return;
+    if (!this.skyVao) {
+      const vao = gl.createVertexArray();
+      const buffer = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, buildSkyboxData(), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+      gl.bindVertexArray(null);
+      this.skyVao = vao;
+    }
+    const { program, uniforms: u } = this.sky;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(u.uViewProjection, false, toGlMatrix(vp, this.matrix));
+    gl.uniform3f(u.uCenter, camera.position[0], camera.position[1], camera.position[2]);
+    gl.uniform1f(u.uScale, 2300);
+    gl.uniform1i(u.uTexture, 0);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(this.skyVao);
+    for (const face of faces) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, face.texture);
+      gl.drawArrays(gl.TRIANGLES, face.face * 6, 6);
+    }
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    // The batch pass keeps using the face program's uniforms afterwards, so
+    // the binding must be restored — WebGL uniforms belong to the program.
+    gl.useProgram(this.face.program);
+  }
+
   private draw3d(vp: Mat4, w: number, h: number): void {
+    if (this.mode3d === 'lit') {
+      this.draw3dLit(vp, w, h);
+      return;
+    }
     if (this.mode3d === 'wireframe') {
       this.drawLines(vp, w, h, false);
       this.drawFaceLines(vp, w, h);
@@ -707,8 +1013,9 @@ export class Renderer {
     const planes = frustumPlanes(vp);
     const visible = new Set<Id>();
     for (const [id, record] of this.cache.records) {
-      if (record.kind === 'brush' && record.aabb && aabbInFrustum(planes, record.aabb)) {
-        visible.add(id);
+      // T6.6i: entities carry batch geometry once their model is loaded.
+      if (record.aabb && aabbInFrustum(planes, record.aabb)) {
+        if (record.kind === 'brush' || record.batchKeys.length > 0) visible.add(id);
       }
     }
     const { program, uniforms: u } = this.face;
@@ -722,6 +1029,8 @@ export class Renderer {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
+
+    if (this.mode3d === 'textured') this.drawSkybox(vp);
 
     // Opaque faces and sky first, then the transparent and tool faces last,
     // blended over them without writing depth.

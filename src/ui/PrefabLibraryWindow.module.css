@@ -1,0 +1,71 @@
+.body {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  height: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  min-height: 0;
+}
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 40%;
+  min-width: 140px;
+  min-height: 0;
+}
+.list {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--edge, #555);
+  min-height: 0;
+}
+.folder {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--ink, #ddd);
+  padding: 2px 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.row {
+  padding: 2px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row:hover {
+  background: var(--hover, #333);
+}
+.rowSelected {
+  background: var(--selected, #245);
+}
+.right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+}
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.metaName {
+  font-weight: bold;
+}
+.error {
+  color: var(--error, #e08080);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

@@ -1,4 +1,7 @@
 import type { BrushNode, EntityNode, MapDocument, MapNode } from '@core/types/index';
+import { analyzeBrush } from '@core/geom/brush';
+import { planeFromPoints } from '@core/geom/plane';
+import { POINT_EPS } from '@core/geom/constants';
 
 /**
  * Map problem checker (T5.47): pure document analysis for the Problems tab.
@@ -131,7 +134,10 @@ export function checkMapProblems(
     }
   }
 
-  // Q2 limits, coarse: brush and entity counts.
+  // Q2 limits, verified against `common/qfiles.h` and qbsp3's `map.c` on
+  // 02.12.2026 (T6.5): brushes 8192, entities 2048, texinfo 8192, planes
+  // 65536. The texinfo count is the editor-side distinct-face-attribute
+  // count, an upper estimate of what qbsp3 writes.
   const brushCount = all.filter((n) => n.kind === 'brush').length;
   if (brushCount > 8192) {
     problems.push({
@@ -139,6 +145,105 @@ export function checkMapProblems(
       message: `${brushCount} brushes exceeds the qbsp3 map limit of 8192.`,
       nodeId: null,
     });
+  }
+  const entityCount = all.filter((n) => n.kind === 'entity').length;
+  if (entityCount > 2048) {
+    problems.push({
+      severity: 'error',
+      message: `${entityCount} entities exceeds the qbsp3 map limit of 2048.`,
+      nodeId: null,
+    });
+  }
+  const texinfo = new Set<string>();
+  let planeCount = 0;
+  for (const node of all) {
+    if (node.kind !== 'brush') continue;
+    const brush = node as BrushNode;
+    planeCount += brush.faces.length;
+    for (const face of brush.faces) {
+      texinfo.add(
+        `${face.tex.name}|${face.tex.offset.join(',')}|${face.tex.rotation}|` +
+          `${face.tex.scale.join(',')}|${face.tex.flags}|${face.tex.contents}|${face.tex.value}`,
+      );
+    }
+  }
+  if (texinfo.size > 8192) {
+    problems.push({
+      severity: 'error',
+      message: `${texinfo.size} distinct face attribute sets exceeds the qbsp3 texinfo limit of 8192.`,
+      nodeId: null,
+    });
+  }
+  if (planeCount > 65536) {
+    problems.push({
+      severity: 'error',
+      message: `${planeCount} planes exceeds the qbsp3 plane limit of 65536.`,
+      nodeId: null,
+    });
+  }
+  return problems;
+}
+
+/**
+ * A plane signature of a brush: its face planes in canonical order, so two
+ * brushes built as copies compare equal regardless of face order (T6.5).
+ */
+function brushSignature(brush: BrushNode): string | null {
+  const planes: string[] = [];
+  for (const face of brush.faces) {
+    const plane = planeFromPoints(...face.points);
+    if (!plane) return null;
+    planes.push([plane.n[0], plane.n[1], plane.n[2], plane.d].map((v) => v.toFixed(4)).join(','));
+  }
+  planes.sort();
+  return planes.join('|');
+}
+
+/**
+ * Duplicate and off-grid brushes (T6.5). Duplicates share their whole plane
+ * set and position; off-grid brushes have a derived vertex more than
+ * POINT_EPS away from the integer grid, which qbsp3's edge arithmetic
+ * rounds and cracks.
+ */
+export function checkBrushGeometry(doc: MapDocument): MapProblem[] {
+  const problems: MapProblem[] = [];
+  const seen = new Map<string, BrushNode>();
+  const all = [...walk(doc)];
+  for (const node of all) {
+    if (node.kind !== 'brush') continue;
+    const brush = node as BrushNode;
+    const signature = brushSignature(brush);
+    if (signature !== null) {
+      const first = seen.get(signature);
+      if (first) {
+        problems.push({
+          severity: 'warning',
+          message: 'Duplicate brush — same planes as another brush.',
+          nodeId: brush.id,
+        });
+      } else {
+        seen.set(signature, brush);
+      }
+    }
+    const analysis = analyzeBrush(brush);
+    let offGrid = false;
+    for (const polygon of analysis.polygons) {
+      if (!polygon) continue;
+      for (const point of polygon) {
+        if (point.some((v) => Math.abs(v - Math.round(v)) > POINT_EPS)) {
+          offGrid = true;
+          break;
+        }
+      }
+      if (offGrid) break;
+    }
+    if (offGrid) {
+      problems.push({
+        severity: 'warning',
+        message: 'Brush has off-grid vertices — qbsp3 rounds them and the seams can crack.',
+        nodeId: brush.id,
+      });
+    }
   }
   return problems;
 }

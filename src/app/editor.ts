@@ -8,6 +8,7 @@ import {
   applyPatch,
   mergePatches,
   replaceNodePatch,
+  checkBrushGeometry,
   checkMapProblems,
   type MapProblem,
 } from '@core/doc/index';
@@ -37,7 +38,7 @@ import {
   selectionToSnippetText,
   snippetToPastePatch,
 } from './snippet';
-import { layerState, parseLayers, type LayerRow } from './layers';
+import { layerState, nodeLayer, parseLayers, type LayerRow } from './layers';
 import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
@@ -189,6 +190,19 @@ export interface GameSelection {
 
 export interface TextureWorkerLike {
   convert(wal: ArrayBuffer, palette: ArrayBuffer): Promise<ConvertedTexture>;
+  decode?(image: ArrayBuffer, format: 'pcx' | 'tga'): Promise<ConvertedTexture>;
+  importTexture?(input: {
+    rgba: ArrayBuffer;
+    width: number;
+    height: number;
+    palette: ArrayBuffer;
+    name: string;
+    dither?: boolean;
+    animname?: string;
+    flags?: number;
+    contents?: number;
+    value?: number;
+  }): Promise<ArrayBuffer>;
 }
 
 export interface ClipboardLike {
@@ -238,6 +252,8 @@ export interface EditorAppOptions {
   readonly reconnectGameData?: () => Promise<void>;
   /** Called after a cached-mode source joins the list: copy it (T4.7). */
   readonly cacheSourceCopy?: (source: GameSource) => void;
+  /** Browser-owned sources (T6.16) are stored without asking: they are the user's own data, written by the editor itself. */
+  readonly cacheSourceSilent?: (source: GameSource) => void;
   /** Called when a cached source leaves the list: delete its copy. */
   readonly cacheSourceDrop?: (id: string) => void;
   /** Clears every cached copy (T4.7); the live session is unaffected. */
@@ -302,7 +318,9 @@ function copyBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
+  // T6.6e: 'brushs' is not a word.
+  const es = count !== 1 && /(sh|ch|s|x|z)$/.test(word);
+  return `${count} ${word}${count === 1 ? '' : es ? 'es' : 's'}`;
 }
 
 /**
@@ -326,6 +344,7 @@ export class EditorApp {
   private pickDirectorySelectionOpt?: () => Promise<GameSelection | null>;
   private reconnectGameDataOpt?: () => Promise<void>;
   private cacheSourceCopy?: (source: GameSource) => void;
+  private cacheSourceSilent?: (source: GameSource) => void;
   private cacheSourceDrop?: (id: string) => void;
   private clearCachedGameDataCb?: () => Promise<void>;
   private refreshSourceCb?: (id: string) => Promise<void>;
@@ -382,6 +401,7 @@ export class EditorApp {
     this.pickDirectorySelectionOpt = options.pickDirectorySelection;
     this.reconnectGameDataOpt = options.reconnectGameData;
     this.cacheSourceCopy = options.cacheSourceCopy;
+    this.cacheSourceSilent = options.cacheSourceSilent;
     this.cacheSourceDrop = options.cacheSourceDrop;
     this.clearCachedGameDataCb = options.clearCachedGameData;
     this.refreshSourceCb = options.refreshSource;
@@ -831,6 +851,11 @@ export class EditorApp {
 
   /** Unhides every hidden node in the map as one undoable command (T5.22). */
   unhideAll(): boolean {
+    if (![...this.document.nodes.values()].some((node) => node.hidden)) {
+      // T6.6e: report instead of throwing an uncaught 'nothing hidden'.
+      this.log('info', 'Nothing hidden.');
+      return false;
+    }
     this.executeCommand({
       label: 'Unhide all',
       run(doc) {
@@ -984,7 +1009,11 @@ export class EditorApp {
   /** Pastes the copied alignment onto every target face, one undo step. */
   pasteTextureAlignment(): boolean {
     const clip = this.alignmentClipboard;
-    if (!clip) return false;
+    if (!clip) {
+      // T6.6e: say why nothing happened.
+      this.log('info', 'Copy a texture alignment first.');
+      return false;
+    }
     return this.applyAlignmentToTargets((tex) => ({
       ...tex,
       name: clip.name,
@@ -1003,7 +1032,14 @@ export class EditorApp {
   alignTextureToAdjacent(): boolean {
     const clip = this.alignmentClipboard;
     const sourceRef = this.activeFaceRef();
-    if (!clip || !sourceRef) return false;
+    if (!clip || !sourceRef) {
+      // T6.6e: say why nothing happened.
+      this.log(
+        'info',
+        sourceRef ? 'Copy a texture alignment first.' : 'Align to adjacent needs a picked face.',
+      );
+      return false;
+    }
     const sourceNode = this.document.nodes.get(sourceRef.brush);
     if (sourceNode?.kind !== 'brush') return false;
     const sourceAnalysis = analyzeBrush(sourceNode);
@@ -1160,6 +1196,14 @@ export class EditorApp {
     const node = this.document.nodes.get(id);
     if (!node) return { hidden: false, locked: false };
     return layerState(node, this.layerRows);
+  }
+
+  /** T6.5: the layer row a node belongs to, or null. */
+  layerOf(id: string): LayerRow | null {
+    const node = this.document.nodes.get(id);
+    if (!node) return null;
+    const layerId = nodeLayer(node);
+    return this.layerRows.find((row) => row.id === layerId) ?? null;
   }
 
   /** Whether a node is hidden or locked by its layer (T5.28). */
@@ -1363,6 +1407,13 @@ export class EditorApp {
         }
       }
     }
+    // T6.6e: say why nothing happened — either no target key or no target.
+    this.log(
+      'info',
+      selected.some((entity) => entity?.props.find(([key]) => key === 'target'))
+        ? 'No entity with that targetname.'
+        : 'The selection has no target key.',
+    );
     return null;
   }
 
@@ -1500,6 +1551,95 @@ export class EditorApp {
       s.id === id ? { ...s, loose: content.loose, packs: content.packs } : s,
     );
     await this.rebuildGameData();
+  }
+
+  /**
+   * Imports quantised .wal textures into the browser-owned Imported
+   * textures source (T6.16, D5): the source is created on first import,
+   * mounts at textures/ and sits at the top of the list. The quantised
+   * wals arrive ready-made; this method owns only the storage decision.
+   */
+  async storeImportedTextures(files: readonly { path: string; wal: ArrayBuffer }[]): Promise<void> {
+    const IMPORTED_ID = 'imported-textures';
+    let source = this.gameSources.find((s) => s.id === IMPORTED_ID);
+    const loose = new Map(source?.loose ?? []);
+    for (const file of files) {
+      const copy = file.wal.slice(0);
+      // The loose keys are relative to the mount point: the vfs prepends
+      // textures/ itself (sourceVfsInputs).
+      const key = file.path.startsWith('textures/')
+        ? file.path.slice('textures/'.length)
+        : file.path;
+      loose.set(key, {
+        size: copy.byteLength,
+        read: (offset: number, length: number) =>
+          Promise.resolve(new Uint8Array(copy, offset, length)),
+      });
+    }
+    if (!source) {
+      source = {
+        ...createSource({
+          kind: 'directory',
+          name: 'Imported textures',
+          loose,
+          packs: new Map(),
+          mount: 'textures/',
+          mode: 'cached',
+        }),
+        id: IMPORTED_ID,
+      };
+      this.gameSources = [source, ...this.gameSources];
+    } else {
+      this.gameSources = this.gameSources.map((s) => (s.id === IMPORTED_ID ? { ...s, loose } : s));
+    }
+    this.cacheSourceSilent?.(this.gameSources.find((s) => s.id === IMPORTED_ID)!);
+    await this.rebuildGameData();
+    this.log('ok', `Imported ${plural(files.length, 'texture')} into Imported textures.`);
+  }
+
+  /**
+   * Quantises one image to a .wal through the texture worker (T6.17).
+   * The palette copy is made here so the transferable stays inside the
+   * app layer.
+   */
+  async quantiseImportedTexture(input: {
+    rgba: ArrayBuffer;
+    width: number;
+    height: number;
+    name: string;
+    dither?: boolean;
+    flags?: number;
+    contents?: number;
+    value?: number;
+  }): Promise<ArrayBuffer> {
+    if (!this.palette || !this.textureClient.importTexture) {
+      throw new Error('texture import needs open game data');
+    }
+    const palette = this.palette.slice().buffer as ArrayBuffer;
+    return this.textureClient.importTexture({ ...input, palette });
+  }
+
+  /** Whether a texture name already exists anywhere in the vfs. */
+  hasTexture(name: string): boolean {
+    return this.vfs?.find(`textures/${name}.wal`) != null;
+  }
+
+  /** All texture stems in one directory of the vfs. */
+  textureNamesIn(directory: string): string[] {
+    if (!this.vfs) return [];
+    const prefix = `${directory}/`;
+    const out: string[] = [];
+    for (const name of this.vfs.textureIndex().keys()) {
+      if (name.startsWith(prefix) && !name.slice(prefix.length).includes('/')) {
+        out.push(name.slice(prefix.length));
+      }
+    }
+    return out;
+  }
+
+  /** The 768-byte palette for the import preview and quantising. */
+  get paletteBytes(): Uint8Array | null {
+    return this.palette;
   }
 
   /** Clear cached game data button in the dialog (T4.7). */
@@ -2083,7 +2223,11 @@ export class EditorApp {
    */
   private selectByBounds(mode: 'touching' | 'inside'): number {
     const box = this.selectionBounds();
-    if (!box) return 0;
+    if (!box) {
+      // T6.6e: say why nothing happened.
+      this.log('info', `Select ${mode === 'inside' ? 'Inside' : 'Touching'} needs a selection.`);
+      return 0;
+    }
     const ids = this.selectableIds().filter((id) => {
       if (this.selection.has(id)) return false;
       const node = this.document.nodes.get(id);
@@ -2101,6 +2245,13 @@ export class EditorApp {
       );
     });
     this.setSelection([...this.selection, ...ids]);
+    // T6.6e: zero matches are a result worth reporting.
+    this.log(
+      'info',
+      ids.length === 0
+        ? `No brushes ${mode} the selection.`
+        : `Selected ${plural(ids.length, 'brush')}.`,
+    );
     return ids.length;
   }
 
@@ -2717,6 +2868,12 @@ export class EditorApp {
     this.emit({ type: 'game' });
   }
 
+  /** Renames or moves a prefab, keeping its text and save time (T6.21). */
+  async renamePrefab(name: string, next: string): Promise<void> {
+    await this.prefabStore?.rename(name, next);
+    this.emit({ type: 'game' });
+  }
+
   private prefabStore: PrefabStore | null = null;
 
   /** Attaches the OPFS prefab store after start-up. */
@@ -3036,7 +3193,7 @@ export class EditorApp {
     const doc = this.bus.document;
     if (!doc) return [];
     const names = new Set(this.textureDims.keys());
-    return checkMapProblems(doc, (name) => names.has(name));
+    return [...checkMapProblems(doc, (name) => names.has(name)), ...checkBrushGeometry(doc)];
   }
 
   /** Toggles the portal overlay and reports the new state (T5.46). */
@@ -3046,6 +3203,20 @@ export class EditorApp {
     return this.portalsVisible;
   }
   private leakIndex = 0;
+
+  /** Loads a leak path from a `.lin`/`.pts` pointfile (T6.13). */
+  loadLeakPoints(points: readonly [number, number, number][]): void {
+    this.leakPath = points;
+    this.leakIndex = 0;
+    this.emit({ type: 'document' });
+  }
+
+  /** Clears the leak display (T6.13). */
+  clearLeakDisplay(): void {
+    this.leakPath = null;
+    this.leakIndex = 0;
+    this.emit({ type: 'document' });
+  }
 
   /** The next leak point for the camera stepping command (N), advancing each time. */
   nextLeakPoint(): [number, number, number] | null {
@@ -3333,6 +3504,11 @@ export class EditorApp {
       }
     });
     return null;
+  }
+
+  /** Every wal attribute cached so far (T6.18): the light extraction reads these synchronously. */
+  get textureAttributes(): ReadonlyMap<string, { flags: number; contents: number; value: number }> {
+    return this.walAttribs;
   }
 
   /** Toggles one surface or contents bit on the target faces, undoably. */
@@ -3667,6 +3843,14 @@ export class EditorApp {
   readonly modelWireframes = new Map<string, Md2Wireframe | null>();
   private readonly modelMeshes = new Map<string, Md2Mesh | null>();
 
+  /** The worldspawn sky environment name, or null when unset (T6.6i). */
+  skyName(): string | null {
+    const world = this.document.nodes.get(this.document.worldspawn);
+    if (!world || world.kind !== 'entity') return null;
+    const sky = world.props.find(([key]) => key === 'sky')?.[1]?.trim();
+    return sky ? sky : null;
+  }
+
   /**
    * Loads an md2 model through the virtual filesystem and parses its frame-0
    * wireframe. null entries mark failed lookups so they are not retried.
@@ -3715,7 +3899,10 @@ export class EditorApp {
       });
       return null;
     }
-    return { mesh, skin: mesh.skins[0] ?? '' };
+    // Models without an embedded skin use the conventional skin.pcx of their
+    // own directory, the layout of the retail monster models (T6.6i).
+    const dir = model.slice(0, model.lastIndexOf('/'));
+    return { mesh, skin: mesh.skins[0] || `${dir}/skin.pcx` };
   }
 
   /**
@@ -3929,9 +4116,35 @@ export class EditorApp {
     return true;
   }
 
+  /** Loads a pcx or tga image through the VFS and the texture worker (T6.6i). */
+  private async loadImageTexture(path: string): Promise<ConvertedTexture | null> {
+    if (!this.vfs) return null;
+    const hit = this.vfs.find(path);
+    if (!hit) return null;
+    try {
+      const bytes = await hit.read();
+      const buffer = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+      const format = path.toLowerCase().endsWith('.tga') ? 'tga' : 'pcx';
+      if (!this.textureClient.decode) return null;
+      const converted = await this.textureClient.decode(buffer, format);
+      this.textureDims.set(path, [converted.width, converted.height]);
+      return converted;
+    } catch {
+      return null;
+    }
+  }
+
   async loadTexture(name: string): Promise<ConvertedTexture | null> {
     if (!this.vfs || !this.palette) {
       return null;
+    }
+    // T6.6i: model skins and sky faces are image files at full game paths,
+    // decoded by the texture worker instead of the .wal pipeline.
+    if (/\.(pcx|tga)$/i.test(name)) {
+      return this.loadImageTexture(name);
     }
     const path = `textures/${name}.wal`;
     const hit = this.vfs.find(path);
