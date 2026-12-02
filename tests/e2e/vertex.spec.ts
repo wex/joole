@@ -218,7 +218,9 @@ test('ctrl+click removes a truncated vertex and undo restores it (T5.49)', async
     const handles = (
       window as unknown as { joole: { handles(): { point: number[] }[] } }
     ).joole.handles();
-    return handles.find((h) => h.point[0]! > 2 && h.point[0]! < 32 && h.point[1]! > 2 && h.point[1]! < 32);
+    return handles.find(
+      (h) => h.point[0]! > 2 && h.point[0]! < 32 && h.point[1]! > 2 && h.point[1]! < 32,
+    );
   });
   expect(inner).toBeDefined();
   const target = await worldScreen(page, [inner!.point[0]!, inner!.point[1]!, inner!.point[2]!]);

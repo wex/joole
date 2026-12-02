@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-function brushCount(page: import('@playwright/test').Page): Promise<number> {
+function brushCount(page: Page): Promise<number> {
   return page.evaluate(() => {
     const project = JSON.parse(
       (window as unknown as { joole: { project(): string } }).joole.project(),
