@@ -46,6 +46,7 @@ import { GeneratorDialog, GENERATOR_DEFINITIONS } from './GeneratorDialog';
 import type { GeneratorDefinition } from '../app/generators';
 import { SettingsWindow } from './SettingsWindow';
 import { ImportTexturesWindow } from './ImportTexturesWindow';
+import { PrefabLibraryWindow } from './PrefabLibraryWindow';
 import { extractPreviewLights } from '@app/lightPreview';
 import { parseWindowRect, type WindowRect } from '@app/windowGeometry';
 import { ToolHint } from './ToolHint';
@@ -271,6 +272,7 @@ export function EditorShell(props: EditorShellProps) {
   // The dialog settings (T1.15).
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [importTexturesOpen, setImportTexturesOpen] = createSignal(false);
+  const [prefabLibraryOpen, setPrefabLibraryOpen] = createSignal(false);
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
@@ -1573,6 +1575,9 @@ export function EditorShell(props: EditorShellProps) {
       },
       'import-textures': () => {
         setImportTexturesOpen(true);
+      },
+      'prefab-library': () => {
+        setPrefabLibraryOpen(true);
       },
       settings: () => {
         setSettingsOpen(true);
@@ -3126,7 +3131,11 @@ export function EditorShell(props: EditorShellProps) {
                   />
                 </Show>
                 <Show when={bottomTab() === 'prefabs'}>
-                  <PrefabBrowser app={app} version={panelVersion} />
+                  <PrefabBrowser
+                    app={app}
+                    version={panelVersion}
+                    onOpenLibrary={() => setPrefabLibraryOpen(true)}
+                  />
                 </Show>
                 <Show when={bottomTab() === 'layers'}>
                   <LayersPanel app={app} version={panelVersion} />
@@ -3297,6 +3306,15 @@ export function EditorShell(props: EditorShellProps) {
           store={(files) => app.storeImportedTextures(files)}
           log={(kind, message) => app.log(kind, message)}
           onClose={() => setImportTexturesOpen(false)}
+        />
+      </Show>
+      <Show when={prefabLibraryOpen()}>
+        <PrefabLibraryWindow
+          app={app}
+          version={panelVersion}
+          geometry={parseWindowRect(initialSettings?.windows?.['prefab-library'])}
+          onGeometry={(rect) => saveWindowGeometry('prefab-library', rect)}
+          onClose={() => setPrefabLibraryOpen(false)}
         />
       </Show>
       <Show when={unsavedAction()}>

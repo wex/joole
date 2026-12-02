@@ -698,6 +698,10 @@ The current tree UI does not provide a rename field; newly created groups use th
 
 ### Prefabs
 
+The **Prefab Library** window — Tools → Prefab Library…, the palette, or the **Open Library** button of the bottom Prefabs tab — is the full management view: a collapsible folder tree and a searchable list on the left, and on the right an always-visible orbitable preview with the prefab's bounds size and brush and entity counts. Its actions are **Save Selection As…**, **Import…** (`.map`/`.qle` files), **Rename**, **Move to Folder**, **Delete** and **Insert**; the starter `library/` entries are read-only and cannot be renamed, moved or deleted. Rows drag from the window into the 2D views to place them, exactly as from the tab. The bottom tab stays as the compact drag-to-place list.
+
+### Prefabs
+
 ![The prefab browser with one saved prefab](images/prefabs.png)
 
 Prefabs are reusable `.map` snippets stored locally in OPFS.

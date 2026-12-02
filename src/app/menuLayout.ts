@@ -70,6 +70,7 @@ export const MENUS: readonly MenuSpec[] = [
         'tool-measure',
       ],
       ['csg-subtract', 'csg-merge', 'csg-intersect', 'hollow-inward', 'hollow-outward'],
+      ['prefab-library'],
       ['flip-x', 'flip-y', 'flip-z', 'mirror-x', 'mirror-y', 'mirror-z', 'rotate-90'],
       ['align-center', 'align-top', 'align-bottom', 'align-left', 'align-right'],
       ['generate-room', 'generate-stairs', 'generate-spiral-stairs', 'generate-arch'],

@@ -2831,6 +2831,12 @@ export class EditorApp {
     this.emit({ type: 'game' });
   }
 
+  /** Renames or moves a prefab, keeping its text and save time (T6.21). */
+  async renamePrefab(name: string, next: string): Promise<void> {
+    await this.prefabStore?.rename(name, next);
+    this.emit({ type: 'game' });
+  }
+
   private prefabStore: PrefabStore | null = null;
 
   /** Attaches the OPFS prefab store after start-up. */

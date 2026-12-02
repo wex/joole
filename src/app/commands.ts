@@ -168,6 +168,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     enabledWhen: 'selection',
   },
   { id: 'toggle-group-pick', title: 'Toggle Group Pick', category: 'edit', defaultKey: 'g' },
+  { id: 'prefab-library', title: 'Prefab Library…', category: 'tool' },
   { id: 'csg-subtract', title: 'CSG Subtract', category: 'edit', enabledWhen: 'selection' },
   { id: 'csg-intersect', title: 'CSG Intersect', category: 'edit', enabledWhen: 'selection' },
   { id: 'csg-merge', title: 'CSG Merge (convex)', category: 'edit', enabledWhen: 'selection' },
