@@ -1304,7 +1304,7 @@ export class EditorApp {
       }
       const file = await (handle as FileSystemFileHandle).getFile();
       return await this.openMapFile(file);
-    } catch (error) {
+    } catch {
       this.dropRecent(name);
       this.log('warning', `Recent file ${name} is no longer available and was removed.`);
       return false;
