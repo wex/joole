@@ -340,6 +340,13 @@ export class Renderer {
     }
   }
 
+  /** The orbit-pivot crosshair (T5.10), null hides it. */
+  setCrosshair(point: Vec3 | null): void {
+    if (this.cache.setCrosshair(point)) {
+      this.invalidate();
+    }
+  }
+
   /** The snapped-cursor cross of the creation tools (null hides it). */
   setCursor(point: Vec3 | null): void {
     if (this.cache.setCursor(point)) {

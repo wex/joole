@@ -68,6 +68,8 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly invertMouse?: boolean;
+    readonly orbitCrosshair?: boolean;
     readonly renderStyle?: 'wireframe' | 'flat' | 'textured';
     readonly undoLevels?: number;
     readonly keyOverrides?: Record<string, string>;
@@ -286,6 +288,10 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [invertMouse, setInvertMouse] = createSignal(initialSettings?.invertMouse ?? false);
+  const [orbitCrosshair, setOrbitCrosshair] = createSignal(
+    initialSettings?.orbitCrosshair ?? false,
+  );
   const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured'>(
     initialSettings?.renderStyle ?? 'textured',
   );
@@ -329,6 +335,23 @@ export function EditorShell(props: EditorShellProps) {
   });
 
   /** Applies one dialog change immediately: signals, side effects, persistence. */
+  const updateCrosshair = () => {
+    if (!orbitCrosshair()) {
+      renderer.setCrosshair(null);
+      return;
+    }
+    const box = app.selectionBounds() ?? renderer.bounds();
+    if (!box) {
+      renderer.setCrosshair(null);
+      return;
+    }
+    renderer.setCrosshair([
+      (box.min[0]! + box.max[0]!) / 2,
+      (box.min[1]! + box.max[1]!) / 2,
+      (box.min[2]! + box.max[2]!) / 2,
+    ]);
+  };
+
   const applySettingsChange = (partial: Record<string, unknown>) => {
     if (typeof partial['theme'] === 'string') {
       const next = partial['theme'] as 'dark' | 'light';
@@ -398,6 +421,11 @@ export function EditorShell(props: EditorShellProps) {
       setActiveLayoutId(
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
+    }
+    if (typeof partial['invertMouse'] === 'boolean') setInvertMouse(partial['invertMouse']);
+    if (typeof partial['orbitCrosshair'] === 'boolean') {
+      setOrbitCrosshair(partial['orbitCrosshair']);
+      updateCrosshair();
     }
     if (
       partial['renderStyle'] === 'wireframe' ||
@@ -1047,7 +1075,7 @@ export function EditorShell(props: EditorShellProps) {
               orbit.pivot,
               orbit.distance,
               event.clientX - orbit.lastX,
-              event.clientY - orbit.lastY,
+              invertMouse() ? -(event.clientY - orbit.lastY) : event.clientY - orbit.lastY,
               mouseLook(),
             ),
           );
@@ -1076,7 +1104,12 @@ export function EditorShell(props: EditorShellProps) {
         if (camera) {
           controller.setCamera(
             '3d',
-            lookPerspective(camera, event.movementX, event.movementY, mouseLook()),
+            lookPerspective(
+              camera,
+              event.movementX,
+              invertMouse() ? -event.movementY : event.movementY,
+              mouseLook(),
+            ),
           );
         }
       }
@@ -1698,6 +1731,7 @@ export function EditorShell(props: EditorShellProps) {
       // The handle dots follow every document, selection and tool change
       // (T15.3): the end of a drag, undo and redo, choosing the tool.
       if (event.type === 'document' || event.type === 'selection' || event.type === 'tool') {
+        updateCrosshair();
         renderer.setHandles(app.handleDots());
       }
       if (event.type === 'tool') {
@@ -2436,6 +2470,8 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            invertMouse: invertMouse(),
+            orbitCrosshair: orbitCrosshair(),
             undoLevels: undoLevels(),
             flySpeed: flySpeed(),
             animatedTextures: animatedTextures(),

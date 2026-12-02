@@ -31,6 +31,8 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly invertMouse: boolean;
+  readonly orbitCrosshair: boolean;
   readonly undoLevels: number;
   readonly showEntities: boolean;
   readonly flySpeed: number;
@@ -681,6 +683,26 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Invert mouse Y</span>
+              <input
+                type="checkbox"
+                data-testid="settings-invert-mouse"
+                checked={props.values.invertMouse}
+                onChange={(event) => props.onChange({ invertMouse: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Orbit crosshair</span>
+              <input
+                type="checkbox"
+                data-testid="settings-orbit-crosshair"
+                checked={props.values.orbitCrosshair}
+                onChange={(event) =>
+                  props.onChange({ orbitCrosshair: event.currentTarget.checked })
+                }
               />
             </label>
             <label class={styles.row}>

@@ -71,6 +71,10 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Invert the mouse Y axis in fly look and orbit drags (T5.10). */
+  readonly invertMouse: boolean;
+  /** Crosshair at the 3D orbit pivot (T5.10). */
+  readonly orbitCrosshair: boolean;
   /** The 3D render style (T5.7). */
   readonly renderStyle: 'wireframe' | 'flat' | 'textured';
   /** Undo+redo entry cap; 0 is unlimited (T5.6). */
@@ -112,6 +116,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  invertMouse: false,
+  orbitCrosshair: false,
   renderStyle: 'textured',
   undoLevels: 0,
   keyOverrides: {},
@@ -128,6 +134,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  invertMouse: (value) => typeof value === 'boolean',
+  orbitCrosshair: (value) => typeof value === 'boolean',
   renderStyle: (value) => value === 'wireframe' || value === 'flat' || value === 'textured',
   undoLevels: (value) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 10000,

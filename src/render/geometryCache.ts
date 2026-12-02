@@ -232,6 +232,7 @@ export class GeometryCache {
   private readonly invalidIndex: number;
   private readonly leakIndex: number;
   private readonly cursorIndex: number;
+  private crosshairIndex = 0;
   private readonly groupIndex: number;
   private readonly groupHoverIndex: number;
   private groupSegments: readonly LineSegment[] = [];
@@ -270,6 +271,8 @@ export class GeometryCache {
     this.state[this.leakIndex * 4] = STATE_SELECTED | STATE_LEAK;
     this.cursorIndex = this.takeIndex();
     this.state[this.cursorIndex * 4] = STATE_SELECTED | STATE_HANDLE;
+    this.crosshairIndex = this.takeIndex();
+    this.state[this.crosshairIndex * 4] = STATE_SELECTED | STATE_HANDLE;
     this.groupIndex = this.takeIndex();
     this.state[this.groupIndex * 4] = STATE_HANDLE;
     this.groupHoverIndex = this.takeIndex();
@@ -553,6 +556,23 @@ export class GeometryCache {
     return true;
   }
 
+  /** The orbit-pivot crosshair (T5.10): same shape as the cursor cross, own slot. */
+  setCrosshair(point: readonly [number, number, number] | null): boolean {
+    const same =
+      (point === null && this.crosshairPoint === null) ||
+      (point !== null &&
+        this.crosshairPoint !== null &&
+        point[0] === this.crosshairPoint[0] &&
+        point[1] === this.crosshairPoint[1] &&
+        point[2] === this.crosshairPoint[2]);
+    if (same) return false;
+    this.crosshairPoint = point;
+    this.rebuildOverlay();
+    return true;
+  }
+
+  private crosshairPoint: readonly [number, number, number] | null = null;
+
   /** Persistent target–targetname link lines, recomputed by the app on document changes. */
   setTargetLinks(segments: readonly LineSegment[]): void {
     this.linkSegments = segments;
@@ -642,6 +662,27 @@ export class GeometryCache {
         ],
       ];
       this.lines.write('__overlayCursor', writeLines(cross, this.cursorIndex), cross.length);
+    }
+    if (this.crosshairPoint === null) {
+      this.lines.remove('__overlayCrosshair');
+    } else {
+      const [cx, cy, cz] = this.crosshairPoint;
+      const arm = 8;
+      const cross: LineSegment[] = [
+        [
+          [cx - arm, cy, cz],
+          [cx + arm, cy, cz],
+        ],
+        [
+          [cx, cy - arm, cz],
+          [cx, cy + arm, cz],
+        ],
+        [
+          [cx, cy, cz - arm],
+          [cx, cy, cz + arm],
+        ],
+      ];
+      this.lines.write('__overlayCrosshair', writeLines(cross, this.crosshairIndex), cross.length);
     }
     if (this.groupSegments.length === 0) {
       this.lines.remove('__overlayGroup');
