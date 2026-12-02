@@ -152,7 +152,7 @@ Each package lists the `TODO.md` items it closes. Sizes are relative: **S** fits
 | T5.17 | S    | **Ctrl+drag copy-and-move — DONE.**, per D1. One undo step covering the copy and the move; the Select-tool Ctrl+drag rotate and its manual entries are removed.                                                                         | T5.1       |
 | T5.18 | S    | **Arrow-key nudge — DONE.** of the selection by one grid step in the view under the pointer, per D2. Uses the existing move command and texture-lock rule.                                                                              | T5.9       |
 | T5.19 | S    | **CSG Subtract limited to the active scope — DONE.** when one is entered; outside a scope the behaviour is unchanged.                                                                                                                   | T5.1       |
-| T5.20 | M    | **Select by criteria.** Select all, invert, by texture, by classname, touching and inside the selection. All respect scope, hidden and locked state.                                                                                    | T5.1       |
+| T5.20 | M    | **Select by criteria — DONE.** Select all, invert, by texture, by classname, touching and inside the selection. All respect scope, hidden and locked state.                                                                             | T5.1       |
 
 **Tests:** snap-policy unit tests covering every tool and modifier combination; selection-criteria unit tests against the room fixture; a regression test that CSG Subtract leaves out-of-scope brushes alone.
 

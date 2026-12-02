@@ -24,7 +24,7 @@ import {
 } from '@core/formats/index';
 import q2defText from '../game/q2/q2.def?raw';
 import { addRecentFile, removeRecentFile } from './recentFiles';
-import { convertBrushesToEntityPatch } from './entities';
+import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
 import {
@@ -1478,6 +1478,85 @@ export class EditorApp {
 
   redo(): boolean {
     return this.selectionManager.redo();
+  }
+
+  /** The selectable nodes (T5.20): in scope, not hidden or locked. */
+  private selectableIds(): string[] {
+    return [...this.document.nodes.keys()].filter((id) => {
+      if (id === this.document.worldspawn || !this.inScope(id)) return false;
+      const state = effectiveGroupState(this.document, id);
+      return !state.hidden && !state.locked;
+    });
+  }
+
+  /** Selects every selectable node (T5.20). */
+  selectAll(): void {
+    this.setSelection(this.selectableIds());
+  }
+
+  /** Inverts the selection inside the selectable set (T5.20). */
+  invertSelection(): void {
+    this.setSelection(this.selectableIds().filter((id) => !this.selection.has(id)));
+  }
+
+  /** Selects the brushes using the given — or the current — texture (T5.20). */
+  selectByTexture(name?: string): number {
+    const texture = name ?? this.currentTextureName;
+    const ids = this.selectableIds().filter((id) => {
+      const node = this.document.nodes.get(id);
+      return node?.kind === 'brush' && node.faces.some((face) => face.tex.name === texture);
+    });
+    this.setSelection(ids);
+    return ids.length;
+  }
+
+  /** Selects the entities of the given classname, or the brushes inside them (T5.20). */
+  selectByClassname(classname: string): number {
+    const ids = this.selectableIds().filter((id) => {
+      const node = this.document.nodes.get(id);
+      if (!node) return false;
+      if (node.kind === 'entity' && entityProp(node, 'classname') === classname) return true;
+      const parent = this.document.parent.get(id);
+      const owner = parent ? this.document.nodes.get(parent) : undefined;
+      return owner?.kind === 'entity' && entityProp(owner, 'classname') === classname;
+    });
+    this.setSelection(ids);
+    return ids.length;
+  }
+
+  /**
+   * Selects the brushes touching the current selection's bounds (T5.20) —
+   * any overlap counts — or fully inside them for the inside variant.
+   */
+  private selectByBounds(mode: 'touching' | 'inside'): number {
+    const box = this.selectionBounds();
+    if (!box) return 0;
+    const ids = this.selectableIds().filter((id) => {
+      if (this.selection.has(id)) return false;
+      const node = this.document.nodes.get(id);
+      if (node?.kind !== 'brush') return false;
+      const aabb = analyzeBrush(node).aabb;
+      if (!aabb) return false;
+      if (mode === 'inside') {
+        return [0, 1, 2].every(
+          (axis) => aabb.min[axis]! >= box.min[axis]! && aabb.max[axis]! <= box.max[axis]!,
+        );
+      }
+      // Face contact counts as touching, hence the inclusive comparison.
+      return [0, 1, 2].every(
+        (axis) => aabb.min[axis]! <= box.max[axis]! && aabb.max[axis]! >= box.min[axis]!,
+      );
+    });
+    this.setSelection([...this.selection, ...ids]);
+    return ids.length;
+  }
+
+  selectTouching(): number {
+    return this.selectByBounds('touching');
+  }
+
+  selectInside(): number {
+    return this.selectByBounds('inside');
   }
 
   setSelection(ids: Iterable<string>): void {

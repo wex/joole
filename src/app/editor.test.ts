@@ -980,3 +980,54 @@ describe('arrow-key nudge (T5.18)', () => {
     expect(app.nudgeSelection('xy', 1, 0)).toBe(false);
   });
 });
+
+describe('select by criteria (T5.20)', () => {
+  function appWithRoom() {
+    const { app } = makeApp();
+    const add = (id: string, min: [number, number, number], max: [number, number, number]) => {
+      const box = { ...makeBox(min, max), id };
+      app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    };
+    add('a', [0, 0, 0], [64, 64, 64]);
+    add('b', [64, 0, 0], [128, 64, 64]); // touching a
+    add('c', [512, 512, 512], [576, 576, 576]); // far away
+    return app;
+  }
+
+  it('select all and invert', () => {
+    const app = appWithRoom();
+    app.selectAll();
+    expect(app.selection.size).toBe(3);
+    app.setSelection(['a']);
+    app.invertSelection();
+    expect(app.selection.has('a')).toBe(false);
+    expect(app.selection.size).toBe(2);
+  });
+
+  it('touching adds overlapping brushes only', () => {
+    const app = appWithRoom();
+    app.setSelection(['a']);
+    const added = app.selectTouching();
+    expect(added).toBe(1);
+    expect(app.selection.has('b')).toBe(true);
+    expect(app.selection.has('c')).toBe(false);
+  });
+
+  it('inside requires full containment', () => {
+    const app = appWithRoom();
+    // select a big region brush spanning a+b
+    const big = { ...makeBox([-8, -8, -8], [200, 200, 200]), id: 'big' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, big) });
+    app.setSelection(['big']);
+    expect(app.selectInside()).toBe(2);
+    expect(app.selection.has('a')).toBe(true);
+    expect(app.selection.has('b')).toBe(true);
+  });
+
+  it('select by texture picks the brushes using the current texture', () => {
+    const app = appWithRoom();
+    expect(app.selectByTexture()).toBe(3);
+    app.selectByTexture('nonexistent/texture');
+    expect(app.selection.size).toBe(0);
+  });
+});

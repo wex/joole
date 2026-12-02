@@ -1498,6 +1498,21 @@ export function EditorShell(props: EditorShellProps) {
         case 'focus-origin':
           focusOrigin();
           return;
+        case 'select-all':
+          app.selectAll();
+          return;
+        case 'select-invert':
+          app.invertSelection();
+          return;
+        case 'select-by-texture':
+          app.selectByTexture();
+          return;
+        case 'select-touching':
+          app.selectTouching();
+          return;
+        case 'select-inside':
+          app.selectInside();
+          return;
         case 'zoom-in':
         case 'zoom-out': {
           // T5.9: keyboard zoom for the view under the pointer, in steps of

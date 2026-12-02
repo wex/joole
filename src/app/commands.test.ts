@@ -53,6 +53,7 @@ describe('characterization: the registry reproduces every pre-T5.1 binding', () 
     [key('g'), 'toggle-group-pick'],
     [key(' '), 'frame-selection'],
     [key('home'), 'focus-origin'],
+    [key('ctrl+a'), 'select-all'],
   ];
 
   for (const [input, command] of cases) {
