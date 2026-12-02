@@ -866,6 +866,46 @@ export class EditorApp {
     }
   }
 
+  /** T5.27: selection counts and bounds for the status bar. */
+  selectionInfo(): {
+    count: number;
+    brushes: number;
+    entities: number;
+    bounds: { min: Vec3; max: Vec3 } | null;
+  } {
+    let brushes = 0;
+    let entities = 0;
+    for (const id of this.selection) {
+      const node = this.document.nodes.get(id);
+      if (node?.kind === 'brush') brushes++;
+      else if (node?.kind === 'entity') entities++;
+    }
+    const box = selectionBounds(this.document, this.selection, (node) =>
+      this.entityVisualBounds(node),
+    );
+    return {
+      count: this.selection.size,
+      brushes,
+      entities,
+      bounds: box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null,
+    };
+  }
+
+  /** T5.27: file name and last-saved time for the file status section. */
+  private lastSavedAtValue: number | null = null;
+
+  get lastSavedAt(): number | null {
+    return this.lastSavedAtValue;
+  }
+
+  fileInfo(): { name: string; savedAt: number | null; dirty: boolean } {
+    return {
+      name: this.map ?? 'untitled',
+      savedAt: this.lastSavedAtValue,
+      dirty: this.hasUnsavedChanges,
+    };
+  }
+
   /** T5.26: display filters — view state, never in the document. */
   private displayFilterValue = { ...noDisplayFilter };
 
@@ -2575,6 +2615,8 @@ export class EditorApp {
     if (saved) {
       this.map = typeof saved === 'string' ? saved : name;
       this.dirty = false;
+      this.lastSavedAtValue = Date.now();
+      this.lastSavedAtValue = Date.now();
       this.recordRecent(this.map);
       void this.autosaveStore?.clearAutosave();
       this.log('ok', `Project saved as ${this.map}.`);

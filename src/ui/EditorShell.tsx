@@ -595,6 +595,32 @@ export function EditorShell(props: EditorShellProps) {
   const [textureLock, setTextureLock] = createSignal(app.textureLockEnabled);
   const [recoveryAvailable, setRecoveryAvailable] = createSignal(app.recoveryProject !== null);
   const [panelVersion, setPanelVersion] = createSignal(0);
+
+  // T5.27: status-strip texts — selection counts and bounds, file state.
+  const selectionStatusText = () => {
+    panelVersion();
+    const info = app.selectionInfo();
+    if (info.count === 0) return 'Nothing selected';
+    const parts = [`${info.count} selected`];
+    if (info.brushes) parts.push(`${info.brushes} brush${info.brushes === 1 ? '' : 'es'}`);
+    if (info.entities) parts.push(`${info.entities} entit${info.entities === 1 ? 'y' : 'ies'}`);
+    if (info.bounds) {
+      const { min, max } = info.bounds;
+      parts.push(
+        `at ${min.map((v) => Math.round(v)).join(',')}`,
+        `size ${max.map((v, i) => Math.round(v - min[i]!)).join('×')}`,
+      );
+    }
+    return parts.join(' — ');
+  };
+
+  const fileStatusText = () => {
+    panelVersion();
+    const info = app.fileInfo();
+    const saved = info.savedAt ? new Date(info.savedAt).toLocaleTimeString() : 'never saved';
+    return `${info.name}${info.dirty ? ' (modified)' : ''} — saved ${saved}`;
+  };
+
   const [measure, setMeasure] = createSignal<MeasureBox | null>(null);
   const [cursor, setCursor] = createSignal<readonly number[] | null>(null);
   const [groupPick, setGroupPick] = createSignal(app.groupPick);
@@ -2655,6 +2681,14 @@ export function EditorShell(props: EditorShellProps) {
               onKeyDown={(event) => splitterKey(event, 'horizontal')}
             />
           </Show>
+          <div class={styles.statusStrip} data-testid="status-strip">
+            <Show when={showCoordinates()}>
+              <span data-testid="status-selection">{selectionStatusText()}</span>
+            </Show>
+            <span class={styles.statusFile} data-testid="status-file">
+              {fileStatusText()}
+            </span>
+          </div>
           <Show when={workspaceLayout().bottomDockVisible}>
             <section
               class={[styles.bottomPanel, { [styles.collapsed!]: bottomCollapsed() }]}
