@@ -122,31 +122,30 @@ List of items to implement or fix:
   - [x] T39.5 v2.0 launch: merge, verify the Cloudflare production deployment with `pnpm e2e:production`, tag `v2.0.0`, and publish the GitHub release
 
 - Phase 4: Pak loading and persistence (work order `docs/50-build11.md`)
-  - [ ] Multiple pak files should be possible to load at the same time
-  - Pak file contents should be cached locally or be loaded every time when application is started
-  - Paths with textures should also be possible to load from local file system - these should also be cached locally or be loaded every time when application is started
-  - Application should be able to build a zip file containing all the used textures and other resources with relative and correct paths
+  - [x] Multiple pak files should be possible to load at the same time
+  - [x] Pak file contents should be cached locally or be loaded every time when application is started
+  - [x] Paths with textures should also be possible to load from local file system - these should also be cached locally or be loaded every time when application is started
+  - [x] Application should be able to build a zip file containing all the used textures and other resources with relative and correct paths
 
-- Phase 5: New features (from the qoole 99 source, the qoole 2.50 CD and other editors; gap analysis of 01.12.2026)
+- Phase 5: New features (work order `docs/50-build12.md`; from the qoole 99 source, the qoole 2.50 CD and other editors; gap analysis of 01.12.2026)
   - Files and documents
     - [ ] File → New and Close: return to an empty document without reloading the page
     - [ ] Save As: save the project under a new name
     - [ ] Recent files list in the File menu (`projectStore.ts` already writes `recent.json`, nothing reads it)
     - [ ] Unsaved-changes prompt before the document is replaced (qoole: Unsaved Query) — verify the current behavior first
-    - [ ] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
-    - [ ] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
+    - [L] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
+    - [L] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
   - Views and navigation
     - [ ] 3D render style switch: wireframe / flat / textured (the renderer has `setMode3d`, the UI never calls it; qoole: F5–F7)
-    - [ ] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
+    - [L] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
     - [ ] Focus Origin: centre all views on the origin or the current scope (qoole: Home)
     - [ ] Keyboard view control: arrow keys scroll the view, keys zoom in and out
-    - [ ] Extra view windows beyond the four-view grid (qoole: View → New View)
+    - [L] Extra view windows beyond the four-view grid (qoole: View → New View)
     - [ ] 3D crosshair marking the edit focus point
     - [ ] Invert mouse for fly mode and orbit
     - [ ] Brush info / coord info toggles and real vs scope-relative coordinates
     - [ ] Camera bookmarks (qoole 2.50: Add camera)
-    - [ ] Screenshot of a view
-    - [ ] Editing in the 3D view: move, rotate, scale, brush painting and entity placement on a ground plane
+    - [L] Screenshot of a view
   - Grid and snapping
     - [ ] Snap on/off toggle
     - [ ] Alt suppresses grid snap during move, scale and vertex/edge/face drags (joole: rotation only)
@@ -156,7 +155,6 @@ List of items to implement or fix:
     - [ ] Ctrl+drag copies and moves the selection — conflicts with the current Ctrl+drag rotate, needs a decision
     - [ ] Reverse pick-cycle modifier (qoole: Alt reverses the cycle)
     - [ ] Paste at the view centre instead of the original coordinates
-    - [ ] Hollow "ask every time" thickness prompt
     - [ ] Undo levels setting
     - [ ] CSG Subtract limited to the active group scope
   - Groups, tree and scope
@@ -196,7 +194,7 @@ List of items to implement or fix:
     - [ ] Rebindable shortcuts for every command, plus a command palette
     - [ ] Arrow-key nudge of the selection by one grid step
     - [ ] Package export: zip or `.pak` with the `.bsp` and custom assets
-    - [ ] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
+    - [L] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
   - From other editors: medium
     - [ ] Convex merge of brushes
     - [ ] Vertex tool additions: add or remove a vertex, split an edge, snap to existing vertices
@@ -207,18 +205,20 @@ List of items to implement or fix:
     - [ ] Sky preview from the worldspawn `sky` key
     - [ ] Portal file (`.prt`) viewer
     - [ ] Layers / visgroups independent of the group tree
-    - [ ] Valve 220 texture format import — excluded by the spec today, needs a scope decision
-    - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
-  - From other editors: longer term (all excluded by the spec today, need a scope decision)
-    - [ ] Lighting preview
-    - [ ] Touch / tablet support
-    - [ ] Real-time collaboration
+    - [L] Valve 220 texture format import — excluded by the spec today, needs a scope decision
+    - [L] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
+  - From other editors: longer term
+    - [L] Lighting preview
 
 - Phase X: Entities
-  - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
+  - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable (moved to Phase 5, T5.37, decision D3)
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
 
 - Phase 99: Investigation for future development
   - Create a native desktop version
   - Run Quake 2 in browser using WebAssembly
+  - Editing in the 3D view: move, rotate, scale, brush painting and entity placement on a ground plane
+  - Hollow "ask every time" thickness prompt
+  - Touch / tablet support
+  - Real-time collaboration
