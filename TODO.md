@@ -201,24 +201,30 @@ List of items to implement or fix:
     - [x] Layers / visgroups independent of the group tree (T5.28, phase 5 — view tinting deferred: the colour is stored and shown in the panel swatch)
 
 - Phase 6: Deferred features (moved out of the phase-5 scope at the end of milestone H)
+  - We need a loader in start screen before we try to load game resources - now the screen stays only black
+    - No progress bar is needed, just a simple loading message/screen
+  - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired
   - Files and documents
-    - [L] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
-    - [L] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
+    - [ ] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
   - Views and navigation
-    - [L] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
-    - [L] Extra view windows beyond the four-view grid (qoole: View → New View)
-    - [L] Screenshot of a view
+    - [ ] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
+    - [ ] Screenshot of a view
   - From other editors: high value
-    - [L] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
+    - [ ] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
   - From other editors: medium
     - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist
-    - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
-    - [L] Valve 220 texture format import — excluded by the spec today, needs a scope decision
-    - [L] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
+    - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
   - From other editors: longer term
-    - [L] Lighting preview
+    - [ ] Lighting preview
+  - Settings dialog needs to be reworked - it is not user-friendly
+    - It should be larger, movable and resizable
+    - It should be better organized
 
 - Phase X: Entities
+  - [ ] Extra view windows beyond the four-view grid (qoole: View → New View)
+  - [ ] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
+  - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
+  - [ ] Valve 220 texture format import — excluded by the spec today, needs a scope decision
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable (moved to Phase 5, T5.37, decision D3)
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
