@@ -201,24 +201,24 @@ List of items to implement or fix:
     - [x] Layers / visgroups independent of the group tree (T5.28, phase 5 — view tinting deferred: the colour is stored and shown in the panel swatch)
 
 - Phase 6: Deferred features (work order `docs/50-build13.md`; moved out of the phase-5 scope at the end of milestone H)
-  - We need a loader in start screen before we try to load game resources - now the screen stays only black (T6.1)
+  - We need a loader in start screen before we try to load game resources - now the screen stays only black (T6.1, done)
     - No progress bar is needed, just a simple loading message/screen
   - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired (T6.2–T6.6)
   - Files and documents
-    - [ ] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile (T6.13)
+    - [x] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile (T6.13)
   - Views and navigation
-    - [ ] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles (T6.10)
-    - [ ] Screenshot of a view (T6.11)
+    - [x] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles (T6.10)
+    - [x] Screenshot of a view (T6.11)
   - From other editors: high value
-    - [ ] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation (T6.14–T6.17)
+    - [x] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation (T6.14–T6.17)
   - From other editors: medium
-    - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist (T6.12)
+    - [x] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist (T6.12)
   - From other editors: longer term
-    - [ ] Lighting preview (T6.18–T6.20 — an approximate per-vertex preview, owner decision D2/D6)
-  - Settings dialog needs to be reworked - it is not user-friendly (T6.7–T6.9)
+    - [x] Lighting preview (T6.18–T6.20 — an approximate per-vertex preview, owner decision D2/D6)
+  - Settings dialog needs to be reworked - it is not user-friendly (T6.7–T6.9, done)
     - It should be larger, movable and resizable
     - It should be better organized
-  - Prefab screen is kind of broken - it should be reworked (T6.21)
+  - Prefab screen is kind of broken - it should be reworked (T6.21, done)
     - Preview is hidden
     - It should be a separated dialog? (yes: a Prefab Library floating window plus a compact tab, owner decision D9)
 

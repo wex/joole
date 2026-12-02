@@ -87,6 +87,6 @@ test('select and view menus list the T6.5 commands', async ({ page }) => {
   await expect(page.getByRole('menuitem', { name: /Select by Classname/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'View', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Snap to Grid' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Show Entities' })).toBeVisible();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Snap to Grid' })).toBeVisible();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Show Entities' })).toBeVisible();
 });

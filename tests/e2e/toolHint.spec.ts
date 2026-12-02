@@ -48,7 +48,9 @@ test('the overlay stays hidden when the setting is off (T1.16)', async ({ page }
   await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
   await page.keyboard.press('Control+,');
   await expect(page.locator('[data-testid=settings-dialog]')).toBeVisible();
-  await page.getByLabel('Show tool overlay').uncheck();
+  await page.locator('[data-testid=settings-category-button-tools]').click();
+  await page.locator('[data-testid=settings-show-tool-overlay]').uncheck();
+  await page.locator('[data-testid=settings-search]').click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('c');
   await expect(page.locator('[data-testid=tool-hint]')).toHaveCount(0);
