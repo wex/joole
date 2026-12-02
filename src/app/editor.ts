@@ -3012,6 +3012,13 @@ export class EditorApp {
    * simply do not apply. Continuous editing of one field on the same target
    * set coalesces into a single undo step through the mergeKey.
    */
+  /** Steps one texture property by a delta as one undoable command (T5.30). */
+  stepTextureProperty(field: keyof TexturePropertyValues, delta: number): boolean {
+    const values = this.textureProperties();
+    if (!values) return false;
+    return this.applyTexturePropertyLive(field, values[field] + delta);
+  }
+
   applyTexturePropertyLive(field: keyof TexturePropertyValues, rawValue: number): boolean {
     if (!Number.isFinite(rawValue)) return false;
     const faces = this.textureTargets();

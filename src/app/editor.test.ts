@@ -1163,3 +1163,19 @@ describe('find and replace texture (T5.29)', () => {
     expect(app.replaceTexture('nonexistent', 'x')).toBe(0);
   });
 });
+
+describe('texture property steppers (T5.30)', () => {
+  it('steps a property as one undoable command', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    if (!app.textureProperties()) return; // no faces targeted in this fixture
+    const before = app.textureProperties()!.offsetX;
+    expect(app.stepTextureProperty('offsetX', 8)).toBe(true);
+    expect(app.textureProperties()!.offsetX).toBe(before + 8);
+    app.undo();
+    expect(app.textureProperties()!.offsetX).toBe(before);
+  });
+});

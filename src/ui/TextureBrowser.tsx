@@ -58,6 +58,9 @@ export function TextureBrowser(props: TextureBrowserProps) {
   const [folder, setFolder] = createSignal<string | null>(null);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewport, setViewport] = createSignal({ width: 600, height: 200 });
+  // T5.30: right-click menu on a thumbnail.
+  const [menu, setMenu] = createSignal<{ x: number; y: number; entry: TextureEntry } | null>(null);
+  const [details, setDetails] = createSignal<string | null>(null);
   const requested = new Set<string>();
   let scrollElement: HTMLDivElement | undefined;
 
@@ -279,7 +282,14 @@ export function TextureBrowser(props: TextureBrowserProps) {
                     el.style.height = `${cellHeight()}px`;
                   }}
                   title={entry.name}
-                  onClick={() => props.onSelect(entry.name)}
+                  onClick={() => {
+                    setMenu(null);
+                    props.onSelect(entry.name);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ x: event.clientX, y: event.clientY, entry });
+                  }}
                 >
                   <ThumbCanvas
                     name={entry.name}
@@ -294,6 +304,74 @@ export function TextureBrowser(props: TextureBrowserProps) {
           </For>
         </div>
       </div>
+      <Show when={menu()}>
+        {(m) => (
+          <div
+            class={styles.menu}
+            data-testid="texture-menu"
+            style={{ left: `${m().x}px`, top: `${m().y}px` }}
+          >
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-apply"
+              onClick={() => {
+                props.onSelect(m().entry.name);
+                setMenu(null);
+              }}
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-bookmark"
+              onClick={() => {
+                // First empty slot wins; otherwise the menu item is a no-op.
+                const slots = props.bookmarks?.() ?? [];
+                const free = slots.findIndex((name) => name === '');
+                if (free >= 0) props.onBookmarkAssign?.(free, m().entry.name);
+                setMenu(null);
+              }}
+            >
+              Bookmark
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-details"
+              onClick={() => {
+                const entry = m().entry;
+                setMenu(null);
+                void props.load(entry.name).then((loaded) => {
+                  setDetails(
+                    loaded
+                      ? `${entry.name}
+${loaded.width}×${loaded.height}
+Source: ${entry.source}`
+                      : `${entry.name}
+Source: ${entry.source}
+(could not be loaded)`,
+                  );
+                });
+              }}
+            >
+              Details
+            </button>
+          </div>
+        )}
+      </Show>
+      <Show when={details()}>
+        {(text) => (
+          <div
+            class={styles.details}
+            data-testid="texture-details"
+            onClick={() => setDetails(null)}
+          >
+            <pre>{text()}</pre>
+          </div>
+        )}
+      </Show>
       <div class={styles.footer} data-testid="texture-browser-footer">
         <Show when={selectedEntry()} fallback={<span>No texture selected.</span>}>
           {(entry) => {

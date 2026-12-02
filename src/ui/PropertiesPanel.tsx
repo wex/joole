@@ -251,6 +251,30 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
               {(field) => (
                 <label class={styles.texPropRow}>
                   <span>{field.label}</span>
+                  <button
+                    type="button"
+                    class={styles.stepperButton}
+                    data-testid={`texprop-${field.key}-dec`}
+                    onClick={() => {
+                      // T5.30: offsets step by the grid, rotation and scale
+                      // by their natural increments.
+                      const step = field.key.startsWith('offset') ? app.gridSize : field.step;
+                      app.stepTextureProperty(field.key, -step);
+                    }}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    class={styles.stepperButton}
+                    data-testid={`texprop-${field.key}-inc`}
+                    onClick={() => {
+                      const step = field.key.startsWith('offset') ? app.gridSize : field.step;
+                      app.stepTextureProperty(field.key, step);
+                    }}
+                  >
+                    +
+                  </button>
                   <input
                     type="number"
                     step={field.step}
