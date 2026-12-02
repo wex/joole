@@ -1785,6 +1785,12 @@ export function EditorShell(props: EditorShellProps) {
       },
       'zoom-in': () => {
         const view = hoveredView ?? activeView();
+        // T6.6f: in 3D zooming moves along the view direction, like the wheel.
+        if (view === '3d') {
+          const camera3d = perspectiveCamera();
+          if (camera3d) controller.setCamera('3d', dollyPerspective(camera3d, wheelStep()));
+          return;
+        }
         const camera = orthoCamera(view);
         if (camera) {
           controller.setCamera(view, { ...camera, zoom: camera.zoom * 1.25 });
@@ -1792,6 +1798,11 @@ export function EditorShell(props: EditorShellProps) {
       },
       'zoom-out': () => {
         const view = hoveredView ?? activeView();
+        if (view === '3d') {
+          const camera3d = perspectiveCamera();
+          if (camera3d) controller.setCamera('3d', dollyPerspective(camera3d, -wheelStep()));
+          return;
+        }
         const camera = orthoCamera(view);
         if (camera) {
           controller.setCamera(view, { ...camera, zoom: camera.zoom * 0.8 });
