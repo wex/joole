@@ -2085,7 +2085,86 @@ export class EditorApp {
     return writeProject(this.document, {
       gridSize: this.gridSize,
       ...(this.modEntityDefTexts.length > 0 ? { modEntityDefs: this.modEntityDefTexts } : {}),
+      ...(this.cameraBookmarkList.length > 0
+        ? {
+            cameraBookmarks: this.cameraBookmarkList.map((b) => ({
+              ...b,
+              position: [...b.position],
+            })),
+          }
+        : {}),
     });
+  }
+
+  /** Named 3D camera positions (T5.12), stored in the project file only. */
+  get cameraBookmarks(): readonly {
+    name: string;
+    position: readonly number[];
+    yaw: number;
+    pitch: number;
+  }[] {
+    return this.cameraBookmarkList;
+  }
+
+  private cameraBookmarkList: {
+    name: string;
+    position: readonly number[];
+    yaw: number;
+    pitch: number;
+  }[] = [];
+
+  addCameraBookmark(
+    name: string,
+    position: readonly number[],
+    yaw: number,
+    pitch: number,
+  ): boolean {
+    const trimmed = name.trim();
+    if (!trimmed || this.cameraBookmarkList.some((b) => b.name === trimmed)) return false;
+    this.cameraBookmarkList = [
+      ...this.cameraBookmarkList,
+      { name: trimmed, position: [...position], yaw, pitch },
+    ];
+    this.dirty = true;
+    this.emit({ type: 'document' });
+    return true;
+  }
+
+  renameCameraBookmark(name: string, next: string): boolean {
+    const trimmed = next.trim();
+    const index = this.cameraBookmarkList.findIndex((b) => b.name === name);
+    if (index < 0 || !trimmed || this.cameraBookmarkList.some((b) => b.name === trimmed))
+      return false;
+    this.cameraBookmarkList = this.cameraBookmarkList.map((b) =>
+      b.name === name ? { ...b, name: trimmed } : b,
+    );
+    this.dirty = true;
+    this.emit({ type: 'document' });
+    return true;
+  }
+
+  removeCameraBookmark(name: string): boolean {
+    if (!this.cameraBookmarkList.some((b) => b.name === name)) return false;
+    this.cameraBookmarkList = this.cameraBookmarkList.filter((b) => b.name !== name);
+    this.dirty = true;
+    this.emit({ type: 'document' });
+    return true;
+  }
+
+  private loadCameraBookmarks(value: unknown): void {
+    if (!Array.isArray(value)) return;
+    this.cameraBookmarkList = value
+      .filter(
+        (b): b is { name: string; position: number[]; yaw: number; pitch: number } =>
+          typeof b === 'object' &&
+          b !== null &&
+          typeof (b as { name?: unknown }).name === 'string' &&
+          Array.isArray((b as { position?: unknown }).position) &&
+          (b as { position: unknown[] }).position.length === 3 &&
+          typeof (b as { yaw?: unknown }).yaw === 'number' &&
+          typeof (b as { pitch?: unknown }).pitch === 'number',
+      )
+      .map((b) => ({ name: b.name, position: [...b.position], yaw: b.yaw, pitch: b.pitch }));
   }
 
   /** Injected by main.ts: runs one compile step in a worker. */
@@ -2653,6 +2732,9 @@ export class EditorApp {
       if (Array.isArray(editorField?.modEntityDefs)) {
         this.setModEntityDefs(editorField.modEntityDefs.filter((t) => typeof t === 'string'));
       }
+      this.loadCameraBookmarks(
+        (editorField as { cameraBookmarks?: unknown } | undefined)?.cameraBookmarks,
+      );
       this.bus.reset(doc);
       this.selectionManager.clear();
       this.selectTool.syncDocument(doc);

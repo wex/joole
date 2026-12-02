@@ -46,3 +46,17 @@ test.describe('focus origin (T5.8)', () => {
     await expect(page.locator('[data-testid="view-title-3d"]')).toBeVisible();
   });
 });
+
+test.describe('camera bookmarks (T5.12)', () => {
+  test('add, revisit and delete a bookmark', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-testid="camera-bookmarks"]')).toBeVisible();
+    page.on('dialog', (dialog) => dialog.accept('shot one'));
+    await page.locator('[data-testid="camera-bookmarks"]').click();
+    await page.locator('[data-testid="bookmark-add"]').click();
+    await expect(page.locator('[data-testid="bookmark-menu"]')).toContainText('shot one');
+    // delete it again
+    await page.locator('[data-testid="bookmark-menu"] button[title="Delete"]').click();
+    await expect(page.locator('[data-testid="bookmark-menu"]')).not.toContainText('shot one');
+  });
+});

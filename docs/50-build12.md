@@ -135,7 +135,7 @@ Each package lists the `TODO.md` items it closes. Sizes are relative: **S** fits
 | T5.9  | S    | **Keyboard view control — DONE.** Zoom in/out commands and arrow-key scrolling for the view under the pointer when nothing is selected, per D2.                                                    | T5.1       |
 | T5.10 | S    | **Fly and orbit options — DONE.** Invert mouse; a crosshair at the 3D edit focus (the orbit centre).                                                                                               | T5.1       |
 | T5.11 | S    | **View info options — DONE.** Brush-info and coordinate-info toggles for the view title bars; real vs scope-relative coordinate display. Display only — stored coordinates stay world coordinates. | T5.1       |
-| T5.12 | M    | **Camera bookmarks.** Named 3D camera positions stored in the project file (editor data, not exported to `.map`); add, go to, rename, delete.                                                      | T5.5       |
+| T5.12 | M    | **Camera bookmarks — DONE.** Named 3D camera positions stored in the project file (editor data, not exported to `.map`); add, go to, rename, delete.                                               | T5.5       |
 
 **Tests:** camera-math unit tests for focus and scrolling; settings round trip for the new options; screenshot baselines for the three render styles (the harness already takes a mode parameter).
 

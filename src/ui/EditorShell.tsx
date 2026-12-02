@@ -503,6 +503,8 @@ export function EditorShell(props: EditorShellProps) {
     updateArrangement({ bottomActiveTab: tab });
   };
   const [clipGuide, setClipGuide] = createSignal<string | null>(null);
+  const [bookmarksOpen, setBookmarksOpen] = createSignal(false);
+  const [bookmarkVersion, setBookmarkVersion] = createSignal(0);
   const [viewMenu, setViewMenu] = createSignal<{
     x: number;
     y: number;
@@ -1759,6 +1761,7 @@ export function EditorShell(props: EditorShellProps) {
       // The handle dots follow every document, selection and tool change
       // (T15.3): the end of a drag, undo and redo, choosing the tool.
       if (event.type === 'document' || event.type === 'selection' || event.type === 'tool') {
+        setBookmarkVersion((v) => v + 1);
         updateCrosshair();
         renderer.setHandles(app.handleDots());
       }
@@ -2169,6 +2172,98 @@ export function EditorShell(props: EditorShellProps) {
                       </span>
                     </Show>
                     <Show when={view === '3d'}>
+                      <button
+                        type="button"
+                        data-viewport-overlay
+                        class={styles.renderStyle}
+                        title="Camera bookmarks"
+                        data-testid="camera-bookmarks"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setBookmarksOpen((open) => !open);
+                        }}
+                      >
+                        ⌖
+                      </button>
+                      <Show when={bookmarksOpen()}>
+                        <div
+                          class={styles.bookmarkMenu}
+                          data-testid="bookmark-menu"
+                          data-viewport-overlay
+                          ref={(el) => {
+                            el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+                          }}
+                        >
+                          <button
+                            type="button"
+                            class={styles.contextMenuItem}
+                            data-testid="bookmark-add"
+                            onClick={() => {
+                              const name = window.prompt('Bookmark name');
+                              const camera = perspectiveCamera();
+                              if (name && camera) {
+                                app.addCameraBookmark(
+                                  name,
+                                  camera.position,
+                                  camera.yaw,
+                                  camera.pitch,
+                                );
+                                setBookmarkVersion((v) => v + 1);
+                              }
+                            }}
+                          >
+                            Add bookmark
+                          </button>
+                          <For each={(bookmarkVersion(), [...app.cameraBookmarks])}>
+                            {(bookmark) => (
+                              <div class={styles.bookmarkRow}>
+                                <button
+                                  type="button"
+                                  class={styles.contextMenuItem}
+                                  onClick={() => {
+                                    const current = perspectiveCamera();
+                                    controller.setCamera('3d', {
+                                      kind: 'perspective',
+                                      position: [...bookmark.position] as [number, number, number],
+                                      yaw: bookmark.yaw,
+                                      pitch: bookmark.pitch,
+                                      fovY: current?.fovY ?? 75,
+                                      near: current?.near ?? 1,
+                                      far: current?.far ?? 65536,
+                                    });
+                                    setBookmarksOpen(false);
+                                  }}
+                                >
+                                  {bookmark.name}
+                                </button>
+                                <button
+                                  type="button"
+                                  class={styles.contextMenuItem}
+                                  title="Rename"
+                                  onClick={() => {
+                                    const next = window.prompt('Bookmark name', bookmark.name);
+                                    if (next && app.renameCameraBookmark(bookmark.name, next))
+                                      setBookmarkVersion((v) => v + 1);
+                                  }}
+                                >
+                                  ✎
+                                </button>
+                                <button
+                                  type="button"
+                                  class={styles.contextMenuItem}
+                                  title="Delete"
+                                  onClick={() => {
+                                    app.removeCameraBookmark(bookmark.name);
+                                    setBookmarkVersion((v) => v + 1);
+                                  }}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
                       <button
                         type="button"
                         data-viewport-overlay
