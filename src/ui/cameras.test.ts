@@ -259,3 +259,64 @@ describe('orbitPerspective (T375.12)', () => {
     expect(distance).toBeCloseTo(32, 4);
   });
 });
+
+describe('linked views (T6.10)', () => {
+  it('lockPerspectiveToFocus keeps yaw, pitch and distance', async () => {
+    const { lockPerspectiveToFocus } = await import('./cameras');
+    const camera = {
+      kind: 'perspective' as const,
+      position: [100, 200, 300] as [number, number, number],
+      yaw: 45,
+      pitch: -20,
+      fovY: 60,
+      near: 4,
+      far: 8192,
+    };
+    const focus: [number, number, number] = [100, 200, 100];
+    const locked = lockPerspectiveToFocus(camera, focus);
+    expect(locked.yaw).toBe(45);
+    expect(locked.pitch).toBe(-20);
+    // The focus sits on the view ray at the same forward distance as before.
+    const { forwardFromAngles } = await import('@render/index');
+    const forward = forwardFromAngles(45, -20);
+    const distBefore =
+      (focus[0] - camera.position[0]) * forward[0] +
+      (focus[1] - camera.position[1]) * forward[1] +
+      (focus[2] - camera.position[2]) * forward[2];
+    const distAfter =
+      (focus[0] - locked.position[0]) * forward[0] +
+      (focus[1] - locked.position[1]) * forward[1] +
+      (focus[2] - locked.position[2]) * forward[2];
+    expect(distAfter).toBeCloseTo(Math.max(32, distBefore), 5);
+  });
+
+  it('lockPerspectiveToFocus enforces the minimum distance', async () => {
+    const { lockPerspectiveToFocus } = await import('./cameras');
+    const camera = {
+      kind: 'perspective' as const,
+      position: [0, 0, 0] as [number, number, number],
+      yaw: 0,
+      pitch: 0,
+      fovY: 60,
+      near: 4,
+      far: 8192,
+    };
+    const locked = lockPerspectiveToFocus(camera, [1, 0, 0]);
+    const dist = Math.hypot(locked.position[0] - 1, locked.position[1], locked.position[2]);
+    expect(dist).toBeCloseTo(32, 5);
+  });
+
+  it('lockOrthoToFocus copies centre and zoom exactly', async () => {
+    const { lockOrthoToFocus } = await import('./cameras');
+    const camera = {
+      kind: 'ortho' as const,
+      axis: 'xy' as const,
+      center: [1, 2, 3] as [number, number, number],
+      zoom: 2,
+    };
+    const locked = lockOrthoToFocus(camera, [10, 20, 30], 4);
+    expect(locked.center).toEqual([10, 20, 30]);
+    expect(locked.zoom).toBe(4);
+    expect(locked.axis).toBe('xy');
+  });
+});

@@ -83,6 +83,10 @@ export interface EditorSettings {
   readonly scopeAutoCentre: boolean;
   /** Hide instead of dim everything outside the scope (T5.25). */
   readonly scopeHideOutside: boolean;
+  /** Locked 2D views share one focus point and zoom (T6.10). */
+  readonly lock2dViews: boolean;
+  /** The 3D camera follows the shared focus point (T6.10). */
+  readonly lock3dView: boolean;
   /** Persisted floating-window geometry per window id (T6.7). */
   readonly windows: Record<string, { x: number; y: number; width: number; height: number }>;
   /** Tree ordering: document order, or sorted by name/position (T5.24). */
@@ -150,6 +154,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   compileArgsQbsp: '',
   compileArgsVis: '',
   compileArgsRad: '',
+  lock2dViews: false,
+  lock3dView: false,
   windows: {},
   detailTint: true,
   scopeAutoCentre: false,
@@ -185,6 +191,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   compileArgsRad: (value) => typeof value === 'string',
   detailTint: (value) => typeof value === 'boolean',
   windows: (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
+  lock2dViews: (value) => typeof value === 'boolean',
+  lock3dView: (value) => typeof value === 'boolean',
   scopeAutoCentre: (value) => typeof value === 'boolean',
   scopeHideOutside: (value) => typeof value === 'boolean',
   treeSort: (value) =>

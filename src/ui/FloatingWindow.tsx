@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onSettled, type Element } from 'solid-js';
+import { createSignal, For, onSettled, type Element } from 'solid-js';
 import { clampToViewport, resizeRect, type WindowRect } from '@app/windowGeometry';
 import styles from './FloatingWindow.module.css';
 
@@ -54,7 +54,8 @@ export function FloatingWindow(props: FloatingWindowProps) {
       }
     };
     window.addEventListener('resize', onWindowResize);
-    onCleanup(() => window.removeEventListener('resize', onWindowResize));
+    // Solid 2: the cleanup is returned, onCleanup is forbidden here.
+    return () => window.removeEventListener('resize', onWindowResize);
   });
 
   /** Shared pointer-drag driver for the title bar and the resize handles. */

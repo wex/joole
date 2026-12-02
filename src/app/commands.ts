@@ -220,6 +220,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'select-by-classname', title: 'Select by Classname…', category: 'edit' },
   { id: 'toggle-snap', title: 'Snap to Grid', category: 'view' },
   { id: 'toggle-entities', title: 'Show Entities', category: 'view', defaultKey: 'h' },
+  { id: 'lock-2d-views', title: 'Lock 2D Views', category: 'view' },
+  { id: 'lock-3d-view', title: 'Lock 3D View', category: 'view' },
   { id: 'select-touching', title: 'Select Touching', category: 'edit', enabledWhen: 'selection' },
   { id: 'select-inside', title: 'Select Inside', category: 'edit', enabledWhen: 'selection' },
   { id: 'zoom-in', title: 'Zoom In', category: 'view' },

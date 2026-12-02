@@ -19,6 +19,8 @@ import {
   perspectiveRayDirection,
   WHEEL_ZOOM_STEP,
   zoomOrthoAt,
+  lockOrthoToFocus,
+  lockPerspectiveToFocus,
 } from './cameras';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
@@ -290,6 +292,8 @@ export function EditorShell(props: EditorShellProps) {
   const [orbitCrosshair, setOrbitCrosshair] = createSignal(
     initialSettings?.orbitCrosshair ?? false,
   );
+  const [lock2dViews, setLock2dViews] = createSignal(initialSettings?.lock2dViews ?? false);
+  const [lock3dView, setLock3dView] = createSignal(initialSettings?.lock3dView ?? false);
   const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured'>(
     initialSettings?.renderStyle ?? 'textured',
   );
@@ -338,6 +342,12 @@ export function EditorShell(props: EditorShellProps) {
 
   /** Applies one dialog change immediately: signals, side effects, persistence. */
   const updateCrosshair = () => {
+    // T6.10: the 3D lock marks the shared focus with the crosshair, even
+    // when the orbit crosshair setting is off.
+    if (lock3dView()) {
+      renderer.setCrosshair([...editFocus]);
+      return;
+    }
     if (!orbitCrosshair()) {
       renderer.setCrosshair(null);
       return;
@@ -486,6 +496,13 @@ export function EditorShell(props: EditorShellProps) {
     if (typeof partial['scopeRelativeCoords'] === 'boolean')
       setScopeRelativeCoords(partial['scopeRelativeCoords']);
     if (typeof partial['invertMouse'] === 'boolean') setInvertMouse(partial['invertMouse']);
+    if (typeof partial['lock2dViews'] === 'boolean') {
+      setLock2dViews(partial['lock2dViews']);
+    }
+    if (typeof partial['lock3dView'] === 'boolean') {
+      setLock3dView(partial['lock3dView']);
+      updateCrosshair();
+    }
     if (typeof partial['orbitCrosshair'] === 'boolean') {
       setOrbitCrosshair(partial['orbitCrosshair']);
       updateCrosshair();
@@ -664,9 +681,44 @@ export function EditorShell(props: EditorShellProps) {
   let dirInput: HTMLInputElement | undefined;
   let mapInput: HTMLInputElement | undefined;
 
+  // T6.10: the shared edit focus. When a lock is on, an ortho camera change
+  // moves the focus to that view's centre, and the locked views follow:
+  // the other 2D views copy centre and zoom exactly (Lock 2D Views), and
+  // the 3D camera is repositioned onto the focus keeping its orientation
+  // and distance (Lock 3D View). The guard stops the propagation cascade.
+  let editFocus: Vec3 = [0, 0, 0];
+  let linking = false;
+  // The constructor fires onChange for every view; propagation only makes
+  // sense once the controller reference exists.
+  let controllerReady = false;
   const controller = new CameraController((view, camera) => {
     renderer.setCamera(view, camera);
+    if (!controllerReady || linking || camera.kind !== 'ortho') return;
+    if (!lock2dViews() && !lock3dView()) return;
+    editFocus = [...camera.center];
+    linking = true;
+    try {
+      if (lock2dViews()) {
+        for (const other of ['top', 'front', 'side'] as const) {
+          if (other === view) continue;
+          const current = controller.get(other);
+          if (current.kind === 'ortho') {
+            controller.setCamera(other, lockOrthoToFocus(current, editFocus, camera.zoom));
+          }
+        }
+      }
+      if (lock3dView() && !document.pointerLockElement) {
+        const camera3d = controller.get('3d');
+        if (camera3d.kind === 'perspective') {
+          controller.setCamera('3d', lockPerspectiveToFocus(camera3d, editFocus));
+        }
+      }
+      updateCrosshair();
+    } finally {
+      linking = false;
+    }
   });
+  controllerReady = true;
 
   const setPanelWidth = (width: number) => {
     const next = clamp(Math.round(width), minRightWidth, maxRightWidth);
@@ -1636,6 +1688,12 @@ export function EditorShell(props: EditorShellProps) {
       'toggle-entities': () => {
         applySettingsChange({ showEntities: !showEntities() });
       },
+      'lock-2d-views': () => {
+        applySettingsChange({ lock2dViews: !lock2dViews() });
+      },
+      'lock-3d-view': () => {
+        applySettingsChange({ lock3dView: !lock3dView() });
+      },
       'select-touching': () => {
         app.selectTouching();
       },
@@ -2344,6 +2402,14 @@ export function EditorShell(props: EditorShellProps) {
         return groupPick();
       case 'toggle-texture-lock':
         return textureLock();
+      case 'toggle-snap':
+        return snapEnabled();
+      case 'toggle-entities':
+        return showEntities();
+      case 'lock-2d-views':
+        return lock2dViews();
+      case 'lock-3d-view':
+        return lock3dView();
       case 'toggle-portals':
         return app.portalsVisible;
       case 'render-wireframe':
