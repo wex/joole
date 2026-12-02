@@ -1414,14 +1414,17 @@ export function EditorShell(props: EditorShellProps) {
       return view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'];
     };
     const frameSelection = (event?: KeyboardEvent) => {
-      if (pointerLocked || !event || !viewShortcutAllowed(event.target, viewport)) {
+      // T6.6c: only the keyboard path needs the shortcut guard; the menu and
+      // palette invoke the command without an event and must frame in the
+      // hovered view, else the active one.
+      if (pointerLocked || (event && !viewShortcutAllowed(event.target, viewport))) {
         return;
       }
       const box = app.selectionBounds();
       if (!box) {
         return;
       }
-      const view = hoveredView ?? 'top';
+      const view = hoveredView ?? activeView();
       if (view === '3d') {
         const camera = perspectiveCamera();
         const rect = renderer.viewRects().get('3d');
