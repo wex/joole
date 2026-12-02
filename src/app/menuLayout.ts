@@ -116,7 +116,7 @@ export const MENUS: readonly MenuSpec[] = [
         'screenshot-view',
         'toggle-dimension-labels',
       ],
-      ['next-leak'],
+      ['next-leak', 'load-leak-file', 'clear-leak-display'],
       ['command-palette'],
     ],
   },

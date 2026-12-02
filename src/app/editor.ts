@@ -3056,6 +3056,20 @@ export class EditorApp {
   }
   private leakIndex = 0;
 
+  /** Loads a leak path from a `.lin`/`.pts` pointfile (T6.13). */
+  loadLeakPoints(points: readonly [number, number, number][]): void {
+    this.leakPath = points;
+    this.leakIndex = 0;
+    this.emit({ type: 'document' });
+  }
+
+  /** Clears the leak display (T6.13). */
+  clearLeakDisplay(): void {
+    this.leakPath = null;
+    this.leakIndex = 0;
+    this.emit({ type: 'document' });
+  }
+
   /** The next leak point for the camera stepping command (N), advancing each time. */
   nextLeakPoint(): [number, number, number] | null {
     if (!this.leakPath || this.leakPath.length === 0) return null;

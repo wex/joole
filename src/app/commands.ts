@@ -296,6 +296,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'reset-texture', title: 'Reset Texture', category: 'texture', enabledWhen: 'selection' },
   // Compile
   { id: 'compile', title: 'Compile…', category: 'compile', paletteOnly: true },
+  { id: 'load-leak-file', title: 'Load Leak File…', category: 'compile' },
+  { id: 'clear-leak-display', title: 'Clear Leak Display', category: 'compile' },
 ] as const;
 
 /** The union of every command id (T6.3): handler tables are typed over it. */

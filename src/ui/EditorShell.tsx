@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
 import { commandSpec, resolveKeyCommand, type CommandId } from '@app/index';
+import { parsePts } from '@core/formats/index';
 import type { EditorSettings } from '@app/settings';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
 import { frameOrtho, framePerspective, orthoBasis, VIEW_AXES, VIEW_ORDER } from '@render/index';
@@ -682,6 +683,7 @@ export function EditorShell(props: EditorShellProps) {
   };
 
   let viewportElement: HTMLDivElement | undefined;
+  let leakInputElement: HTMLInputElement | undefined;
   let dockElement: HTMLElement | undefined;
   let mainElement: HTMLDivElement | undefined;
   let centerElement: HTMLDivElement | undefined;
@@ -1743,6 +1745,13 @@ export function EditorShell(props: EditorShellProps) {
           controller.setCamera(view, { ...camera, zoom: camera.zoom * 0.8 });
         }
       },
+      'load-leak-file': () => {
+        leakInputElement?.click();
+      },
+      'clear-leak-display': () => {
+        app.clearLeakDisplay();
+        app.log('info', 'Leak display cleared.');
+      },
       'next-leak': () => {
         // N steps the cameras along the leak path after a leaking compile.
         const point = app.nextLeakPoint();
@@ -2591,6 +2600,31 @@ export function EditorShell(props: EditorShellProps) {
                 >
                   Compile
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class={styles.contextMenuItem}
+                  data-testid="load-leak"
+                  onClick={() => {
+                    setCompileMenuOpen(false);
+                    leakInputElement?.click();
+                  }}
+                >
+                  Load Leak File…
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class={styles.contextMenuItem}
+                  data-testid="clear-leak"
+                  onClick={() => {
+                    setCompileMenuOpen(false);
+                    app.clearLeakDisplay();
+                    app.log('info', 'Leak display cleared.');
+                  }}
+                >
+                  Clear Leak Display
+                </button>
               </div>
             </Show>
             <Show when={compiling()}>
@@ -3389,6 +3423,38 @@ export function EditorShell(props: EditorShellProps) {
           const file = input.files?.[0];
           if (file) {
             guardUnsaved(() => void app.openMapFile(file));
+          }
+          input.value = '';
+        }}
+      />
+      <input
+        type="file"
+        accept=".lin,.pts"
+        class={styles.fileInput}
+        ref={(el) => (leakInputElement = el)}
+        data-testid="leak-input"
+        onChange={(event) => {
+          const input = event.currentTarget;
+          const file = input.files?.[0];
+          if (file) {
+            void (async () => {
+              try {
+                // T6.13: `.lin` and `.pts` share the one-point-per-line
+                // pointfile layout, verified against qbsp3's leakfile.c.
+                const points = parsePts(await file.text());
+                if (points.length === 0) throw new Error('empty pointfile');
+                app.loadLeakPoints(points as [number, number, number][]);
+                app.log(
+                  'ok',
+                  `Leak path loaded from ${file.name} (${points.length} points). N steps the camera along it.`,
+                );
+              } catch (error) {
+                app.log(
+                  'error',
+                  `Not a leak file: ${error instanceof Error ? error.message : error}`,
+                );
+              }
+            })();
           }
           input.value = '';
         }}
