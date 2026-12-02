@@ -7,6 +7,7 @@ import {
   createId,
   applyPatch,
   mergePatches,
+  replaceNodePatch,
 } from '@core/doc/index';
 import {
   mergeEntityDefs,
@@ -705,10 +706,10 @@ export class EditorApp {
   }
 
   /** Groups the selected nodes under a new group (one undo step). */
-  groupSelection(): boolean {
+  groupSelection(name?: string): boolean {
     const ids = [...this.selection].filter((id) => id !== this.document.worldspawn);
     try {
-      const { patch, id } = groupNodesPatch(this.document, ids, createId);
+      const { patch, id } = groupNodesPatch(this.document, ids, createId, name);
       this.executeCommand({ label: 'Group', run: () => patch });
       this.setSelection([id]);
       this.log('ok', `Grouped ${plural(ids.length, 'node')}.`);
@@ -1565,6 +1566,21 @@ export class EditorApp {
       (id) => !effectiveGroupState(this.document, id).locked && this.inScope(id),
     );
     this.selectionManager.setSelection(filtered);
+  }
+
+  /** Renames any node as an undoable command (T5.21); empty clears the name. */
+  renameNode(id: string, name: string): boolean {
+    const node = this.document.nodes.get(id);
+    if (!node) return false;
+    const trimmed = name.trim();
+    const next = { ...node } as typeof node;
+    if (trimmed) {
+      next.name = trimmed;
+    } else {
+      delete next.name;
+    }
+    this.executeCommand({ label: 'Rename', run: (doc) => replaceNodePatch(doc, id, next) });
+    return true;
   }
 
   /** Minimal entity placement for Gate 2; the full class-aware entity tool is P4.4. */

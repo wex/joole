@@ -1031,3 +1031,21 @@ describe('select by criteria (T5.20)', () => {
     expect(app.selection.size).toBe(0);
   });
 });
+
+describe('rename node (T5.21)', () => {
+  it('renames any node as an undoable command', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(app.renameNode(id, 'hallway')).toBe(true);
+    expect(app.document.nodes.get(id)?.name).toBe('hallway');
+    app.undo();
+    expect(app.document.nodes.get(id)?.name).toBeUndefined();
+    app.redo();
+    expect(app.document.nodes.get(id)?.name).toBe('hallway');
+    // empty clears the name
+    app.renameNode(id, '  ');
+    expect(app.document.nodes.get(id)?.name).toBeUndefined();
+  });
+});

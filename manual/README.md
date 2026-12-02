@@ -643,6 +643,7 @@ Unknown keys are preserved and can be edited in the raw table. To add a key, typ
 ### Document tree
 
 ![The document tree enlarged in the bottom panel](images/tree-view.png)
+Any node can be renamed by double-clicking its label — Enter or clicking away commits, Escape cancels, an empty name clears it, and the rename is undoable; grouping asks for an optional name. Double-clicking elsewhere on a group's row enters or leaves its scope as before.
 
 The **Tree** tab shows the `worldspawn` hierarchy: groups, entities and their child brushes. Select `worldspawn` itself to edit map-level entity keys.
 

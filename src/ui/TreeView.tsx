@@ -1,4 +1,4 @@
-import { For, Show, untrack } from 'solid-js';
+import { createSignal, For, Show, untrack } from 'solid-js';
 import type { EditorApp } from '@app/index';
 import type { Id, MapNode } from '@core/types/index';
 import styles from './TreeView.module.css';
@@ -35,8 +35,9 @@ export function TreeView(props: TreeViewProps) {
   };
 
   const label = (node: MapNode): string => {
+    if (node.name) return node.name;
     if (node.kind === 'brush') return 'brush';
-    if (node.kind === 'group') return node.name;
+    if (node.kind === 'group') return 'group';
     return node.props.find(([k]) => k === 'classname')?.[1] ?? 'entity';
   };
 
@@ -46,6 +47,7 @@ export function TreeView(props: TreeViewProps) {
       : { hidden: false, locked: false };
 
   let dragId: Id | null = null;
+  const [editingId, setEditingId] = createSignal<Id | null>(null);
 
   return (
     <div class={styles.tree} data-testid="tree-view" role="tree">
@@ -54,7 +56,11 @@ export function TreeView(props: TreeViewProps) {
           type="button"
           class={styles.actionButton}
           data-testid="tree-group"
-          onClick={() => app.groupSelection()}
+          onClick={() => {
+            // T5.21: the prompt is optional — empty keeps the default name.
+            const name = window.prompt('Group name', '');
+            app.groupSelection(name?.trim() || undefined);
+          }}
         >
           Group
         </button>
@@ -110,7 +116,47 @@ export function TreeView(props: TreeViewProps) {
               el.style.paddingLeft = `${row.depth * 14 + 6}px`;
             }}
           >
-            <span class={styles.rowLabel}>{label(row.node)}</span>
+            <Show
+              when={editingId() === row.id}
+              fallback={
+                <span
+                  class={styles.rowLabel}
+                  data-testid={`tree-label-${row.id}`}
+                  onDblClick={(e) => {
+                    // T5.21: double-clicking the label edits it in place; the
+                    // group scope double-click stays on the row around it.
+                    e.stopPropagation();
+                    setEditingId(row.id);
+                  }}
+                >
+                  {label(row.node)}
+                </span>
+              }
+            >
+              <input
+                class={styles.rowEdit}
+                data-testid={`tree-rename-${row.id}`}
+                value={row.node.name ?? ''}
+                ref={(el) => {
+                  el.focus();
+                  el.select();
+                }}
+                onClick={(e) => e.stopPropagation()}
+                onDblClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    app.renameNode(row.id, e.currentTarget.value);
+                    setEditingId(null);
+                  }
+                  if (e.key === 'Escape') setEditingId(null);
+                  e.stopPropagation();
+                }}
+                onBlur={(e) => {
+                  app.renameNode(row.id, e.currentTarget.value);
+                  setEditingId(null);
+                }}
+              />
+            </Show>
             <Show when={row.node.kind === 'group'}>
               <button
                 type="button"

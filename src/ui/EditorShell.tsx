@@ -440,6 +440,28 @@ export function EditorShell(props: EditorShellProps) {
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
     }
+    if (typeof partial['snapSize'] === 'number') {
+      setSnapSize(partial['snapSize']);
+      app.setSnapSize(partial['snapSize']);
+    }
+    if (typeof partial['snapEnabled'] === 'boolean') {
+      setSnapEnabled(partial['snapEnabled']);
+      app.snapEnabled = partial['snapEnabled'];
+    }
+    if (
+      typeof partial['gridVisible'] === 'boolean' ||
+      typeof partial['gridMajorEvery'] === 'number'
+    ) {
+      if (typeof partial['gridVisible'] === 'boolean') setGridVisible(partial['gridVisible']);
+      if (typeof partial['gridMajorEvery'] === 'number')
+        setGridMajorEvery(partial['gridMajorEvery']);
+      renderer.setGridOptions(
+        typeof partial['gridVisible'] === 'boolean' ? partial['gridVisible'] : gridVisible(),
+        typeof partial['gridMajorEvery'] === 'number'
+          ? partial['gridMajorEvery']
+          : gridMajorEvery(),
+      );
+    }
     if (typeof partial['showCoordinates'] === 'boolean')
       setShowCoordinates(partial['showCoordinates']);
     if (typeof partial['showBrushInfo'] === 'boolean') setShowBrushInfo(partial['showBrushInfo']);
