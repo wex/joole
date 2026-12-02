@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
 import { commandSpec, resolveKeyCommand, type CommandId } from '@app/index';
+import type { EditorSettings } from '@app/settings';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
 import { frameOrtho, framePerspective, orthoBasis, VIEW_AXES, VIEW_ORDER } from '@render/index';
 import { dot } from '@core/geom/index';
@@ -71,67 +72,7 @@ export interface EditorShellProps {
   readonly canvas: HTMLCanvasElement;
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
-  readonly settings?: {
-    readonly gridVisible?: boolean;
-    readonly gridMajorEvery?: number;
-    readonly compileArgsQbsp?: string;
-    readonly compileArgsVis?: string;
-    readonly compileArgsRad?: string;
-    readonly detailTint?: boolean;
-    readonly scopeAutoCentre?: boolean;
-    readonly scopeHideOutside?: boolean;
-    readonly treeSort?: 'document' | 'name' | 'x' | 'y' | 'z';
-    readonly snapSize?: number;
-    readonly snapEnabled?: boolean;
-    readonly showCoordinates?: boolean;
-    readonly showBrushInfo?: boolean;
-    readonly scopeRelativeCoords?: boolean;
-    readonly invertMouse?: boolean;
-    readonly orbitCrosshair?: boolean;
-    readonly renderStyle?: 'wireframe' | 'flat' | 'textured';
-    readonly undoLevels?: number;
-    readonly keyOverrides?: Record<string, string>;
-    readonly rightWidth: number;
-    readonly bottomHeight: number;
-    readonly dockSplit: number;
-    readonly propertiesCollapsed: boolean;
-    readonly texturesCollapsed: boolean;
-    readonly thumbSize: number;
-    readonly theme: 'dark' | 'light';
-    readonly wheelStep: number;
-    readonly hollowThickness: number;
-    readonly rotationSnap: number;
-    readonly showEntities: boolean;
-    readonly textureLists?: readonly {
-      readonly name: string;
-      readonly textures: readonly string[];
-    }[];
-    readonly textureBookmarks?: readonly string[];
-    readonly flySpeed?: number;
-    readonly animatedTextures?: boolean;
-    readonly flyKeys?: {
-      readonly forward: string;
-      readonly back: string;
-      readonly left: string;
-      readonly right: string;
-      readonly up: string;
-      readonly down: string;
-    };
-    readonly mouseLookSensitivity: number;
-    readonly showToolOverlay: boolean;
-    readonly groupCsgResults: boolean;
-    readonly handleSize: number;
-    readonly toolbarScale?: number;
-    readonly texturePreview?: boolean;
-    readonly bottomCollapsed: boolean;
-    readonly layout?: unknown;
-    readonly layouts?: unknown;
-    readonly activeLayoutId?: unknown;
-    readonly colors: {
-      readonly dark: Record<string, string>;
-      readonly light: Record<string, string>;
-    };
-  };
+  readonly settings?: EditorSettings;
   readonly onSettingsChange?: (partial: Record<string, unknown>) => void;
 }
 
