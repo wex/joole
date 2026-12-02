@@ -68,6 +68,7 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly snapEnabled?: boolean;
     readonly showCoordinates?: boolean;
     readonly showBrushInfo?: boolean;
     readonly scopeRelativeCoords?: boolean;
@@ -291,6 +292,7 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [snapEnabled, setSnapEnabled] = createSignal(initialSettings?.snapEnabled ?? true);
   const [showCoordinates, setShowCoordinates] = createSignal(
     initialSettings?.showCoordinates ?? true,
   );
@@ -2614,6 +2616,7 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            snapEnabled: snapEnabled(),
             showCoordinates: showCoordinates(),
             showBrushInfo: showBrushInfo(),
             scopeRelativeCoords: scopeRelativeCoords(),

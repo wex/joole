@@ -307,6 +307,9 @@ export class EditorApp {
   private readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   private readonly autosaveStore?: AutosaveStoreLike;
   private dirty = false;
+
+  /** Persistent grid snapping on/off (T5.13). */
+  snapEnabled = true;
   private recentFiles: readonly string[] = [];
   private recovery: string | null = null;
   private entries: LogEntry[] = [];
@@ -375,6 +378,7 @@ export class EditorApp {
       () => this.scopeId,
       (node) => this.entityVisualBounds(node),
       () => this.rotationSnapDegrees,
+      () => this.snapEnabled,
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -395,6 +399,7 @@ export class EditorApp {
       () => this.gridSize,
       () => this.selection,
       () => this.handleSizePx,
+      () => this.snapEnabled,
     );
     this.textureTool = new TextureTool(
       () => this.document,

@@ -596,6 +596,7 @@ app.setCsgGrouping(settings.groupCsgResults);
 app.setHandleSize(settings.handleSize);
 if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = settings.rotationSnap;
 if (typeof settings.undoLevels === 'number') app.setUndoLevels(settings.undoLevels);
+app.snapEnabled = settings.snapEnabled;
 if (typeof settings.renderStyle === 'string')
   renderer.setMode3d(settings.renderStyle as 'wireframe' | 'flat' | 'textured');
 renderer.setHandleSize(settings.handleSize);
@@ -757,6 +758,12 @@ mountEditorShell(
       layouts: settings.layouts,
       activeLayoutId: settings.activeLayoutId,
       colors: settings.colors,
+      snapEnabled: settings.snapEnabled,
+      showCoordinates: settings.showCoordinates,
+      showBrushInfo: settings.showBrushInfo,
+      scopeRelativeCoords: settings.scopeRelativeCoords,
+      invertMouse: settings.invertMouse,
+      orbitCrosshair: settings.orbitCrosshair,
       renderStyle: settings.renderStyle,
       undoLevels: settings.undoLevels,
       keyOverrides: settings.keyOverrides,

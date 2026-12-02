@@ -33,3 +33,17 @@ export function snapDepthExtent(
   const min = snap(center - extent / 2, grid);
   return [min, min + extent];
 }
+
+/**
+ * The one snapping policy (T5.13): the grid applies when snapping is
+ * enabled and Alt is not held — Alt suppresses snapping during a drag the
+ * way it already does for rotation. Zero means "do not snap".
+ */
+export function snapGrid(grid: number, alt: boolean, enabled: boolean): number {
+  return enabled && !alt ? grid : 0;
+}
+
+/** Snaps with the policy grid: zero and negative grids leave the value untouched. */
+export function snapWith(value: number, grid: number): number {
+  return grid > 0 ? snap(value, grid) : value;
+}

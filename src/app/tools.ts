@@ -36,7 +36,7 @@ import { planeMirrorPatch } from './mirrorCommands';
 import { moveVertices } from '@core/geom/vertexEdit';
 import { createPointEntityPatch, entityOrigin } from './entities';
 import { extractWireframe } from '@core/geom/brush';
-import { snap, snapAxes, snapDepthExtent } from './snap';
+import { snap, snapAxes, snapDepthExtent, snapGrid, snapWith } from './snap';
 
 export type ToolView = PickAxis | '3d';
 
@@ -815,6 +815,8 @@ export class VertexTool {
     private readonly getSelection: () => ReadonlySet<Id>,
     /** The idle dot diameter in CSS px (T15.3); the hit radius is half of it. */
     private readonly handleSize: () => number = () => DEFAULT_HANDLE_SIZE,
+    /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
+    private readonly snapEnabled: () => boolean = () => true,
   ) {}
 
   toggleVertexEdge(): void {
@@ -983,8 +985,9 @@ export class VertexTool {
           preview.push([hover.positions[0]!, hover.positions[1]!]);
         }
         const cursor: Vec3 = [...event.point] as Vec3;
+        const policy = snapGrid(this.gridSize(), event.alt ?? false, this.snapEnabled());
         for (const axis of planeAxes(event.view) as readonly [number, number]) {
-          cursor[axis] = snap(cursor[axis]!, this.gridSize());
+          cursor[axis] = snapWith(cursor[axis]!, policy);
         }
         return { commands: [], handles: this.handleDots(hover), preview, cursor };
       }
@@ -995,9 +998,10 @@ export class VertexTool {
       // onto a grid line, so an off-grid element joins the grid with its
       // first step instead of keeping its offset forever.
       const total: Vec3 = [0, 0, 0];
+      const policy = snapGrid(grid, event.alt ?? false, this.snapEnabled());
       for (const axis of axes) {
         const raw = this.drag.reference[axis]! + (event.point[axis]! - this.drag.down[axis]!);
-        total[axis] = snap(raw, grid) - this.drag.reference[axis]!;
+        total[axis] = snapWith(raw, policy) - this.drag.reference[axis]!;
       }
       const cursor: Vec3 = [...event.point] as Vec3;
       for (const axis of axes) {
@@ -1162,6 +1166,8 @@ export class SelectTool {
     private readonly scope: () => Id | null = () => null,
     private readonly entityLocalBounds: EntityLocalBoundsProvider = defaultEntityLocalBounds,
     private readonly rotationSnap: () => number = () => 15,
+    /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
+    private readonly snapEnabled: () => boolean = () => true,
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -1624,9 +1630,13 @@ export class SelectTool {
       }
       const delta: Vec3 = [0, 0, 0];
       let nonzero = false;
+      const policy = snapGrid(grid, event.alt ?? false, this.snapEnabled());
       for (const axis of axes) {
         if (constrained !== null && axis !== constrained) continue;
-        const amount = snap(event.point[axis]! - this.mode.last[axis]!, grid);
+        const amount =
+          policy > 0
+            ? snap(event.point[axis]! - this.mode.last[axis]!, policy)
+            : event.point[axis]! - this.mode.last[axis]!;
         delta[axis] = amount;
         nonzero ||= amount !== 0;
       }
@@ -1704,10 +1714,14 @@ export class SelectTool {
       const grid = this.gridSize();
       const anchor = this.mode.anchor;
       const target: Vec3 = [...this.mode.start] as Vec3;
+      // T5.13: the snapping policy — with snapping off the corner follows
+      // the raw pointer and only the degenerate-range guard stays.
+      const policy = snapGrid(grid, event.alt ?? false, this.snapEnabled());
+      const minimumStep = policy > 0 ? policy : 1;
       for (const axis of this.mode.axes) {
-        const snapped = snap(event.point[axis]!, grid);
+        const snapped = snapWith(event.point[axis]!, policy);
         const sign = this.mode.start[axis]! >= anchor[axis]! ? 1 : -1;
-        const minimum = anchor[axis]! + sign * grid;
+        const minimum = anchor[axis]! + sign * minimumStep;
         target[axis] = sign > 0 ? Math.max(snapped, minimum) : Math.min(snapped, minimum);
       }
       const factors: Vec3 = [1, 1, 1];

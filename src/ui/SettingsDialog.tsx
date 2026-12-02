@@ -31,6 +31,7 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly snapEnabled: boolean;
   readonly showCoordinates: boolean;
   readonly showBrushInfo: boolean;
   readonly scopeRelativeCoords: boolean;
@@ -686,6 +687,15 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Grid snapping</span>
+              <input
+                type="checkbox"
+                data-testid="settings-snap-enabled"
+                checked={props.values.snapEnabled}
+                onChange={(event) => props.onChange({ snapEnabled: event.currentTarget.checked })}
               />
             </label>
             <label class={styles.row}>
