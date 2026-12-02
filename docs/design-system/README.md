@@ -73,3 +73,5 @@ The **Game Data** dialog manages the ordered texture-source list: enable switche
 ### Floating window
 
 Non-modal windows (`ui/FloatingWindow.tsx`, T6.7) float above the editor without a scrim, so the map stays editable underneath. They are dragged by the title bar, resized from every edge and corner, remember their geometry per window id in the `windows` setting and close with Escape when focused. Use them for tools the user keeps open while working — settings, the prefab library. Modal dialogs (`ui/Dialog.tsx`) stay for short, blocking tasks.
+
+The settings window (T6.9) is the reference floating window: a category sidebar, a search field and schema-rendered controls; modal dialogs stay for short confirmations.

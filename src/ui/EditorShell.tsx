@@ -40,9 +40,9 @@ import { CommandPalette } from './CommandPalette';
 import { SaveAsDialog } from './SaveAsDialog';
 import { GeneratorDialog, GENERATOR_DEFINITIONS } from './GeneratorDialog';
 import type { GeneratorDefinition } from '../app/generators';
-import { SettingsDialog } from './SettingsDialog';
+import { SettingsWindow } from './SettingsWindow';
+import { parseWindowRect, type WindowRect } from '@app/windowGeometry';
 import { ToolHint } from './ToolHint';
-import { DEFAULT_SETTINGS } from '@app/settings';
 import {
   DEFAULT_LAYOUT_SNAPSHOT,
   normalizeNamedLayouts,
@@ -352,6 +352,16 @@ export function EditorShell(props: EditorShellProps) {
       (box.min[1]! + box.max[1]!) / 2,
       (box.min[2]! + box.max[2]!) / 2,
     ]);
+  };
+
+  // T6.7/T6.9: floating-window geometry, persisted per window id in the
+  // `windows` settings key. The merge base is kept in a plain variable,
+  // because geometry writes are one-way.
+  let windowRects: Record<string, WindowRect> = { ...initialSettings?.windows };
+  const settingsWindowGeometry = () => parseWindowRect(initialSettings?.windows?.['settings']);
+  const saveWindowGeometry = (rect: WindowRect) => {
+    windowRects = { ...windowRects, settings: rect };
+    applySettingsChange({ windows: windowRects });
   };
 
   const applySettingsChange = (partial: Record<string, unknown>) => {
@@ -3016,7 +3026,7 @@ export function EditorShell(props: EditorShellProps) {
         </Show>
       </div>
       <Show when={settingsOpen()}>
-        <SettingsDialog
+        <SettingsWindow
           values={{
             theme: theme(),
             wheelStep: wheelStep(),
@@ -3057,8 +3067,9 @@ export function EditorShell(props: EditorShellProps) {
           activeLayoutId={activeLayoutId()}
           currentLayoutSnapshot={currentLayoutSnapshot}
           defaultLayoutSnapshot={DEFAULT_LAYOUT_SNAPSHOT}
+          geometry={settingsWindowGeometry()}
+          onGeometry={saveWindowGeometry}
           onChange={applySettingsChange}
-          onReset={() => applySettingsChange({ ...DEFAULT_SETTINGS })}
           onResetColors={() => applySettingsChange({ colors: { dark: {}, light: {} } })}
           onClose={() => setSettingsOpen(false)}
         />
