@@ -60,6 +60,7 @@ declare global {
       selection: () => string[];
       autosave: () => Promise<boolean>;
       camera: (view: '3d' | 'top' | 'front' | 'side') => ReturnType<Renderer['getCamera']>;
+      measurePoints: () => EditorApp['measurePoints'];
       viewRects: () => Record<string, { x: number; y: number; width: number; height: number }>;
       project: () => string;
       leakPath: () => readonly (readonly number[])[] | null;
