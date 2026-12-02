@@ -208,6 +208,15 @@ export const SETTINGS_SCHEMA: readonly SettingsEntry[] = [
     keywords: ['pivot', 'camera'],
   },
   {
+    key: 'dimensionLabels',
+    category: 'views',
+    section: '2D views',
+    label: 'Dimension labels',
+    help: 'Show the selection bounds’ extents in the 2D views while nothing is being dragged.',
+    control: toggle(),
+    keywords: ['dimensions', 'size', 'measure', 'extents'],
+  },
+  {
     key: 'lock2dViews',
     category: 'views',
     section: 'Linked views',

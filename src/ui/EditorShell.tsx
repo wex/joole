@@ -294,6 +294,11 @@ export function EditorShell(props: EditorShellProps) {
     initialSettings?.orbitCrosshair ?? false,
   );
   const [lock2dViews, setLock2dViews] = createSignal(initialSettings?.lock2dViews ?? false);
+  const [dimensionLabels, setDimensionLabels] = createSignal(
+    initialSettings?.dimensionLabels ?? false,
+  );
+  // Bumped on selection and document changes so the dimension labels follow.
+  const [selectionTick, setSelectionTick] = createSignal(0);
   const [lock3dView, setLock3dView] = createSignal(initialSettings?.lock3dView ?? false);
   const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured'>(
     initialSettings?.renderStyle ?? 'textured',
@@ -497,6 +502,9 @@ export function EditorShell(props: EditorShellProps) {
     if (typeof partial['scopeRelativeCoords'] === 'boolean')
       setScopeRelativeCoords(partial['scopeRelativeCoords']);
     if (typeof partial['invertMouse'] === 'boolean') setInvertMouse(partial['invertMouse']);
+    if (typeof partial['dimensionLabels'] === 'boolean') {
+      setDimensionLabels(partial['dimensionLabels']);
+    }
     if (typeof partial['lock2dViews'] === 'boolean') {
       setLock2dViews(partial['lock2dViews']);
     }
@@ -1712,6 +1720,9 @@ export function EditorShell(props: EditorShellProps) {
         // T6.11: capture the view under the pointer, or the active view.
         void screenshotView(hoveredView ?? activeView());
       },
+      'toggle-dimension-labels': () => {
+        applySettingsChange({ dimensionLabels: !dimensionLabels() });
+      },
       'select-touching': () => {
         app.selectTouching();
       },
@@ -2082,6 +2093,9 @@ export function EditorShell(props: EditorShellProps) {
     window.addEventListener('blur', blur);
 
     const unsubscribe = app.subscribe((event) => {
+      if (event.type === 'document' || event.type === 'selection') {
+        setSelectionTick((tick) => tick + 1);
+      }
       if (event.type === 'document') {
         setCanUndo(app.canUndo);
         setCanRedo(app.canRedo);
@@ -2428,6 +2442,8 @@ export function EditorShell(props: EditorShellProps) {
         return lock2dViews();
       case 'lock-3d-view':
         return lock3dView();
+      case 'toggle-dimension-labels':
+        return dimensionLabels();
       case 'toggle-portals':
         return app.portalsVisible;
       case 'render-wireframe':
@@ -2903,7 +2919,16 @@ export function EditorShell(props: EditorShellProps) {
               )}
             </Show>
             <MeasureOverlay
-              measure={measure}
+              measure={() => {
+                // T6.12: a drag's own measure box wins; otherwise the
+                // selection's extents show when the setting is on.
+                const dragged = measure();
+                if (dragged) return dragged;
+                if (!dimensionLabels()) return null;
+                selectionTick();
+                const box = app.selectionBounds();
+                return box ? { min: box.min, max: box.max } : null;
+              }}
               camera={orthoCamera}
               rects={() => renderer.viewRects()}
               ratio={() => renderer.backingRatio()}

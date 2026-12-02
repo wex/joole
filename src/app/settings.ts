@@ -83,6 +83,8 @@ export interface EditorSettings {
   readonly scopeAutoCentre: boolean;
   /** Hide instead of dim everything outside the scope (T5.25). */
   readonly scopeHideOutside: boolean;
+  /** Persistent dimension labels on the selection in the 2D views (T6.12). */
+  readonly dimensionLabels: boolean;
   /** Locked 2D views share one focus point and zoom (T6.10). */
   readonly lock2dViews: boolean;
   /** The 3D camera follows the shared focus point (T6.10). */
@@ -154,6 +156,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   compileArgsQbsp: '',
   compileArgsVis: '',
   compileArgsRad: '',
+  dimensionLabels: false,
   lock2dViews: false,
   lock3dView: false,
   windows: {},
@@ -191,6 +194,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   compileArgsRad: (value) => typeof value === 'string',
   detailTint: (value) => typeof value === 'boolean',
   windows: (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
+  dimensionLabels: (value) => typeof value === 'boolean',
   lock2dViews: (value) => typeof value === 'boolean',
   lock3dView: (value) => typeof value === 'boolean',
   scopeAutoCentre: (value) => typeof value === 'boolean',

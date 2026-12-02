@@ -114,6 +114,7 @@ export const MENUS: readonly MenuSpec[] = [
         'lock-2d-views',
         'lock-3d-view',
         'screenshot-view',
+        'toggle-dimension-labels',
       ],
       ['next-leak'],
       ['command-palette'],

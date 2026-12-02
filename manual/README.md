@@ -883,4 +883,6 @@ Quake texture axes cannot represent every transformed orientation exactly. A war
 
 These are implementation limitations, not intentional format restrictions. They do not affect the validity of saved `.joole.json` projects or exported `.map` files.### Screenshots
 
-**View → Screenshot View** captures the view under the pointer, and the camera button in each view's title bar captures that view. The PNG is the GL content at the backing-store resolution — DOM overlays like size labels and readouts are not part of it — saved as `<map>-<view>-<timestamp>.png` through the usual save path.
+**View → Screenshot View** captures the view under the pointer, and the camera button in each view's title bar captures that view. The PNG is the GL content at the backing-store resolution — DOM overlays like size labels and readouts are not part of it — saved as `<map>-<view>-<timestamp>.png` through the usual save path.### Dimension labels
+
+**View → Dimension Labels** shows the selection's extents next to its edges in the 2D views whenever nothing is being dragged; a drag's own measure box takes precedence. The toggle is off by default and remembered between sessions.
