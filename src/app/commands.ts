@@ -172,6 +172,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'tool-brush', title: 'Brush Tool', category: 'tool', defaultKey: 'b' },
   { id: 'tool-entity', title: 'Entity Tool', category: 'tool', defaultKey: 'e' },
   { id: 'tool-clip', title: 'Clip Tool', category: 'tool', defaultKey: 'c' },
+  { id: 'tool-measure', title: 'Measure Tool', category: 'tool' },
   { id: 'tool-mirror', title: 'Mirror Tool', category: 'tool', defaultKey: 'i' },
   { id: 'tool-rotate', title: 'Rotate Tool', category: 'tool', defaultKey: 'r' },
   { id: 'tool-scale', title: 'Scale Tool', category: 'tool', defaultKey: 'x' },

@@ -396,6 +396,12 @@ Use orthographic views for predictable placement. The 3D view does not provide a
 
 ![A clip line crossing the selected brush](images/tool-clip.png)
 
+The Measure tool reports distances in world units. It has no default key — run **Measure Tool** from the command palette (`Ctrl+K`).
+
+1. Click the first point in an orthographic view; it snaps to the grid.
+2. Move the cursor for a live line and distance in the viewport guide.
+3. Click the second point. The distance is written to the log and the line stays until the next measurement starts or the tool changes. **Clear Measurement** forgets the stored measurement.
+
 The Clip tool cuts selected brushes with a plane.
 
 1. Select one or more brushes with the Select tool.

@@ -15,7 +15,8 @@ export type ToolbarTool =
   | 'texture'
   | 'entity'
   | 'rotate'
-  | 'scale';
+  | 'scale'
+  | 'measure';
 
 export interface ToolbarProps {
   /** Key-binding overrides per command id, for menu shortcut labels (T5.1). */

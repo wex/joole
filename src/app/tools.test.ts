@@ -7,6 +7,7 @@ import { convertBrushesToEntityPatch, createPointEntityPatch, entityProp } from 
 import {
   BrushTool,
   ClipTool,
+  MeasureTool,
   MirrorTool,
   resizeToCommand,
   selectionBounds,
@@ -435,6 +436,62 @@ describe('MirrorTool event scripts (T375.9)', () => {
     tool.pointer(down(80, 64));
     const output = tool.key('Escape');
     expect(output.commands).toHaveLength(0);
+  });
+});
+
+describe('MeasureTool (T5.50)', () => {
+  const make = () => new MeasureTool(() => 8);
+
+  it('measures the snapped distance between two clicks', () => {
+    const tool = make();
+    const first = tool.pointer(down(16, 16));
+    expect(first.preview).toEqual([]);
+    expect(first.guide).toContain('second');
+    const live = tool.pointer(move(80, 16));
+    expect(live.preview).toHaveLength(1);
+    expect(live.guide).toBe('Measure: 64.0 units');
+    const done = tool.pointer(down(80, 16));
+    expect(done.measured).toEqual([
+      [16, 16, 0],
+      [80, 16, 0],
+    ]);
+    expect(done.guide).toContain('64.0');
+    expect(done.preview).toHaveLength(1);
+  });
+
+  it('snaps both endpoints to the grid', () => {
+    const tool = make();
+    tool.pointer(down(10, 10));
+    const done = tool.pointer(down(30, 10));
+    expect(done.measured).toEqual([
+      [8, 8, 0],
+      [32, 8, 0],
+    ]);
+  });
+
+  it('keeps the measured line visible until the next measurement starts', () => {
+    const tool = make();
+    tool.pointer(down(0, 0));
+    tool.pointer(down(64, 0));
+    const idleMove = tool.pointer(move(200, 200));
+    expect(idleMove.preview).toHaveLength(1);
+    const restart = tool.pointer(down(200, 200));
+    expect(restart.preview).toEqual([]);
+    expect(restart.measured).toBeUndefined();
+  });
+
+  it('ignores the 3d view and says so', () => {
+    const tool = make();
+    const out = tool.pointer({ ...down(0, 0), view: '3d' });
+    expect(out.guide).toContain('2D');
+    expect(out.measured).toBeUndefined();
+  });
+
+  it('cancel resets to the first-point state', () => {
+    const tool = make();
+    tool.pointer(down(0, 0));
+    tool.cancel();
+    expect(tool.guideText()).toBe('Measure: click the first point');
   });
 });
 

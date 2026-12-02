@@ -674,6 +674,7 @@ export function EditorShell(props: EditorShellProps) {
     brush: 'box',
     entity: 'circleUser',
     clip: 'clip',
+    measure: 'clip',
     vertex: 'move',
     edge: 'move',
     face: 'scan',
@@ -1746,19 +1747,21 @@ export function EditorShell(props: EditorShellProps) {
                   ? 'brush'
                   : command === 'tool-clip'
                     ? 'clip'
-                    : command === 'tool-mirror'
-                      ? 'mirror'
-                      : command === 'tool-vertex-edge'
-                        ? 'vertex'
-                        : command === 'tool-face'
-                          ? 'face'
-                          : command === 'tool-entity'
-                            ? 'entity'
-                            : command === 'tool-rotate'
-                              ? 'rotate'
-                              : command === 'tool-scale'
-                                ? 'scale'
-                                : 'texture';
+                    : command === 'tool-measure'
+                      ? 'measure'
+                      : command === 'tool-mirror'
+                        ? 'mirror'
+                        : command === 'tool-vertex-edge'
+                          ? 'vertex'
+                          : command === 'tool-face'
+                            ? 'face'
+                            : command === 'tool-entity'
+                              ? 'entity'
+                              : command === 'tool-rotate'
+                                ? 'rotate'
+                                : command === 'tool-scale'
+                                  ? 'scale'
+                                  : 'texture';
             app.setToolMode(tool);
           }
           return;

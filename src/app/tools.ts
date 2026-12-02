@@ -89,6 +89,8 @@ export interface ToolOutput {
   readonly hover?: Id | null;
   /** Persistent state guide text for the viewport (T3.6); null clears it. */
   readonly guide?: string | null;
+  /** A finished two-point measurement (T5.50); the editor logs and stores it. */
+  readonly measured?: readonly [Vec3, Vec3];
 }
 
 export function boxSegments(min: Vec3, max: Vec3): PreviewSegment[] {
@@ -454,6 +456,85 @@ type ClipMode =
   | { kind: 'idle' }
   | { kind: 'first'; first: Vec3; current: Vec3; view: PickAxis }
   | { kind: 'defined'; first: Vec3; second: Vec3; view: PickAxis; side: 'front' | 'back' | 'both' };
+
+type MeasureMode =
+  | { kind: 'idle' }
+  | { kind: 'first'; first: Vec3; current: Vec3 }
+  | { kind: 'done'; first: Vec3; second: Vec3 };
+
+const EMPTY_OUTPUT: ToolOutput = { commands: [] };
+
+/**
+ * The Measure tool (T5.50): two clicks in a 2D view measure the distance
+ * between the snapped points. The line and the live distance are previewed
+ * while measuring; the second click reports the measurement through the
+ * output's `measured` field so the editor can log and remember it. Clicks
+ * in the 3D view are ignored — the picking ray has no depth there.
+ */
+export class MeasureTool {
+  private mode: MeasureMode = { kind: 'idle' };
+
+  constructor(private readonly gridSize: () => number) {}
+
+  cancel(): void {
+    this.mode = { kind: 'idle' };
+  }
+
+  guideText(): string {
+    if (this.mode.kind === 'first') return 'Measure: click the second point';
+    if (this.mode.kind === 'done') return 'Measure: click to measure again';
+    return 'Measure: click the first point';
+  }
+
+  private snapped(point: Vec3, view: PickAxis): Vec3 {
+    return snapAxes(point, planeAxes(view), this.gridSize());
+  }
+
+  private distanceText(a: Vec3, b: Vec3): string {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    return `Measure: ${d.toFixed(1)} units`;
+  }
+
+  pointer(event: ToolPointerEvent): ToolOutput {
+    if (event.view === '3d') {
+      return { ...EMPTY_OUTPUT, guide: 'Measure: use a 2D view', preview: [] };
+    }
+    if (event.type === 'down' && event.button === 0) {
+      const point = this.snapped(event.point, event.view);
+      if (this.mode.kind === 'first') {
+        const first = this.mode.first;
+        this.mode = { kind: 'done', first, second: point };
+        return {
+          ...EMPTY_OUTPUT,
+          preview: [[first, point]],
+          guide: `${this.distanceText(first, point)} — click to measure again`,
+          measured: [first, point],
+        };
+      }
+      this.mode = { kind: 'first', first: point, current: point };
+      return { ...EMPTY_OUTPUT, preview: [], guide: 'Measure: click the second point' };
+    }
+    if (event.type === 'move' && this.mode.kind === 'first') {
+      const current = this.snapped(event.point, event.view);
+      const first = this.mode.first;
+      this.mode = { kind: 'first', first, current };
+      return {
+        ...EMPTY_OUTPUT,
+        preview: [[first, current]],
+        guide: this.distanceText(first, current),
+        cursor: current,
+      };
+    }
+    if (this.mode.kind === 'done') {
+      return {
+        ...EMPTY_OUTPUT,
+        preview: [[this.mode.first, this.mode.second]],
+        guide: `${this.distanceText(this.mode.first, this.mode.second)} — click to measure again`,
+      };
+    }
+    return { ...EMPTY_OUTPUT, preview: [], guide: 'Measure: click the first point' };
+  }
+}
 
 /** The plane Clip tool: two clicks define the plane, Tab cycles the kept side and Enter applies. */
 export class ClipTool {

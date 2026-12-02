@@ -124,6 +124,7 @@ import { createFlipCommand, createRotate90Command, mirrorSelectionPatch } from '
 import {
   BrushTool,
   ClipTool,
+  MeasureTool,
   MirrorTool,
   SelectTool,
   TextureTool,
@@ -279,7 +280,8 @@ export type EditorToolMode =
   | 'texture'
   | 'entity'
   | 'rotate'
-  | 'scale';
+  | 'scale'
+  | 'measure';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -342,6 +344,7 @@ export class EditorApp {
   private readonly selectTool: SelectTool;
   private readonly brushTool: BrushTool;
   private readonly clipTool: ClipTool;
+  private readonly measureTool: MeasureTool;
   private readonly mirrorTool: MirrorTool;
   private readonly vertexTool: VertexTool;
   private readonly textureTool: TextureTool;
@@ -415,6 +418,7 @@ export class EditorApp {
       () => this.document,
       () => this.snapGridSize,
     );
+    this.measureTool = new MeasureTool(() => this.gridSize);
     this.mirrorTool = new MirrorTool(
       () => this.document,
       () => this.snapGridSize,
@@ -2712,6 +2716,7 @@ export class EditorApp {
     this.selectTool.behavior = mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
+    this.measureTool.cancel();
     this.mirrorTool.cancel();
     this.vertexTool.cancel();
     this.textureTool.cancel();
@@ -2757,11 +2762,13 @@ export class EditorApp {
             ? this.mirrorTool
             : this.toolMode === 'vertex' || this.toolMode === 'face'
               ? this.vertexTool
-              : this.toolMode === 'texture'
-                ? this.textureTool
-                : this.toolMode === 'entity'
-                  ? this.entityTool
-                  : this.selectTool;
+              : this.toolMode === 'measure'
+                ? this.measureTool
+                : this.toolMode === 'texture'
+                  ? this.textureTool
+                  : this.toolMode === 'entity'
+                    ? this.entityTool
+                    : this.selectTool;
     const output = tool.pointer(event);
     for (const command of output.commands) {
       try {
@@ -2781,6 +2788,9 @@ export class EditorApp {
       this.currentTexture = output.pickedTexture;
       this.log('info', `Picked texture ${output.pickedTexture}.`);
       this.emit({ type: 'tool' });
+    }
+    if (output.measured) {
+      this.measure(output.measured[0], output.measured[1]);
     }
     return output;
   }
