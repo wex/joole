@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { writePak, readPakDirectory } from './pak';
-import { blobByteSource } from '@platform/index';
+import { memByteSource } from './__tests__/helpers';
 
 describe('writePak (T5.36)', () => {
   it('round-trips through readPakDirectory', async () => {
@@ -9,7 +9,7 @@ describe('writePak (T5.36)', () => {
       { name: 'pics/colormap.pcx', bytes: new Uint8Array(2048).fill(7) },
     ];
     const pak = writePak(files);
-    const source = blobByteSource(new Blob([pak.buffer as ArrayBuffer]));
+    const source = memByteSource(pak);
     const dir = await readPakDirectory(source);
     expect(dir.length).toBe(2);
     expect(dir[0]!.name).toBe('textures/e1u1/floor1_3.wal');
