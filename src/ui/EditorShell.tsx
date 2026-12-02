@@ -30,6 +30,8 @@ import { TreeView } from './TreeView';
 import { PrefabBrowser } from './PrefabBrowser';
 import { PropertiesPanel } from './PropertiesPanel';
 import { DockSection } from './DockSection';
+import { GameDataDialog } from './GameDataDialog';
+import { ExportResourcesDialog } from './ExportResourcesDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolHint } from './ToolHint';
 import { DEFAULT_SETTINGS } from '@app/settings';
@@ -184,6 +186,10 @@ export function EditorShell(props: EditorShellProps) {
   const canvasElement = untrack(() => props.canvas);
   const [mapName, setMapName] = createSignal(app.mapName);
   const [gameOpen, setGameOpen] = createSignal(app.gameOpen);
+  const [gameDataOpen, setGameDataOpen] = createSignal(false);
+  const [exportOpen, setExportOpen] = createSignal(false);
+  const [gameSources, setGameSources] = createSignal(app.gameSourceList());
+  const [gameGhosts, setGameGhosts] = createSignal(app.registryGhosts());
   const [textureList, setTextureList] = createSignal(app.textureList());
   const [currentTexture, setCurrentTexture] = createSignal(app.currentTextureName);
   const [gridSize, setGridSize] = createSignal(app.gridSize);
@@ -490,6 +496,7 @@ export function EditorShell(props: EditorShellProps) {
   let centerElement: HTMLDivElement | undefined;
   let gameInput: HTMLInputElement | undefined;
   let pakInput: HTMLInputElement | undefined;
+  let dirInput: HTMLInputElement | undefined;
   let mapInput: HTMLInputElement | undefined;
 
   const controller = new CameraController((view, camera) => {
@@ -1425,6 +1432,8 @@ export function EditorShell(props: EditorShellProps) {
         }
       } else if (event.type === 'game') {
         setGameOpen(app.gameOpen);
+        setGameSources(app.gameSourceList());
+        setGameGhosts(app.registryGhosts());
         setTextureList(app.textureList());
       } else if (event.type === 'log') {
         setEntries(app.logEntries());
@@ -1561,6 +1570,7 @@ export function EditorShell(props: EditorShellProps) {
           app={app}
           mapName={mapName()}
           gameOpen={gameOpen()}
+          gameSourceCount={gameSources().length}
           version={panelVersion}
           texturePreview={texturePreview()}
           onToggleTexturePreview={() => {
@@ -1660,8 +1670,8 @@ export function EditorShell(props: EditorShellProps) {
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
-        onOpenGameFolder={chooseGameFolder}
-        onOpenSinglePak={() => pakInput?.click()}
+        onOpenGameData={() => setGameDataOpen(true)}
+        onExportResources={() => setExportOpen(true)}
         onOpenMap={chooseMap}
         onExportMap={() => void app.exportMap()}
         onSaveProject={() => void app.saveProject()}
@@ -2223,6 +2233,43 @@ export function EditorShell(props: EditorShellProps) {
           </button>
         </div>
       </Show>
+      <Show when={exportOpen()}>
+        <ExportResourcesDialog
+          summary={app.resourceSummary()}
+          onClose={() => setExportOpen(false)}
+          onExport={(options) => void app.exportResources(options)}
+        />
+      </Show>
+      <Show when={gameDataOpen()}>
+        <GameDataDialog
+          sources={gameSources()}
+          ghosts={gameGhosts()}
+          onRemoveGhost={(id) => app.removeRegistryGhost(id)}
+          onReconnect={app.hasReconnect ? () => void app.reconnectGameData() : undefined}
+          onClearCached={app.hasClearCached ? () => void app.clearCachedGameData() : undefined}
+          onRefresh={app.hasRefresh ? (id) => void app.refreshGameSource(id) : undefined}
+          onClose={() => setGameDataOpen(false)}
+          onAddGameFolder={chooseGameFolder}
+          onAddPaks={() => {
+            if (app.canPickLinkedPaks) {
+              void app.openPakPicker();
+            } else {
+              pakInput?.click();
+            }
+          }}
+          onRemove={(id) => void app.removeGameSource(id)}
+          onMove={(id, direction) => void app.moveGameSource(id, direction)}
+          onSetEnabled={(id, enabled) => void app.setGameSourceEnabled(id, enabled)}
+          onAddDirectory={() => {
+            if (app.canPickLinkedDirectory) {
+              void app.openDirectoryPicker();
+            } else {
+              dirInput?.click();
+            }
+          }}
+          onSetMount={(id, mount) => void app.setGameSourceMount(id, mount)}
+        />
+      </Show>
       <input
         ref={(el) => (gameInput = el)}
         class={styles.fileInput}
@@ -2242,14 +2289,29 @@ export function EditorShell(props: EditorShellProps) {
         ref={(el) => (pakInput = el)}
         class={styles.fileInput}
         type="file"
-        accept=".pak"
-        aria-label="Choose pak0.pak"
+        accept=".pak,.pkz"
+        multiple
+        aria-label="Choose pak files"
         data-testid="pak-input"
         onChange={(event) => {
           const input = event.currentTarget;
-          const file = input.files?.[0];
-          if (file) {
-            void app.openSinglePak(file);
+          if (input.files && input.files.length > 0) {
+            void app.openPakFiles(input.files);
+          }
+          input.value = '';
+        }}
+      />
+      <input
+        ref={(el) => (dirInput = el)}
+        class={styles.fileInput}
+        type="file"
+        aria-label="Choose texture directory"
+        data-testid="directory-input"
+        webkitdirectory=""
+        onChange={(event) => {
+          const input = event.currentTarget;
+          if (input.files && input.files.length > 0) {
+            void app.addDirectoryFiles(input.files);
           }
           input.value = '';
         }}

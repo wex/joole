@@ -109,7 +109,7 @@ List of items to implement or fix:
   - [x] Prefab starter library: done as an original starter library built with joole's own primitives per the owner's zero-licensing-risk decision — qoole's collections stay out
   - [x] Orbit-style 3D navigation around the editing focus — done as the right-drag orbit gesture alongside the free camera
   - [x] Manual bug: the fly-mode backward-movement (S) caveat is stale — fly keys correctly own WASD while pointer-locked since T15.2; verify and remove the caveat
-  - Entity-related gaps from the same analysis stay in Phase 4: per-mod entity sets (Action Quake 2), entity angle rewriting on rotation, mission-pack definitions
+  - Entity-related gaps from the same analysis stay in Phase X: per-mod entity sets (Action Quake 2), entity angle rewriting on rotation, mission-pack definitions
 
 - Phase 3.8: BSP import (work order `docs/50-build9.md`)
   - [x] Open standard Quake 2 IBSP38 `.bsp` files through Open Map as explicitly lossy recovered editable documents
@@ -118,18 +118,106 @@ List of items to implement or fix:
   - [x] T39.1 Toolbar scale layout: scaling the toolbar scales the shell row too, the views never slide underneath it, and oversized toolbars scroll horizontally instead of clipping controls
   - [x] T39.2 Highlight layering: the yellow highlight wins over red selection outlines where they overlap, including selected entity geometry, in every view and render mode
   - [x] T39.3 v2.0 documentation sweep: the manual, spec, README and `RELEASES.md` are accurate for phases 2–3.9, stale limitations are removed, and the v1.5.0/v2.0.0 release history is complete
-  - [ ] T39.4 v2.0 release candidate: bump `package.json` to `2.0.0`, close the production-smoke compile coverage gap, and pass the release verification matrix
-  - [ ] T39.5 v2.0 launch: merge, verify the Cloudflare production deployment with `pnpm e2e:production`, tag `v2.0.0`, and publish the GitHub release
+  - [x] T39.4 v2.0 release candidate: bump `package.json` to `2.0.0`, close the production-smoke compile coverage gap, and pass the release verification matrix
+  - [x] T39.5 v2.0 launch: merge, verify the Cloudflare production deployment with `pnpm e2e:production`, tag `v2.0.0`, and publish the GitHub release
 
-- Phase 4: Entities
+- Phase 4: Pak loading and persistence (work order `docs/50-build11.md`)
+  - [ ] Multiple pak files should be possible to load at the same time
+  - Pak file contents should be cached locally or be loaded every time when application is started
+  - Paths with textures should also be possible to load from local file system - these should also be cached locally or be loaded every time when application is started
+  - Application should be able to build a zip file containing all the used textures and other resources with relative and correct paths
+
+- Phase 5: New features (from the qoole 99 source, the qoole 2.50 CD and other editors; gap analysis of 01.12.2026)
+  - Files and documents
+    - [ ] File → New and Close: return to an empty document without reloading the page
+    - [ ] Save As: save the project under a new name
+    - [ ] Recent files list in the File menu (`projectStore.ts` already writes `recent.json`, nothing reads it)
+    - [ ] Unsaved-changes prompt before the document is replaced (qoole: Unsaved Query) — verify the current behavior first
+    - [ ] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
+    - [ ] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
+  - Views and navigation
+    - [ ] 3D render style switch: wireframe / flat / textured (the renderer has `setMode3d`, the UI never calls it; qoole: F5–F7)
+    - [ ] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
+    - [ ] Focus Origin: centre all views on the origin or the current scope (qoole: Home)
+    - [ ] Keyboard view control: arrow keys scroll the view, keys zoom in and out
+    - [ ] Extra view windows beyond the four-view grid (qoole: View → New View)
+    - [ ] 3D crosshair marking the edit focus point
+    - [ ] Invert mouse for fly mode and orbit
+    - [ ] Brush info / coord info toggles and real vs scope-relative coordinates
+    - [ ] Camera bookmarks (qoole 2.50: Add camera)
+    - [ ] Screenshot of a view
+    - [ ] Editing in the 3D view: move, rotate, scale, brush painting and entity placement on a ground plane
+  - Grid and snapping
+    - [ ] Snap on/off toggle
+    - [ ] Alt suppresses grid snap during move, scale and vertex/edge/face drags (joole: rotation only)
+    - [ ] Snap size separate from the displayed grid size
+    - [ ] Thick grid line every N lines, configurable, and a grid-lines on/off toggle
+  - Editing
+    - [ ] Ctrl+drag copies and moves the selection — conflicts with the current Ctrl+drag rotate, needs a decision
+    - [ ] Reverse pick-cycle modifier (qoole: Alt reverses the cycle)
+    - [ ] Paste at the view centre instead of the original coordinates
+    - [ ] Hollow "ask every time" thickness prompt
+    - [ ] Undo levels setting
+    - [ ] CSG Subtract limited to the active group scope
+  - Groups, tree and scope
+    - [ ] Rename groups and objects in the tree, with an optional name prompt when grouping
+    - [ ] Tree context menu: Rename, Cut, Copy, Delete, Group, Ungroup
+    - [ ] Tree sort: by name, X, Y or Z position
+    - [ ] Tree drag-copy alongside drag-move
+    - [ ] Scope up/down from the keyboard, with optional auto-centre on scope entry
+    - [ ] Setting to hide everything outside the scope instead of dimming it
+    - [ ] Working hide/lock shortcuts (`Ctrl+H`/`Ctrl+L` are mapped but do nothing) and hide/lock for single brushes and entities, not only groups
+  - Textures
+    - [ ] Find and replace texture across the selection or the map (qoole: `QTexRep`)
+    - [ ] Custom texture lists: named, user-curated sets (qoole: Texture Manager)
+    - [ ] Stepper buttons next to the offset, scale and rotation fields
+    - [ ] Texture browser context menu with Apply and details
+    - [ ] Bookmark save/load to a file
+    - [ ] Face picking in the 2D views
+    - [ ] Monster and Corpse contents flags in the contents checkboxes
+  - Prefabs
+    - [ ] Prefabs containing entities and group structure (joole: brushes only)
+    - [ ] Prefab 3D preview before inserting
+    - [ ] Prefab folders and importing external `.map`/`.qle` files into the library
+  - Entities and properties
+    - [ ] Object statistics for the selection: object count, position, dimensions, brush and entity counts
+    - [ ] File info: file name, last modified
+    - Per-mod entity sets, entity clipboard operations and entity angle rewriting on rotation are in Phase X
+  - Compile
+    - [ ] Custom parameters per compile tool
+    - [ ] Compile-error help: explain known qbsp3/qvis3/qrad3 errors from the log
+    - [ ] Log context menu: Copy and Clear
+  - From other editors: high value
+    - [ ] Map problem checker: missing `info_player_start`, unmatched `target`/`targetname`, missing textures, invalid or tiny brushes, off-grid vertices, duplicate brushes, Q2 limits — with click-to-select
+    - [ ] Display filters: hide by category (clip, hint/skip, detail, liquids, sky, triggers, entity class)
+    - [ ] Select by criteria: select all, invert, by texture, by classname, touching or inside the selection
+    - [ ] Copy/paste texture alignment face to face, and align a texture across adjacent faces
+    - [ ] Make detail / make structural commands and a detail tint
+    - [ ] Rebindable shortcuts for every command, plus a command palette
+    - [ ] Arrow-key nudge of the selection by one grid step
+    - [ ] Package export: zip or `.pak` with the `.bsp` and custom assets
+    - [ ] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
+  - From other editors: medium
+    - [ ] Convex merge of brushes
+    - [ ] Vertex tool additions: add or remove a vertex, split an edge, snap to existing vertices
+    - [ ] Parametric generators: arch, stairs, spiral, room-from-box
+    - [ ] Measure tool and persistent dimension labels on the selection
+    - [ ] Entity link lines in 3D, with arrowheads and jump-to-target
+    - [ ] Light radius and spotlight cone preview; skinned md2 models in 3D
+    - [ ] Sky preview from the worldspawn `sky` key
+    - [ ] Portal file (`.prt`) viewer
+    - [ ] Layers / visgroups independent of the group tree
+    - [ ] Valve 220 texture format import — excluded by the spec today, needs a scope decision
+    - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
+  - From other editors: longer term (all excluded by the spec today, need a scope decision)
+    - [ ] Lighting preview
+    - [ ] Touch / tablet support
+    - [ ] Real-time collaboration
+
+- Phase X: Entities
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
   - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
-
-- Phase 5: Reality
-  - I will provide a new source: Action Quake 2
-    - It will be containing a ton of new maps, entities and ideas - analyze those
-  - Renderer is still doing weird shit, when applied in application - rendering a playtest view of map causes some leaks, and there should be non since we are not rendering leaking stuff.
 
 - Phase 99: Investigation for future development
   - Create a native desktop version

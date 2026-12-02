@@ -1,15 +1,38 @@
 import '@ui/fonts.css';
-import type { Vec3 } from '@core/types/index';
+import type { ByteSource, Vec3 } from '@core/types/index';
 import '../docs/design-system/tokens.css';
 import '@ui/global.css';
+import { nanoid } from 'nanoid';
 import { EditorApp } from '@app/index';
 import { sanitizeEntityColor } from '@app/entityColors';
 import { parseSettings, updateSettings } from '@app/settings';
+import { parseRegistry, serializeRegistry, type SourceRegistry } from '@app/sourceRegistry';
+import { planLinkedRestore } from '@app/linkedRestore';
+import { openBlobStore } from '@platform/blobStores';
 import {
+  copySourceToStore,
+  deleteSourceFromStore,
+  readSourceFromStore,
+} from '@platform/sourceCache';
+import { createSource, sourceFingerprint, type GameSource } from '@app/gameSources';
+import {
+  baseq2Content,
+  blobByteSource,
+  browserDeflate,
   browserInflate,
   collectFromHandle,
+  deleteLegacyGameDirectoryHandle,
+  deleteSourceHandle,
   hasDirectoryPicker,
+  hasFilePicker,
+  loadLegacyGameDirectoryHandle,
+  loadSourceHandle,
+  pickDirectory,
   pickGameDirectory,
+  pickPakFiles,
+  queryReadPermission,
+  requestReadPermission,
+  saveSourceHandle,
   TextureCache,
   TextureClient,
   CompileClient,
@@ -125,6 +148,7 @@ async function saveBinaryFile(name: string, data: Uint8Array): Promise<boolean> 
 
 const app = new EditorApp({
   inflate: browserInflate,
+  deflate: browserDeflate,
   textureClient,
   textureCache,
   pickGameEntries: hasDirectoryPicker()
@@ -142,7 +166,363 @@ const app = new EditorApp({
   saveProjectText: saveTextFile,
   saveMapText: saveTextFile,
   autosaveStore: projectStore ?? undefined,
+  saveSourceHandle,
+  deleteSourceHandle,
+  reconnectGameData: () => reconnectGameData(),
+  cacheSourceCopy: (source) => void cacheSource(source),
+  cacheSourceDrop: (id) => void dropCachedSource(id),
+  refreshSource: async (id) => {
+    const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+    const entry = entries.find((e) => e.id === id);
+    if (!entry) {
+      return;
+    }
+    try {
+      const source = await openLinkedEntry(entry);
+      if (source !== 'prompt' && source !== 'missing') {
+        await app.replaceSourceContent(id, {
+          loose: new Map(source.loose),
+          packs: new Map(source.packs),
+        });
+        app.log('ok', `${entry.name} refreshed.`);
+      } else {
+        app.log('warning', `${entry.name}: not available for refresh.`);
+      }
+    } catch {
+      app.log('error', `${entry.name}: refresh failed.`);
+    }
+  },
+  clearCachedGameData: async () => {
+    for (const controller of copyControllers.values()) {
+      controller.abort();
+    }
+    const store = await blobStorePromise;
+    if (store) {
+      for (const key of await store.keys()) {
+        await store.delete(key);
+      }
+    }
+    app.log('ok', 'Cached game data cleared.');
+  },
+  pickPakSelections: hasFilePicker() ? pickPakFiles : undefined,
+  pickDirectorySelection: hasDirectoryPicker()
+    ? async () => {
+        const handle = await pickDirectory();
+        if (!handle) {
+          return null;
+        }
+        const entries = await collectFromHandle(handle);
+        return { entries, label: handle.name, handle };
+      }
+    : undefined,
 });
+
+const blobStorePromise = openBlobStore().catch(() => null);
+const copyControllers = new Map<string, AbortController>();
+let persistRequested = false;
+
+/**
+ * Copies a cached source into local storage (T4.7): asks first with the
+ * size and the remaining quota (owner decision D2), refuses clearly when
+ * the quota cannot hold it, and triggers the persist request once.
+ */
+async function cacheSource(source: GameSource): Promise<void> {
+  const store = await blobStorePromise;
+  if (!store) {
+    app.log(
+      'warning',
+      `${source.name}: browser storage is unavailable; the source is session-only.`,
+    );
+    return;
+  }
+  let total = 0;
+  for (const bytes of source.packs.values()) total += bytes.size;
+  for (const bytes of source.loose.values()) total += bytes.size;
+  const estimate = await navigator.storage.estimate?.().catch(() => undefined);
+  const free =
+    estimate?.quota !== undefined && estimate?.usage !== undefined
+      ? estimate.quota - estimate.usage
+      : undefined;
+  const mib = (n: number) => `${Math.round(n / 1024 / 1024)} MiB`;
+  const question =
+    free !== undefined
+      ? `Copy ${mib(total)} of game data (${source.name}) into browser storage? ${mib(free)} free.`
+      : `Copy ${mib(total)} of game data (${source.name}) into browser storage?`;
+  if (!window.confirm(question)) {
+    app.log('info', `${source.name}: not cached; the source is session-only.`);
+    return;
+  }
+  if (free !== undefined && total > free) {
+    app.log(
+      'error',
+      `${source.name}: ${mib(total)} does not fit into the ${mib(free)} of free storage.`,
+    );
+    return;
+  }
+  if (!persistRequested) {
+    persistRequested = true;
+    void navigator.storage.persist?.().catch(() => undefined);
+  }
+  const controller = new AbortController();
+  copyControllers.set(source.id, controller);
+  app.log('info', `Caching ${source.name} (${mib(total)})…`);
+  try {
+    await copySourceToStore(source, store, undefined, controller.signal);
+    app.log('ok', `${source.name} is cached and will reload at start-up.`);
+    persistRegistry();
+  } catch (error) {
+    if ((error as DOMException).name === 'AbortError') {
+      app.log('info', `${source.name}: caching cancelled.`);
+    } else {
+      app.log('error', `${source.name}: caching failed; the source is session-only.`);
+    }
+  } finally {
+    copyControllers.delete(source.id);
+  }
+}
+
+async function dropCachedSource(id: string): Promise<void> {
+  copyControllers.get(id)?.abort();
+  const store = await blobStorePromise;
+  if (store) {
+    await deleteSourceFromStore(id, store).catch(() => undefined);
+  }
+}
+
+/** Start-up restore for cached sources (T4.7): bytes come back with no prompt. */
+async function restoreCachedSources(): Promise<GameSource[]> {
+  const store = await blobStorePromise;
+  if (!store) {
+    return [];
+  }
+  const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  const restored: GameSource[] = [];
+  for (const entry of entries) {
+    if (entry.mode !== 'cached') {
+      continue;
+    }
+    try {
+      const content = await readSourceFromStore(entry.id, store);
+      if (!content) {
+        continue;
+      }
+      restored.push({
+        ...createSource({
+          kind: entry.kind,
+          name: entry.name,
+          loose: content.loose,
+          packs: content.packs,
+          mode: 'cached',
+          mount: entry.mount,
+          enabled: entry.enabled,
+        }),
+        id: entry.id,
+      });
+    } catch {
+      // an unreadable copy never blocks start-up
+    }
+  }
+  return restored;
+}
+
+/**
+ * Opens one linked registry entry from its stored handle (T4.6): collects
+ * the bytes and builds the live source with the registry id preserved.
+ */
+async function openLinkedEntry(entry: {
+  id: string;
+  kind: string;
+  name: string;
+  mount: string;
+  enabled: boolean;
+}): Promise<GameSource | 'prompt' | 'missing'> {
+  const handle = await loadSourceHandle(entry.id);
+  if (!handle) {
+    return 'missing';
+  }
+  const permission = await queryReadPermission(handle);
+  if (permission !== 'granted') {
+    return permission === 'prompt' ? 'prompt' : 'missing';
+  }
+  if (handle.kind === 'file') {
+    const file = await (handle as FileSystemFileHandle).getFile();
+    const source = {
+      ...createSource({
+        kind: 'pack' as const,
+        name: entry.name,
+        loose: new Map(),
+        packs: new Map([[entry.name.toLowerCase(), blobByteSource(file)]]),
+        mode: 'linked' as const,
+        mount: entry.mount,
+        enabled: entry.enabled,
+      }),
+      id: entry.id,
+    };
+    return source;
+  }
+  const entries = await collectFromHandle(handle as FileSystemDirectoryHandle);
+  if (entry.kind === 'game-folder') {
+    const content = baseq2Content(entries);
+    return {
+      ...createSource({
+        kind: 'game-folder' as const,
+        name: entry.name,
+        loose: content.loose,
+        packs: content.packs,
+        mode: 'linked' as const,
+        enabled: entry.enabled,
+      }),
+      id: entry.id,
+    };
+  }
+  // directory source: handle paths are already relative to the root
+  const loose = new Map<string, ByteSource>();
+  for (const item of entries) {
+    loose.set(item.path.toLowerCase(), item.source);
+  }
+  return {
+    ...createSource({
+      kind: 'directory' as const,
+      name: entry.name,
+      loose,
+      packs: new Map(),
+      mode: 'linked' as const,
+      mount: entry.mount,
+      enabled: entry.enabled,
+    }),
+    id: entry.id,
+  };
+}
+
+/**
+ * Start-up restore for linked sources (T4.6): granted handles open
+ * silently, prompt-state entries stay ghosts until the Reconnect click.
+ */
+async function restoreLinkedSources(): Promise<GameSource[]> {
+  const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  const states = new Map<string, 'granted' | 'prompt' | 'denied' | 'missing'>();
+  for (const entry of entries) {
+    if (entry.mode !== 'linked') {
+      continue;
+    }
+    try {
+      const handle = await loadSourceHandle(entry.id);
+      states.set(entry.id, handle ? await queryReadPermission(handle) : 'missing');
+    } catch {
+      states.set(entry.id, 'missing');
+    }
+  }
+  const plan = planLinkedRestore(entries, (id) => states.get(id) ?? 'missing');
+  for (const id of plan.unavailable) {
+    const entry = entries.find((e) => e.id === id);
+    if (entry) {
+      app.log(
+        'warning',
+        `${entry.name} is not available; open File → Game Data… to remove or re-add it.`,
+      );
+    }
+  }
+  const restored: GameSource[] = [];
+  for (const id of plan.openNow) {
+    const entry = entries.find((e) => e.id === id)!;
+    try {
+      const source = await openLinkedEntry(entry);
+      if (source !== 'prompt' && source !== 'missing') {
+        restored.push(source);
+        if (sourceFingerprint(source) !== entry.fingerprint && entry.fingerprint !== '') {
+          app.log('info', `${entry.name} changed on disk; re-indexed.`);
+        }
+      }
+    } catch {
+      // An unreadable source never blocks start-up.
+    }
+  }
+  if (plan.needReconnect.length > 0) {
+    app.log(
+      'warning',
+      'Some game data sources need permission again: open File → Game Data… and press Reconnect.',
+    );
+  }
+  return restored;
+}
+
+// Reconnect: one click requests permission for every pending linked source.
+async function reconnectGameData(): Promise<void> {
+  const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  const restored: GameSource[] = [];
+  for (const entry of entries) {
+    if (entry.mode !== 'linked') {
+      continue;
+    }
+    try {
+      const handle = await loadSourceHandle(entry.id);
+      if (!handle) {
+        continue;
+      }
+      if (!(await requestReadPermission(handle))) {
+        continue;
+      }
+      const source = await openLinkedEntry(entry);
+      if (source !== 'prompt' && source !== 'missing') {
+        restored.push(source);
+      }
+    } catch {
+      // keep the others going
+    }
+  }
+  if (restored.length > 0) {
+    await app.addRestoredSources(restored);
+  }
+}
+
+const REGISTRY_KEY = 'joole.game-data-sources';
+
+function persistRegistry(): void {
+  const entries = [...app.sourceRegistryEntries(), ...app.registryGhosts()];
+  try {
+    localStorage.setItem(
+      REGISTRY_KEY,
+      serializeRegistry({ version: 1, sources: entries } as SourceRegistry),
+    );
+  } catch {
+    // Storage may be full or blocked; the list simply does not persist.
+  }
+}
+
+/**
+ * Loads the persisted registry and migrates the legacy single game-folder
+ * handle to a per-source entry (T4.5).
+ */
+async function restoreGameDataRegistry(): Promise<void> {
+  let entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+  try {
+    const legacy = await loadLegacyGameDirectoryHandle();
+    if (legacy) {
+      if (!entries.some((e) => e.kind === 'game-folder')) {
+        const id = nanoid(10);
+        await saveSourceHandle(id, legacy);
+        entries = [
+          {
+            id,
+            kind: 'game-folder',
+            name: legacy.name,
+            mode: 'linked',
+            enabled: true,
+            mount: '',
+            fingerprint: '',
+          },
+          ...entries,
+        ];
+      }
+      await deleteLegacyGameDirectoryHandle();
+    }
+  } catch {
+    // IndexedDB may be unavailable; the registry still lists the names.
+  }
+  if (entries.length > 0) {
+    app.restoreRegistryEntries(entries);
+  }
+}
 if (prefabStore) app.setPrefabStore(prefabStore);
 
 // The compile pipeline: every tool runs in a fresh worker through the
@@ -177,6 +557,22 @@ const renderer = new Renderer(canvas, {
   colorSource: document.documentElement,
   loadTexture: (name) => app.loadTexture(name),
 });
+await restoreGameDataRegistry();
+// Restore in registry order across both modes, then open in one batch.
+const restoredById = new Map<string, GameSource>();
+for (const source of await restoreCachedSources()) {
+  restoredById.set(source.id, source);
+}
+for (const source of await restoreLinkedSources()) {
+  restoredById.set(source.id, source);
+}
+const registryOrder = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
+const merged = registryOrder
+  .map((entry) => restoredById.get(entry.id))
+  .filter((source): source is GameSource => source !== undefined);
+if (merged.length > 0) {
+  await app.addRestoredSources(merged);
+}
 const storedAutosave = await projectStore?.loadAutosave();
 if (storedAutosave?.dirty && storedAutosave.project) app.offerRecovery(storedAutosave.project);
 setInterval(() => void app.autosave(), 30000);
@@ -219,6 +615,9 @@ function updateTargetLinks(): void {
 // The renderer is subscribed before the UI, so the UI's document event can
 // frame cameras after the geometry cache has been updated.
 app.subscribe((event) => {
+  if (event.type === 'game') {
+    persistRegistry();
+  }
   if (event.type === 'document') {
     if (event.patch) {
       renderer.applyPatch(app.document, event.patch);

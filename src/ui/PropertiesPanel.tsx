@@ -8,6 +8,7 @@ export interface PropertiesPanelProps {
   readonly app: EditorApp;
   readonly mapName: string | null;
   readonly gameOpen: boolean;
+  readonly gameSourceCount?: number;
   /** Bumped by the shell on selection/document/tool events; re-reads the app. */
   readonly version: () => number;
   /** The texture preview is visible (T35.4); the toggle is persisted in settings. */
@@ -292,7 +293,13 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
           <dt>Map</dt>
           <dd>{props.mapName ?? 'None'}</dd>
           <dt>Game data</dt>
-          <dd>{props.gameOpen ? 'Open' : 'Not open'}</dd>
+          <dd>
+            {props.gameOpen
+              ? `Open — ${props.gameSourceCount ?? 0} source${(props.gameSourceCount ?? 0) === 1 ? '' : 's'}`
+              : (props.gameSourceCount ?? 0) > 0
+                ? 'No palette found'
+                : 'Not open'}
+          </dd>
         </dl>
       </div>
     </aside>

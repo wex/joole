@@ -35,7 +35,7 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 ## Quick start
 
 1. Open Joole in a supported browser.
-2. Choose **File → Open Game Folder…** and select the Quake 2 installation directory — the directory that contains `baseq2/`. In browsers without a directory picker, use the folder upload fallback or **File → Open pak0.pak…** and select `baseq2/pak0.pak`.
+2. Choose **File → Game Data…** and press **Set game folder…**, then select the Quake 2 installation directory — the directory that contains `baseq2/` (picking `baseq2/` itself also works). In browsers without a directory picker, use the folder upload fallback or press **Add pak files…** and select the `.pak` files in `baseq2/` — several can be picked at once.
 3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes, Quake 2 `.bsp` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.
 4. Edit in the four views. Press `B` and drag in Top, Front or Side to create a brush; press `S` and click a brush to select it.
 5. Save often with `Ctrl+S` (`Cmd+S` on macOS). This writes a `.joole.json` project, the primary lossless format.
@@ -98,19 +98,46 @@ Fly mode owns `W`, `A`, `S` and `D` while it is active: they move forward, left,
 
 _The light theme changes the window chrome. Viewport colors deliberately remain the Qoole-style dark editing colors in both themes._
 
+## Game data
+
+Textures, the palette and other game content come from the **source list** in **File → Game Data…**. The list is global to the editor, remembered in browser storage and restored at every start, whatever map is open.
+
+### Sources and priority
+
+Three kinds of sources can be mixed freely:
+
+- **Game folder** — the Quake 2 installation directory (or `baseq2/` itself). Exactly one can be in the list; setting a new one replaces the old in place. Inside it, the engine's own order holds: `.pak`/`.pkz` files beat loose files, and later-numbered paks shadow earlier ones. Everything under its `baseq2` is **stock** data.
+- **Pak files** — individual `.pak` or `.pkz` files, multi-selectable. Packs named `pak0`–`pak9` count as stock even when added on their own.
+- **Directories** — any loose directory. One containing `textures/`, `pics/`, `env/`, `models/` or `sound/` mounts at the root; a bare tree of `.wal` files mounts at `textures/`; anything else is rejected. The mount point is editable in the list.
+
+Sources are searched **in list order, highest first**: a texture in a higher source shadows the same name below. Use the arrow buttons to reorder. The checkbox disables a source without removing it — useful for switching texture sets. Mod directories found next to `baseq2` appear as optional sources, off until ticked.
+
+### Linked and cached sources
+
+Each source is **linked** or **cached**:
+
+- **Linked** (Chromium only): the file or directory handle is remembered. At start-up the source is re-read from disk, so changes on disk are picked up. If the browser needs permission again, the editor says so once and the dialog's **Reconnect** button grants it for all linked sources with one click. **⟳** re-reads a linked source on demand.
+- **Cached** (every browser): the bytes are copied into browser storage and come back with no prompt. Before copying, the editor asks and shows the size and the remaining quota; a copy that fails or is refused leaves the source usable for the session. Removing a cached source deletes its copy; **Clear cached game data** in the dialog removes them all.
+
+In Firefox and Safari there are no file handles, so caching is the only way for sources to survive a reload. Sources that could not be restored stay in the list greyed as "not loaded" or "reconnect needed"; forgetting them with **✕** removes them from the list.
+
+### Exporting resources
+
+**File → Export Resources…** writes one `.zip` of everything the map references: textures in use plus their animation frames, the sky images named by worldspawn `sky`, and `target_speaker` sounds, all at game-relative paths. Stock data is skipped unless the checkbox is ticked, and the compiled `.bsp` is opt-in. Unpack the archive into a game directory — or rename it to `.pkz` for q2pro — and the map finds every custom resource it uses.
+
 ## Files, saving and autosave
 
 ![File menu](images/file-menu.png)
 
 ### File menu
 
-| Command               | Description                                                                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Open Game Folder…** | Indexes loose files, `.pak` files and `.pkz` files below `baseq2/`. Select the installation root that contains `baseq2/`, not a map directory. |
-| **Open pak0.pak…**    | Uses one picked `pak0.pak` as the whole game-data source. This is the most reliable fallback when directory picking is unavailable.            |
-| **Open Map…**         | Opens a `.map`, `.qle`, `.bsp` or `.joole.json` project. Opening replaces the current document.                                                |
-| **Export .map…**      | Writes the current document in Quake 2 `.map` format for other editors and external compilers.                                                 |
-| **Settings…**         | Opens the settings dialog (`Ctrl+,`).                                                                                                          |
+| Command               | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Game Data…**        | Opens the game-data dialog: the ordered list of texture sources. Set the game folder, add pak files (multi-select), enable or disable sources, reorder them with the arrow buttons and remove them. Sources higher in the list shadow the same texture names below. A `stock` badge marks the base game's own data. Mod directories found next to `baseq2` appear as optional sources, off until ticked. **Add directory…** mounts any loose directory: one with `textures/`, `pics/`, `env/`, `models/` or `sound/` mounts at the root, and a bare tree of `.wal` files mounts at `textures/` — the mount point is editable in the list. |
+| **Open Map…**         | Opens a `.map`, `.qle`, `.bsp` or `.joole.json` project. Opening replaces the current document.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Export Resources…** | Writes one `.zip` of the resources the map uses — custom textures with animation frames, sky images and `target_speaker` sounds — at game-relative paths. Unpack it into a game directory or rename it to `.pkz` for q2pro. Stock data is skipped unless the checkbox is ticked; the compiled `.bsp` is opt-in.                                                                                                                                                                                                                                                                                                                           |
+| **Export .map…**      | Writes the current document in Quake 2 `.map` format for other editors and external compilers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Settings…**         | Opens the settings dialog (`Ctrl+,`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 In Chromium the game-directory handle is remembered locally and permission is requested again on later starts. The native open picker initially filters for `.map`; use its all-files choice to open a `.joole.json` project.
 
@@ -804,7 +831,7 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 
 ### Game data does not open
 
-- Select the directory that contains `baseq2/`. In the current implementation, picking the `baseq2` directory itself can fail even though the error message suggests it; pick its parent or use **Open pak0.pak…** instead.
+- Select the directory that contains `baseq2/`, or the `baseq2` directory itself; both open the same data.
 - The picker must include `baseq2/pics/colormap.pcx` and the texture files or packages.
 - Only the `baseq2` tree is exposed by the current folder-opening UI. Mod-directory selection and mod `.def` loading are not yet user-facing workflows.
 

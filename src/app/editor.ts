@@ -18,6 +18,7 @@ import {
   readPcxPalette,
   readProject,
   readWalHeader,
+  writeZip,
   writeMap,
   writeProject,
 } from '@core/formats/index';
@@ -44,9 +45,11 @@ import { boxSegments, dashedSegment } from './tools';
 import { runCompilePipeline, type CompileOptions, type CompileRunner } from './compile';
 import type { EntityClassDef } from '@core/formats/index';
 import type {
+  ByteSource,
   Command,
   ConvertedTexture,
   FaceTexture,
+  Deflate,
   Inflate,
   MapDocument,
   Patch,
@@ -111,7 +114,33 @@ import {
 } from './tools';
 import type { Aabb, PickAxis, PrimitiveKind } from '@core/geom/index';
 import { formatSize, sizeAxes } from './sizeInput';
-import { entriesFromFileList, entriesFromSinglePak, openGameVfs } from '@platform/index';
+import {
+  baseq2Content,
+  blobByteSource,
+  entriesFromFileList,
+  VirtualFileSystem,
+  type VfsSource,
+} from '@platform/index';
+import {
+  collectGameDirectory,
+  detectPickedRoot,
+  normalizePickedEntries,
+  detectDirectoryMount,
+} from '@platform/gameFiles';
+import {
+  isStockSource,
+  addSource,
+  createSource,
+  moveSource,
+  removeSource,
+  replaceGameFolder,
+  setSourceEnabled,
+  sourceFingerprint,
+  sourceVfsInputs,
+  type GameSource,
+} from './gameSources';
+import type { RegistryEntry } from './sourceRegistry';
+import { collectResourcePaths } from './resourceCollector';
 
 export type LogLevel = 'info' | 'ok' | 'warning' | 'error';
 
@@ -124,6 +153,8 @@ export interface LogEntry {
 export interface GameSelection {
   readonly entries: GameFileEntry[];
   readonly label: string;
+  /** The picked handle in Chromium: the source becomes linked (T4.5). */
+  readonly handle?: FileSystemHandle;
 }
 
 export interface TextureWorkerLike {
@@ -163,10 +194,29 @@ function createInitialDocument(): MapDocument {
 
 export interface EditorAppOptions {
   readonly inflate: Inflate;
+  readonly deflate?: Deflate;
   readonly textureClient: TextureWorkerLike;
   readonly textureCache?: TextureCacheLike | null;
   /** The Chromium directory-picker path, wired in main.ts. */
   readonly pickGameEntries?: () => Promise<GameSelection | null>;
+  /** Chromium linked pickers (T4.6): paks and directories with handles. */
+  readonly pickPakSelections?: () => Promise<
+    readonly { name: string; file: File; handle: FileSystemFileHandle }[] | null
+  >;
+  readonly pickDirectorySelection?: () => Promise<GameSelection | null>;
+  /** Requests permission for the pending linked sources and opens them. */
+  readonly reconnectGameData?: () => Promise<void>;
+  /** Called after a cached-mode source joins the list: copy it (T4.7). */
+  readonly cacheSourceCopy?: (source: GameSource) => void;
+  /** Called when a cached source leaves the list: delete its copy. */
+  readonly cacheSourceDrop?: (id: string) => void;
+  /** Clears every cached copy (T4.7); the live session is unaffected. */
+  readonly clearCachedGameData?: () => Promise<void>;
+  /** Re-reads a linked source from its handle on demand (T4.8). */
+  readonly refreshSource?: (id: string) => Promise<void>;
+  /** Persists a linked source's handle under its id; drops it on removal. */
+  readonly saveSourceHandle?: (id: string, handle: FileSystemHandle) => Promise<void>;
+  readonly deleteSourceHandle?: (id: string) => Promise<void>;
   /** The Chromium file-picker path, wired in main.ts. */
   readonly pickMapFile?: () => Promise<File | null>;
   readonly clipboard?: ClipboardLike;
@@ -223,9 +273,21 @@ function plural(count: number, word: string): string {
 export class EditorApp {
   private readonly listeners = new Set<EditorListener>();
   private readonly inflate: Inflate;
+  private readonly deflate?: Deflate;
   private readonly textureClient: TextureWorkerLike;
   private readonly textureCache: TextureCacheLike | null;
   private readonly pickGameEntries?: () => Promise<GameSelection | null>;
+  private readonly saveSourceHandleCb?: (id: string, handle: FileSystemHandle) => Promise<void>;
+  private readonly deleteSourceHandleCb?: (id: string) => Promise<void>;
+  private pickPakSelectionsOpt?: () => Promise<
+    readonly { name: string; file: File; handle: FileSystemFileHandle }[] | null
+  >;
+  private pickDirectorySelectionOpt?: () => Promise<GameSelection | null>;
+  private reconnectGameDataOpt?: () => Promise<void>;
+  private cacheSourceCopy?: (source: GameSource) => void;
+  private cacheSourceDrop?: (id: string) => void;
+  private clearCachedGameDataCb?: () => Promise<void>;
+  private refreshSourceCb?: (id: string) => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
   private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
@@ -246,7 +308,11 @@ export class EditorApp {
   private readonly entityTool: EntityTool;
   private toolMode: EditorToolMode = 'select';
   private map: string | null = null;
-  private vfs: Awaited<ReturnType<typeof openGameVfs>> | null = null;
+  private vfs: VirtualFileSystem | null = null;
+  private gameSources: GameSource[] = [];
+  private readonly sourceSalts = new Map<string, string>();
+  private lastCompiledBsp: { name: string; bytes: Uint8Array } | null = null;
+  private registryGhostsList: RegistryEntry[] = [];
   private palette: Uint8Array | null = null;
   private textures = 0;
   private grid = 8;
@@ -258,9 +324,19 @@ export class EditorApp {
 
   constructor(options: EditorAppOptions) {
     this.inflate = options.inflate;
+    this.deflate = options.deflate;
     this.textureClient = options.textureClient;
     this.textureCache = options.textureCache ?? null;
     this.pickGameEntries = options.pickGameEntries;
+    this.saveSourceHandleCb = options.saveSourceHandle;
+    this.pickPakSelectionsOpt = options.pickPakSelections;
+    this.pickDirectorySelectionOpt = options.pickDirectorySelection;
+    this.reconnectGameDataOpt = options.reconnectGameData;
+    this.cacheSourceCopy = options.cacheSourceCopy;
+    this.cacheSourceDrop = options.cacheSourceDrop;
+    this.clearCachedGameDataCb = options.clearCachedGameData;
+    this.refreshSourceCb = options.refreshSource;
+    this.deleteSourceHandleCb = options.deleteSourceHandle;
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
     this.saveProjectText = options.saveProjectText;
@@ -359,7 +435,7 @@ export class EditorApp {
   }
 
   get gameOpen(): boolean {
-    return this.vfs !== null;
+    return this.palette !== null;
   }
 
   get textureCount(): number {
@@ -750,40 +826,399 @@ export class EditorApp {
       return false;
     }
     const selection = await this.pickGameEntries();
-    return selection ? this.openGameEntries(selection.entries, selection.label) : false;
+    return selection
+      ? this.openGameEntries(selection.entries, selection.label, selection.handle)
+      : false;
+  }
+
+  get canPickLinkedPaks(): boolean {
+    return this.pickPakSelectionsOpt !== undefined;
+  }
+
+  /** Chromium path: multi-pak picking with handles as linked sources (T4.6). */
+  async openPakPicker(): Promise<boolean> {
+    if (!this.pickPakSelectionsOpt) {
+      return false;
+    }
+    const picked = await this.pickPakSelectionsOpt();
+    if (!picked || picked.length === 0) {
+      return false;
+    }
+    for (const file of picked) {
+      const source = createSource({
+        kind: 'pack',
+        name: file.name,
+        loose: new Map(),
+        packs: new Map([[file.name.toLowerCase(), blobByteSource(file.file)]]),
+        mode: 'linked',
+      });
+      if (this.saveSourceHandleCb) {
+        void this.saveSourceHandleCb(source.id, file.handle).catch(() => undefined);
+      }
+      this.gameSources = addSource(this.gameSources, source);
+    }
+    await this.rebuildGameData();
+    return true;
+  }
+
+  get canPickLinkedDirectory(): boolean {
+    return this.pickDirectorySelectionOpt !== undefined;
+  }
+
+  /** Chromium path: a directory source with a handle, linked (T4.6). */
+  async openDirectoryPicker(): Promise<boolean> {
+    if (!this.pickDirectorySelectionOpt) {
+      return false;
+    }
+    const selection = await this.pickDirectorySelectionOpt();
+    if (!selection) {
+      return false;
+    }
+    const added = await this.addDirectoryEntries(selection.entries, selection.label);
+    if (added && selection.handle) {
+      const source = this.gameSources.find(
+        (s) => s.name === selection.label && s.kind === 'directory',
+      );
+      if (source) {
+        this.gameSources = this.gameSources.map((s) =>
+          s.id === source.id ? { ...s, mode: 'linked' as const } : s,
+        );
+        if (this.saveSourceHandleCb) {
+          void this.saveSourceHandleCb(source.id, selection.handle).catch(() => undefined);
+        }
+      }
+    }
+    return added;
+  }
+
+  /** Refresh button for linked rows in the dialog (T4.8). */
+  async refreshGameSource(id: string): Promise<void> {
+    await this.refreshSourceCb?.(id);
+  }
+
+  get hasRefresh(): boolean {
+    return this.refreshSourceCb !== undefined;
+  }
+
+  /**
+   * Replaces a live source's content in place, keeping its id and
+   * position — the target of Refresh and Reconnect (T4.8).
+   */
+  async replaceSourceContent(
+    id: string,
+    content: { loose: Map<string, ByteSource>; packs: Map<string, ByteSource> },
+  ): Promise<void> {
+    this.gameSources = this.gameSources.map((s) =>
+      s.id === id ? { ...s, loose: content.loose, packs: content.packs } : s,
+    );
+    await this.rebuildGameData();
+  }
+
+  /** Clear cached game data button in the dialog (T4.7). */
+  async clearCachedGameData(): Promise<void> {
+    await this.clearCachedGameDataCb?.();
+  }
+
+  get hasClearCached(): boolean {
+    return this.clearCachedGameDataCb !== undefined;
+  }
+
+  /** The Reconnect action for linked sources waiting on permission (T4.6). */
+  async reconnectGameData(): Promise<void> {
+    await this.reconnectGameDataOpt?.();
+  }
+
+  get hasReconnect(): boolean {
+    return this.reconnectGameDataOpt !== undefined;
+  }
+
+  /**
+   * Opens restored linked sources in one batch at start-up (T4.6): the
+   * array is in registry order and becomes the live list order.
+   */
+  async addRestoredSources(sources: readonly GameSource[]): Promise<void> {
+    for (const source of [...sources].reverse()) {
+      this.gameSources = [source, ...this.gameSources.filter((s) => s.id !== source.id)];
+    }
+    await this.rebuildGameData();
   }
 
   /** The webkitdirectory fallback path. */
   async openGameFiles(files: FileList): Promise<boolean> {
-    return this.openGameEntries(entriesFromFileList(files), 'the selected folder');
+    const first = files[0] as File & { webkitRelativePath?: string };
+    const root = first?.webkitRelativePath?.split('/')[0];
+    return this.openGameEntries(entriesFromFileList(files), root ?? 'game folder');
   }
 
-  /** The single-pak fallback path. */
+  /** The single-pak fallback path: adds the pak as a pack source (T4.2). */
   async openSinglePak(file: File): Promise<boolean> {
-    return this.openGameEntries(entriesFromSinglePak(file), file.name);
+    return this.openPakFiles([file]);
   }
 
-  async openGameEntries(entries: GameFileEntry[], label: string): Promise<boolean> {
-    this.log('info', `Opening game data from ${label}…`);
-    try {
-      const vfs = await openGameVfs(entries, null, this.inflate);
-      const paletteBytes = await vfs.readFile(PALETTE_PATH);
-      if (!paletteBytes) {
-        throw new Error(`missing ${PALETTE_PATH}`);
+  /** Adds picked pak/pkz files as pack sources (T4.3). */
+  async openPakFiles(files: Iterable<File>): Promise<boolean> {
+    const picked = [...files].map((file) => ({
+      name: file.name,
+      fileName: file.name.toLowerCase(),
+      bytes: blobByteSource(file),
+    }));
+    if (picked.length === 0) {
+      return false;
+    }
+    return this.addPackSources(picked);
+  }
+
+  /** Adds picked pak/pkz files as pack sources, newest on top (T4.2). */
+  async addPackSources(
+    files: readonly {
+      name: string;
+      fileName: string;
+      bytes: ByteSource;
+    }[],
+  ): Promise<boolean> {
+    for (const file of files) {
+      const source = createSource({
+        kind: 'pack',
+        name: file.name,
+        loose: new Map(),
+        packs: new Map([[file.fileName, file.bytes]]),
+      });
+      this.gameSources = addSource(this.gameSources, source);
+      if (source.mode === 'cached') {
+        this.cacheSourceCopy?.(source);
       }
-      this.vfs = vfs;
-      this.palette = readPcxPalette(paletteBytes).slice();
-      this.textures = vfs.textureIndex().size;
-      this.emit({ type: 'game' });
-      this.log('ok', `Game data opened: ${plural(this.textures, 'texture')}.`);
-      return true;
-    } catch (error) {
+    }
+    await this.rebuildGameData();
+    return true;
+  }
+
+  async openGameEntries(
+    entries: GameFileEntry[],
+    label: string,
+    handle?: FileSystemHandle,
+  ): Promise<boolean> {
+    this.log('info', `Opening game data from ${label}…`);
+    if (detectPickedRoot(entries.map((e) => e.path)) === 'unknown') {
       this.log(
         'error',
-        `Game data failed to open: ${errorText(error)}. Choose the Quake 2 folder or its baseq2 folder.`,
+        `No game data found in ${label}. Choose the Quake 2 folder or its baseq2 folder.`,
       );
       return false;
     }
+    const content = baseq2Content(entries);
+    // The source is named after the picked directory: the common root
+    // segment of the picked paths, or the picker's label as a fallback.
+    const name = label;
+    const source = createSource({
+      kind: 'game-folder',
+      name,
+      loose: content.loose,
+      packs: content.packs,
+      mode: handle ? 'linked' : 'cached',
+    });
+    if (handle && this.saveSourceHandleCb) {
+      void this.saveSourceHandleCb(source.id, handle).catch(() => undefined);
+    }
+    // A linked game folder replaces the old one's handle as well.
+    const replaced = this.gameSources.find((s) => s.kind === 'game-folder');
+    if (replaced && this.deleteSourceHandleCb) {
+      void this.deleteSourceHandleCb(replaced.id).catch(() => undefined);
+    }
+    this.gameSources = replaceGameFolder(this.gameSources, source);
+    if (source.mode === 'cached') {
+      this.cacheSourceCopy?.(source);
+    }
+    this.offerModDirectories(entries);
+    await this.rebuildGameData();
+    return true;
+  }
+
+  /**
+   * Mod directories found next to baseq2 are offered as disabled sources
+   * (owner decision D7): the user ticks them on in the Game Data dialog.
+   */
+  private offerModDirectories(entries: GameFileEntry[]): void {
+    const normalized = normalizePickedEntries(entries);
+    const mods = new Map<string, { packs: boolean; textures: boolean }>();
+    for (const entry of normalized) {
+      const parts = entry.path.split('/');
+      if (parts.length < 2 || parts[0] === 'baseq2') {
+        continue;
+      }
+      const dir = parts[0]!;
+      const rest = parts.slice(1).join('/');
+      const state = mods.get(dir) ?? { packs: false, textures: false };
+      if (!rest.includes('/') && /\.(pak|pkz)$/.test(rest)) {
+        state.packs = true;
+      }
+      if (rest.startsWith('textures/') || rest === 'pics/colormap.pcx') {
+        state.textures = true;
+      }
+      mods.set(dir, state);
+    }
+    for (const [dir, state] of mods) {
+      if (!state.packs && !state.textures) {
+        continue;
+      }
+      if (this.gameSources.some((s) => s.name === dir)) {
+        continue;
+      }
+      const content = collectGameDirectory(normalized, dir);
+      const modSource = createSource({
+        kind: 'directory',
+        name: dir,
+        loose: content.loose,
+        packs: content.packs,
+        enabled: false,
+      });
+      this.gameSources = [...this.gameSources, modSource];
+    }
+  }
+
+  /**
+   * Adds a picked directory of loose files as a directory source (T4.4).
+   * The mount point is detected by content (build order 3.2): game
+   * directories mount at the root, bare texture trees at `textures/`.
+   */
+  async addDirectoryFiles(files: FileList): Promise<boolean> {
+    const first = files[0] as File & { webkitRelativePath?: string };
+    const root = first?.webkitRelativePath?.split('/')[0];
+    return this.addDirectoryEntries(entriesFromFileList(files), root ?? 'directory');
+  }
+
+  async addDirectoryEntries(entries: GameFileEntry[], label: string): Promise<boolean> {
+    if (entries.length === 0) {
+      return false;
+    }
+    const relative = entries;
+    const decision = detectDirectoryMount(relative.map((e) => e.path));
+    if ('error' in decision) {
+      this.log('error', `${label}: ${decision.error}`);
+      return false;
+    }
+    const loose = new Map<string, ByteSource>();
+    for (const entry of relative) {
+      if (entry.path) {
+        loose.set(entry.path.toLowerCase(), entry.source);
+      }
+    }
+    const name = label;
+    const source = createSource({
+      kind: 'directory',
+      name,
+      mount: decision.mount,
+      loose,
+      packs: new Map(),
+    });
+    this.gameSources = addSource(this.gameSources, source);
+    if (source.mode === 'cached') {
+      this.cacheSourceCopy?.(source);
+    }
+    await this.rebuildGameData();
+    this.log(
+      'ok',
+      `Added ${name}${decision.mount ? ' mounted at textures/' : ''}: ${plural(loose.size, 'file')}.`,
+    );
+    return true;
+  }
+
+  /** Edits the mount point of a directory source (T4.4). */
+  async setGameSourceMount(id: string, mount: string): Promise<void> {
+    this.gameSources = this.gameSources.map((s) => (s.id === id ? { ...s, mount } : s));
+    await this.rebuildGameData();
+  }
+
+  /** Source-list operations for the Game Data dialog (T4.3). */
+  async moveGameSource(id: string, direction: -1 | 1): Promise<void> {
+    this.gameSources = moveSource(this.gameSources, id, direction);
+    await this.rebuildGameData();
+  }
+
+  async removeGameSource(id: string): Promise<void> {
+    const removed = this.gameSources.find((s) => s.id === id);
+    this.gameSources = removeSource(this.gameSources, id);
+    if (this.deleteSourceHandleCb) {
+      void this.deleteSourceHandleCb(id).catch(() => undefined);
+    }
+    if (removed?.mode === 'cached') {
+      this.cacheSourceDrop?.(id);
+    }
+    await this.rebuildGameData();
+  }
+
+  async setGameSourceEnabled(id: string, enabled: boolean): Promise<void> {
+    this.gameSources = setSourceEnabled(this.gameSources, id, enabled);
+    await this.rebuildGameData();
+  }
+
+  /** The ordered source list, for the game-data UI (T4.2). */
+  gameSourceList(): readonly GameSource[] {
+    return this.gameSources;
+  }
+
+  /** The live sources as registry entries, for persistence (T4.5). */
+  sourceRegistryEntries(): RegistryEntry[] {
+    return this.gameSources.map((s) => ({
+      id: s.id,
+      kind: s.kind,
+      name: s.name,
+      mode: s.mode,
+      enabled: s.enabled,
+      mount: s.mount,
+      fingerprint: sourceFingerprint(s),
+    }));
+  }
+
+  /**
+   * Last session's registry entries that have no live source yet (T4.5).
+   * They are listed in the dialog as not loaded; a live source with the
+   * same id replaces its ghost.
+   */
+  registryGhosts(): readonly RegistryEntry[] {
+    const live = new Set(this.gameSources.map((s) => s.id));
+    return this.registryGhostsList.filter((g) => !live.has(g.id));
+  }
+
+  restoreRegistryEntries(entries: readonly RegistryEntry[]): void {
+    this.registryGhostsList = [...entries];
+    this.emit({ type: 'game' });
+  }
+
+  removeRegistryGhost(id: string): void {
+    this.registryGhostsList = this.registryGhostsList.filter((g) => g.id !== id);
+    this.emit({ type: 'game' });
+  }
+
+  /**
+   * Rebuilds the virtual filesystem from the enabled sources and drops
+   * everything derived from it (T4.2). Game data counts as open once some
+   * source provides the palette; sources without one are kept and the log
+   * says what is missing.
+   */
+  private async rebuildGameData(): Promise<void> {
+    const inputs = sourceVfsInputs(this.gameSources);
+    this.sourceSalts.clear();
+    for (const source of this.gameSources) {
+      this.sourceSalts.set(source.id, sourceFingerprint(source));
+    }
+    this.vfs = inputs.length > 0 ? await VirtualFileSystem.open(inputs, this.inflate) : null;
+    this.textureDims.clear();
+    this.walAttribs.clear();
+    this.animLinksMap.clear();
+    this.modelWireframes.clear();
+    this.palette = null;
+    this.textures = 0;
+    if (this.vfs) {
+      const paletteBytes = await this.vfs.readFile(PALETTE_PATH);
+      if (paletteBytes) {
+        this.palette = readPcxPalette(paletteBytes).slice();
+        this.textures = this.vfs.textureIndex().size;
+        this.log('ok', `Game data opened: ${plural(this.textures, 'texture')}.`);
+      } else {
+        this.log('warning', `Game data has no ${PALETTE_PATH}; textures are unavailable.`);
+      }
+    }
+    this.emit({ type: 'game' });
   }
 
   /** The native open-file-picker path. Returns false when the user cancels. */
@@ -1631,6 +2066,7 @@ export class EditorApp {
       this.leakPath = null;
       this.leakIndex = 0;
       const bspName = mapName.replace(/\.map$/i, '.bsp');
+      this.lastCompiledBsp = { name: bspName, bytes: result.bsp.slice() };
       const saved = this.saveBinaryFile ? await this.saveBinaryFile(bspName, result.bsp) : false;
       this.log('ok', `Compiled ${bspName} (${result.bsp.byteLength} bytes).`);
       return saved;
@@ -2084,14 +2520,20 @@ export class EditorApp {
   }
 
   /** The indexed textures with their source label, for the texture browser. */
+  /** Display label of a VFS source: the source name, plus the pack file. */
+  private sourceLabel(source: VfsSource): string {
+    const owner = this.gameSources.find((s) => s.id === source.layer);
+    const base = owner?.name ?? source.layer;
+    return source.kind === 'pack' ? `${base}/${source.packFile}` : base;
+  }
+
   textureList(): readonly { name: string; source: string }[] {
     if (!this.vfs) return [];
     const out: { name: string; source: string }[] = [];
     for (const [name, source] of this.vfs.textureIndex()) {
       out.push({
         name,
-        source:
-          source.kind === 'pack' ? `${source.gameDir}/${source.packFile}` : `${source.gameDir}`,
+        source: this.sourceLabel(source),
       });
     }
     out.sort((a, b) => a.name.localeCompare(b.name));
@@ -2193,6 +2635,152 @@ export class EditorApp {
     return wire.edges;
   }
 
+  /** A cheap pre-write summary for the export dialog (T4.11). */
+  resourceSummary(): { textures: number; sounds: number; sky: boolean; bspBytes: number | null } {
+    let sounds = 0;
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      if (
+        node.props.find(([k]) => k === 'classname')?.[1] === 'target_speaker' &&
+        node.props.find(([k]) => k === 'noise')?.[1]
+      ) {
+        sounds++;
+      }
+    }
+    let sky = false;
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      if (
+        node.props.find(([k]) => k === 'classname')?.[1] === 'worldspawn' &&
+        node.props.find(([k]) => k === 'sky')?.[1]?.trim()
+      ) {
+        sky = true;
+        break;
+      }
+    }
+    return {
+      textures: this.texturesInUse().size,
+      sounds,
+      sky,
+      bspBytes: this.lastCompiledBsp ? this.lastCompiledBsp.bytes.byteLength : null,
+    };
+  }
+
+  /**
+   * Exports the resources the document uses as one ZIP (T4.10). By
+   * default only custom resources are written: anything resolving from a
+   * stock source is skipped, unless includeStock overrides it (D5).
+   */
+  async exportResources(options: { includeStock: boolean; includeBsp: boolean }): Promise<boolean> {
+    if (!this.vfs) {
+      this.log('error', 'No game data is open.');
+      return false;
+    }
+    if (!this.deflate) {
+      this.log('error', 'ZIP compression is unavailable.');
+      return false;
+    }
+    // Resolve the animation chains of the used textures at export time,
+    // reading wal headers directly rather than trusting the lazy cache.
+    const animNext = new Map<string, string>();
+    const used = this.texturesInUse();
+    for (const name of used) {
+      const hit = this.vfs.find(`textures/${name}.wal`);
+      if (!hit) {
+        continue;
+      }
+      try {
+        const header = readWalHeader(new Uint8Array(await hit.read()));
+        if (header.animname && header.animname !== name) {
+          animNext.set(name, header.animname);
+        }
+      } catch {
+        // unreadable wal: no chain
+      }
+    }
+    let sky: string | null = null;
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      const cls = node.props.find(([k]) => k === 'classname')?.[1];
+      if (cls === 'worldspawn') {
+        sky = node.props.find(([k]) => k === 'sky')?.[1]?.trim() || null;
+        break;
+      }
+    }
+    const noises: string[] = [];
+    for (const node of this.document.nodes.values()) {
+      if (node.kind !== 'entity') {
+        continue;
+      }
+      const cls = node.props.find(([k]) => k === 'classname')?.[1];
+      if (cls !== 'target_speaker') {
+        continue;
+      }
+      const noise = node.props.find(([k]) => k === 'noise')?.[1];
+      if (noise) {
+        noises.push(noise);
+      }
+    }
+    const bspPath =
+      options.includeBsp && this.lastCompiledBsp ? `maps/${this.lastCompiledBsp.name}` : null;
+    const paths = collectResourcePaths({
+      textures: used,
+      animNext,
+      sky,
+      noises,
+      bspPath,
+    });
+
+    const entries: { path: string; data: Uint8Array }[] = [];
+    const skipped: string[] = [];
+    const missing: string[] = [];
+    for (const path of paths) {
+      if (bspPath && path === bspPath) {
+        entries.push({ path, data: this.lastCompiledBsp!.bytes });
+        continue;
+      }
+      const hit = this.vfs.find(path);
+      if (!hit) {
+        missing.push(path);
+        continue;
+      }
+      const owner = this.gameSources.find((src) => src.id === hit.source.layer);
+      if (!options.includeStock && owner && isStockSource(owner)) {
+        skipped.push(path);
+        continue;
+      }
+      entries.push({ path, data: new Uint8Array(await hit.read()) });
+    }
+    if (entries.length === 0) {
+      this.log('warning', 'Nothing to export: no custom resources resolved.');
+      return false;
+    }
+    const zip = await writeZip(entries, this.deflate);
+    const mapBase = (this.map ?? 'map').replace(/\.(map|bsp|qle|joole\.json)$/i, '');
+    const fileName = `${mapBase}-resources.zip`;
+    const saved = this.saveBinaryFile ? await this.saveBinaryFile(fileName, zip) : false;
+    if (!saved) {
+      return false;
+    }
+    this.log(
+      'ok',
+      `Exported ${plural(entries.length, 'resource')} to ${fileName}` +
+        (skipped.length > 0 ? `, skipped ${skipped.length} stock` : '') +
+        (missing.length > 0 ? `, ${missing.length} missing` : '') +
+        '.',
+    );
+    for (const path of missing) {
+      this.log('warning', `Missing resource: ${path}`);
+    }
+    return true;
+  }
+
   async loadTexture(name: string): Promise<ConvertedTexture | null> {
     if (!this.vfs || !this.palette) {
       return null;
@@ -2204,9 +2792,10 @@ export class EditorApp {
     }
     const source =
       hit.source.kind === 'pack'
-        ? `${hit.source.gameDir}/${hit.source.packFile}`
-        : `${hit.source.gameDir}/loose`;
-    const key = `${source}:${path}:${hit.size}`;
+        ? `${hit.source.layer}/${hit.source.packFile}`
+        : `${hit.source.layer}/loose`;
+    const salt = this.sourceSalts.get(hit.source.layer) ?? '';
+    const key = `${source}:${salt}:${path}:${hit.size}`;
     const cached = await this.textureCache?.get(key);
     if (cached) {
       this.textureDims.set(name, [cached.width, cached.height]);

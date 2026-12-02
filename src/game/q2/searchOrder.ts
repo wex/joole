@@ -1,18 +1,15 @@
 /**
- * The package search order as a pure function, after q2pro's add_game_dir
- * and pakcmp (ext/q2pro/src/common/files.c, verified on 24.11.2026).
+ * The package ordering inside one game directory as a pure function, after
+ * q2pro's pakcmp (ext/q2pro/src/common/files.c, verified on 24.11.2026).
  *
  * Packages whose name starts with "pak" (case-insensitive) sort first in
  * numerical order of the digits after "pak", the rest in case-insensitive
  * alphabetical order. The lookup runs in reverse, so the package sorted
- * last is searched first. Mod entries come before baseq2 entries, and
- * within one game directory the packages come before the loose files.
+ * last is searched first, and the loose files of the directory come after
+ * all its packages. The ordering of whole directories against each other
+ * is the source list's business in the app layer (T4.2): q2pro's mod-before-
+ * baseq2 composition is just one possible list order.
  */
-
-export type GameDirKind = 'mod' | 'baseq2';
-
-export type SearchEntry =
-  { kind: 'pack'; gameDir: GameDirKind; file: string } | { kind: 'dir'; gameDir: GameDirKind };
 
 function startsWithPak(name: string): boolean {
   return name.slice(0, 3).toLowerCase() === 'pak';
@@ -62,33 +59,18 @@ function isPackFile(name: string): boolean {
   return lower.endsWith('.pak') || lower.endsWith('.pkz');
 }
 
-export interface SearchOrderInput {
-  /** File names in the baseq2 directory. */
-  baseFiles: string[];
-  /** File names in the mod directory, or null when no mod is in use. */
-  modFiles?: string[] | null;
-}
+export type DirectoryOrderEntry = { kind: 'pack'; file: string } | { kind: 'dir' };
 
 /**
- * The ordered search path, first searched first. The file names are the
- * directory's entries, from which the pack files are picked; everything
- * else is loose content found through the directory entry.
+ * The ordered search entries of one game directory, first searched first:
+ * the packages in reverse pakcmp order, then the loose files.
  */
-export function searchOrder(input: SearchOrderInput): SearchEntry[] {
-  const result: SearchEntry[] = [];
-  const dirs: { gameDir: GameDirKind; files: string[] }[] = [];
-  if (input.modFiles) {
-    dirs.push({ gameDir: 'mod', files: input.modFiles });
+export function directoryOrder(files: readonly string[]): DirectoryOrderEntry[] {
+  const packs = files.filter(isPackFile).sort(pakcmp);
+  const result: DirectoryOrderEntry[] = [];
+  for (let i = packs.length - 1; i >= 0; i--) {
+    result.push({ kind: 'pack', file: packs[i]! });
   }
-  dirs.push({ gameDir: 'baseq2', files: input.baseFiles });
-
-  for (const { gameDir, files } of dirs) {
-    const packs = files.filter(isPackFile).sort(pakcmp);
-    // the lookup runs in reverse order: the package sorted last goes first
-    for (let i = packs.length - 1; i >= 0; i--) {
-      result.push({ kind: 'pack', gameDir, file: packs[i]! });
-    }
-    result.push({ kind: 'dir', gameDir });
-  }
+  result.push({ kind: 'dir' });
   return result;
 }
