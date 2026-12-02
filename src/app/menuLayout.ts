@@ -21,7 +21,7 @@ export const MENUS: readonly MenuSpec[] = [
     groups: [
       ['new-map', 'close-map', 'open-map'],
       ['save', 'save-as', 'export-map', 'export-resources'],
-      ['game-data'],
+      ['game-data', 'import-textures'],
       ['settings'],
     ],
   },

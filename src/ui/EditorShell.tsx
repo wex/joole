@@ -45,6 +45,7 @@ import { SaveAsDialog } from './SaveAsDialog';
 import { GeneratorDialog, GENERATOR_DEFINITIONS } from './GeneratorDialog';
 import type { GeneratorDefinition } from '../app/generators';
 import { SettingsWindow } from './SettingsWindow';
+import { ImportTexturesWindow } from './ImportTexturesWindow';
 import { parseWindowRect, type WindowRect } from '@app/windowGeometry';
 import { ToolHint } from './ToolHint';
 import {
@@ -261,6 +262,7 @@ export function EditorShell(props: EditorShellProps) {
   const [thumbSize, setThumbSize] = createSignal(initialSettings?.thumbSize ?? 64);
   // The dialog settings (T1.15).
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [importTexturesOpen, setImportTexturesOpen] = createSignal(false);
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
@@ -376,8 +378,8 @@ export function EditorShell(props: EditorShellProps) {
   // because geometry writes are one-way.
   let windowRects: Record<string, WindowRect> = { ...initialSettings?.windows };
   const settingsWindowGeometry = () => parseWindowRect(initialSettings?.windows?.['settings']);
-  const saveWindowGeometry = (rect: WindowRect) => {
-    windowRects = { ...windowRects, settings: rect };
+  const saveWindowGeometry = (id: string, rect: WindowRect) => {
+    windowRects = { ...windowRects, [id]: rect };
     applySettingsChange({ windows: windowRects });
   };
 
@@ -1530,6 +1532,9 @@ export function EditorShell(props: EditorShellProps) {
       'game-data': () => {
         setGameDataOpen(true);
       },
+      'import-textures': () => {
+        setImportTexturesOpen(true);
+      },
       settings: () => {
         setSettingsOpen(true);
       },
@@ -2433,6 +2438,8 @@ export function EditorShell(props: EditorShellProps) {
         return canRedo();
       case 'leak':
         return app.leakPath !== null;
+      case 'game-data':
+        return app.gameOpen;
       default:
         return true;
     }
@@ -3224,10 +3231,22 @@ export function EditorShell(props: EditorShellProps) {
           currentLayoutSnapshot={currentLayoutSnapshot}
           defaultLayoutSnapshot={DEFAULT_LAYOUT_SNAPSHOT}
           geometry={settingsWindowGeometry()}
-          onGeometry={saveWindowGeometry}
+          onGeometry={(rect) => saveWindowGeometry('settings', rect)}
           onChange={applySettingsChange}
           onResetColors={() => applySettingsChange({ colors: { dark: {}, light: {} } })}
           onClose={() => setSettingsOpen(false)}
+        />
+      </Show>
+      <Show when={importTexturesOpen()}>
+        <ImportTexturesWindow
+          geometry={parseWindowRect(initialSettings?.windows?.['import-textures'])}
+          onGeometry={(rect) => saveWindowGeometry('import-textures', rect)}
+          palette={app.paletteBytes ?? new Uint8Array(768)}
+          existingIn={(directory) => app.textureNamesIn(directory)}
+          quantise={(input) => app.quantiseImportedTexture(input)}
+          store={(files) => app.storeImportedTextures(files)}
+          log={(kind, message) => app.log(kind, message)}
+          onClose={() => setImportTexturesOpen(false)}
         />
       </Show>
       <Show when={unsavedAction()}>

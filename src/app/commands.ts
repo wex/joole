@@ -26,7 +26,7 @@ export interface CommandSpec {
   /** Not in a menu: reachable from the palette, its key binding or a dedicated control. */
   readonly paletteOnly?: boolean;
   /** When the command is enabled; the shell evaluates the predicate (T6.3). */
-  readonly enabledWhen?: 'selection' | 'undo' | 'redo' | 'leak';
+  readonly enabledWhen?: 'selection' | 'undo' | 'redo' | 'leak' | 'game-data';
 }
 
 /**
@@ -100,6 +100,12 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'export-map', title: 'Export .map…', category: 'file' },
   { id: 'export-resources', title: 'Export Resources…', category: 'file' },
   { id: 'game-data', title: 'Game Data…', category: 'file' },
+  {
+    id: 'import-textures',
+    title: 'Import Textures…',
+    category: 'file',
+    enabledWhen: 'game-data',
+  },
   { id: 'settings', title: 'Settings…', category: 'file', defaultKey: 'ctrl+,' },
   // Edit
   { id: 'undo', title: 'Undo', category: 'edit', defaultKey: 'ctrl+z', enabledWhen: 'undo' },

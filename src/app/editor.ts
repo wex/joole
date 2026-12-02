@@ -1539,7 +1539,12 @@ export class EditorApp {
     const loose = new Map(source?.loose ?? []);
     for (const file of files) {
       const copy = file.wal.slice(0);
-      loose.set(file.path, {
+      // The loose keys are relative to the mount point: the vfs prepends
+      // textures/ itself (sourceVfsInputs).
+      const key = file.path.startsWith('textures/')
+        ? file.path.slice('textures/'.length)
+        : file.path;
+      loose.set(key, {
         size: copy.byteLength,
         read: (offset: number, length: number) =>
           Promise.resolve(new Uint8Array(copy, offset, length)),
@@ -1564,6 +1569,28 @@ export class EditorApp {
     this.cacheSourceSilent?.(this.gameSources.find((s) => s.id === IMPORTED_ID)!);
     await this.rebuildGameData();
     this.log('ok', `Imported ${plural(files.length, 'texture')} into Imported textures.`);
+  }
+
+  /**
+   * Quantises one image to a .wal through the texture worker (T6.17).
+   * The palette copy is made here so the transferable stays inside the
+   * app layer.
+   */
+  async quantiseImportedTexture(input: {
+    rgba: ArrayBuffer;
+    width: number;
+    height: number;
+    name: string;
+    dither?: boolean;
+    flags?: number;
+    contents?: number;
+    value?: number;
+  }): Promise<ArrayBuffer> {
+    if (!this.palette || !this.textureClient.importTexture) {
+      throw new Error('texture import needs open game data');
+    }
+    const palette = this.palette.slice().buffer as ArrayBuffer;
+    return this.textureClient.importTexture({ ...input, palette });
   }
 
   /** Whether a texture name already exists anywhere in the vfs. */

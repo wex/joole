@@ -541,6 +541,19 @@ The point order of faces is corrected so face normals continue to point outward.
 
 ## Textures and surface properties
 
+### Importing custom textures
+
+**File → Import Textures…** converts PNG, PCX and TGA images into `.wal` textures the editor, the compile and Export Resources use like any other custom texture. The command needs open game data, because quantising uses the game's palette.
+
+The window lists every picked image with a thumbnail and the texture it becomes. The options:
+
+- **Directory** — the texture directory inside `textures/` (for example `e1u1`);
+- **Resize** — what to do when the image size is not a multiple of 16: **Pad** repeats the edge pixels, **Crop** cuts the bottom and right, **Stretch** resamples;
+- **Dither** — Floyd–Steinberg dithering of the quantisation;
+- **Flags**, **Contents** and **Value** — the surface attributes written into the `.wal` header.
+
+The textures land in the browser-owned **Imported textures** game-data source, which sits at the top of the source list and is stored in browser storage, so they survive restarts without touching the game data. A name that already exists is replaced. Malformed images are reported in place and skipped.
+
 ### Texture browser
 
 ![The texture browser](images/texture-browser.png)

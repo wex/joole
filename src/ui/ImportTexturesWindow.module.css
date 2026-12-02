@@ -1,0 +1,60 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  height: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+}
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.row label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.row input[type='number'] {
+  width: 64px;
+}
+.hidden {
+  display: none;
+}
+.pick {
+  border: 1px solid var(--edge, #555);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.list {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--edge, #555);
+  min-height: 80px;
+}
+.entry {
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+  border-bottom: 1px solid var(--edge, #555);
+}
+.thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #111;
+}
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.error {
+  color: var(--error, #e08080);
+}
