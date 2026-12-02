@@ -2948,6 +2948,23 @@ export class EditorApp {
   /** The portal polygons of the last compile, drawn when toggled on (T5.46). */
   portalPolygons: readonly (readonly [number, number, number][])[] = [];
   portalsVisible = false;
+  /** The measure tool's two world points, null while measuring is off (T5.50). */
+  measurePoints:
+    readonly [readonly [number, number, number], readonly [number, number, number]] | null = null;
+  /** Sets the measure endpoints and reports the distance in units (T5.50). */
+  measure(a: readonly [number, number, number], b: readonly [number, number, number]): number {
+    this.measurePoints = [a, b];
+    this.emit({ type: 'document' });
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    this.log('info', `Measure: ${d.toFixed(1)} units (${Math.round(d / 8)} units in eighths).`);
+    return d;
+  }
+  /** Clears the measure overlay (T5.50). */
+  clearMeasure(): void {
+    this.measurePoints = null;
+    this.emit({ type: 'document' });
+  }
+
   /** The current map problems for the Problems tab (T5.47). */
   mapProblems(): MapProblem[] {
     const doc = this.bus.document;

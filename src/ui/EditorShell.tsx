@@ -1714,6 +1714,10 @@ export function EditorShell(props: EditorShellProps) {
           syncDisplayFilter();
           return;
         }
+        case 'clear-measure': {
+          app.clearMeasure();
+          return;
+        }
         case 'toggle-portals': {
           app.togglePortals();
           return;
