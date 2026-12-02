@@ -744,8 +744,7 @@ app.subscribe((event) => {
     } else {
       renderer.setLeakPath([]);
     }
-    const portalSegments: [import('@core/types/index').Vec3, import('@core/types/index').Vec3][] =
-      [];
+    const portalSegments: [Vec3, Vec3][] = [];
     if (app.portalsVisible) {
       for (const polygon of app.portalPolygons) {
         for (let i = 0; i < polygon.length; i++) {

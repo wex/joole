@@ -70,8 +70,8 @@ export function PrefabPreview(props: {
     const list = edges();
     if (list.length === 0) return;
     // Centre the model and scale it to fit.
-    let min: Vec3 = [Infinity, Infinity, Infinity];
-    let max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    const min: Vec3 = [Infinity, Infinity, Infinity];
+    const max: Vec3 = [-Infinity, -Infinity, -Infinity];
     for (const { a, b } of list) {
       for (const p of [a, b]) {
         for (let i = 0; i < 3; i++) {
