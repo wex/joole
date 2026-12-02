@@ -27,6 +27,12 @@ import {
 import q2defText from '../game/q2/q2.def?raw';
 import { addRecentFile, removeRecentFile } from './recentFiles';
 import { noDisplayFilter, type DisplayFilter } from './displayFilter';
+import {
+  isSnippetText,
+  offsetSnippetText,
+  selectionToSnippetText,
+  snippetToPastePatch,
+} from './snippet';
 import { layerState, parseLayers, type LayerRow } from './layers';
 import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
@@ -840,23 +846,14 @@ export class EditorApp {
    * drag-copy). Brushes copy today; entities and groups arrive with T5.37.
    */
   copyNodeTo(id: string, parentId: string): boolean {
-    const source = this.document.nodes.get(id);
-    if (source?.kind !== 'brush') return false;
+    // T5.37: any node kind copies through the subtree snippet machinery.
     const parent = this.document.nodes.get(parentId);
     if (!parent || parent.kind === 'brush') return false;
-    const copyId = createId();
-    this.executeCommand({
-      label: 'Copy node',
-      run: () =>
-        addNodePatch(this.document, parentId, {
-          ...source,
-          id: copyId,
-          faces: source.faces.map((face) => ({
-            ...face,
-            points: face.points.map((point) => [...point] as Vec3) as Face['points'],
-          })),
-        }),
-    });
+    const text = selectionToSnippetText(this.document, new Set([id]));
+    if (!text) return false;
+    const pasted = snippetToPastePatch(this.document, text, parentId);
+    if (!pasted.patch) return false;
+    this.executeCommand({ label: 'Copy node', run: () => pasted.patch! });
     return true;
   }
 
@@ -2443,6 +2440,13 @@ export class EditorApp {
   }
 
   copySelectionText(): string | null {
+    // T5.37/D3: entities and groups copy as JSON subtrees with all their
+    // attributes; pure brush selections keep the interoperable .map text.
+    const hasContainers = [...this.selection].some((id) => {
+      const node = this.document.nodes.get(id);
+      return node?.kind === 'entity' || node?.kind === 'group';
+    });
+    if (hasContainers) return selectionToSnippetText(this.document, this.selection);
     return selectionToMapText(this.document, this.selection);
   }
 
@@ -2488,7 +2492,9 @@ export class EditorApp {
 
   pasteMapText(text: string, offset: [number, number, number] = [0, 0, 0]): boolean {
     try {
-      const pasted = mapTextToPastePatch(this.document, text, offset);
+      const pasted = isSnippetText(text)
+        ? snippetToPastePatch(this.document, offsetSnippetText(text, offset))
+        : mapTextToPastePatch(this.document, text, offset);
       if (!pasted.patch) return false;
       this.executeCommand({ label: 'Paste selection', run: () => pasted.patch! });
       this.setSelection(pasted.ids);
@@ -2560,7 +2566,9 @@ export class EditorApp {
       return false;
     }
     try {
-      const pasted = mapTextToPastePatch(this.document, text, offset, this.insertionParent);
+      const pasted = isSnippetText(text)
+        ? snippetToPastePatch(this.document, offsetSnippetText(text, offset), this.insertionParent)
+        : mapTextToPastePatch(this.document, text, offset, this.insertionParent);
       if (!pasted.patch) return false;
       this.executeCommand({ label: `Insert prefab ${name}`, run: () => pasted.patch! });
       this.setSelection(pasted.ids);
