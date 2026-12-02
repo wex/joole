@@ -214,7 +214,7 @@ The **File** menu is documented in [Files, saving and autosave](#files-saving-an
 
 The **Edit** menu contains the brush and texture operations that do not have dedicated tool modes:
 
-- **CSG Subtract**
+- **CSG Subtract** — inside a group scope only the scope's brushes are cut; outside a scope the whole map is eligible as before.
 - **CSG Intersect**
 - **Hollow Inward**
 - **Hollow Outward**

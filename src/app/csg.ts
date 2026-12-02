@@ -45,13 +45,16 @@ function emptyPatch(): Patch {
 export function subtractSelectionPatch(
   doc: Readonly<MapDocument>,
   selection: ReadonlySet<Id>,
+  /** T5.19: inside a scope only its brushes are targets; unset means the whole map. */
+  targetFilter?: (id: Id) => boolean,
 ): CsgSubtractResult | null {
   const cutters = [...selection]
     .map((id) => doc.nodes.get(id))
     .filter((node): node is BrushNode => node?.kind === 'brush');
   if (cutters.length === 0) return null;
   const targets = [...doc.nodes.values()].filter(
-    (node): node is BrushNode => node.kind === 'brush' && !selection.has(node.id),
+    (node): node is BrushNode =>
+      node.kind === 'brush' && !selection.has(node.id) && (targetFilter?.(node.id) ?? true),
   );
 
   let patch: Patch | null = null;

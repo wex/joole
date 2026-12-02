@@ -1636,7 +1636,13 @@ export class EditorApp {
   }
 
   csgSubtract(): boolean {
-    const result = subtractSelectionPatch(this.document, this.selection);
+    // T5.19: inside a scope the subtraction touches only the scope's brushes;
+    // outside a scope the behaviour is unchanged.
+    const result = subtractSelectionPatch(
+      this.document,
+      this.selection,
+      this.scopeId ? (id) => this.inScope(id) : undefined,
+    );
     if (!result) {
       this.log('warning', 'CSG Subtract needs a selected cutter overlapping another brush.');
       return false;

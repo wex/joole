@@ -129,3 +129,23 @@ describe('clipSelectionPatch', () => {
     expect(volume).toBeCloseTo(64 ** 3, 4);
   });
 });
+
+describe('CSG Subtract scoping (T5.19)', () => {
+  it('a target filter leaves out-of-scope brushes alone', () => {
+    let doc = createEmptyDocument();
+    const cutter = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'cutter' };
+    // fully contained in the cutter — subtracting removes it outright
+    const inside = { ...makeBox([8, 8, 8], [56, 56, 56]), id: 'inside' };
+    // overlaps the cutter but the filter leaves it out — it must survive
+    const outside = { ...makeBox([32, 32, 32], [96, 96, 96]), id: 'outside' };
+    for (const b of [cutter, inside, outside]) {
+      doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, b));
+    }
+    const result = subtractSelectionPatch(doc, new Set(['cutter']), (id) => id === 'inside');
+    expect(result).not.toBeNull();
+    expect(result!.targets).toBe(1);
+    const working = applyPatch(doc, result!.patch);
+    expect(working.nodes.has('inside')).toBe(false);
+    expect(working.nodes.get('outside')).toBe(outside);
+  });
+});
