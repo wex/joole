@@ -128,14 +128,14 @@ Each package lists the `TODO.md` items it closes. Sizes are relative: **S** fits
 
 ### Milestone B — views and navigation
 
-| WP    | Size | Contents                                                                                                                                                                                    | Depends on |
-| ----- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| T5.7  | S    | **3D render style.** Expose the renderer's existing `setMode3d` (`wireframe`, `flat`, `textured`) as commands, a 3D-view title control and a persisted setting.                             | T5.1       |
-| T5.8  | S    | **Focus Origin — DONE.** Centre all views on the origin, or on the scope's bounds when inside a scope. Reuses the frame-selection camera code.                                              | T5.1       |
-| T5.9  | S    | **Keyboard view control — DONE.** Zoom in/out commands and arrow-key scrolling for the view under the pointer when nothing is selected, per D2.                                             | T5.1       |
-| T5.10 | S    | **Fly and orbit options — DONE.** Invert mouse; a crosshair at the 3D edit focus (the orbit centre).                                                                                        | T5.1       |
-| T5.11 | S    | **View info options.** Brush-info and coordinate-info toggles for the view title bars; real vs scope-relative coordinate display. Display only — stored coordinates stay world coordinates. | T5.1       |
-| T5.12 | M    | **Camera bookmarks.** Named 3D camera positions stored in the project file (editor data, not exported to `.map`); add, go to, rename, delete.                                               | T5.5       |
+| WP    | Size | Contents                                                                                                                                                                                           | Depends on |
+| ----- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| T5.7  | S    | **3D render style.** Expose the renderer's existing `setMode3d` (`wireframe`, `flat`, `textured`) as commands, a 3D-view title control and a persisted setting.                                    | T5.1       |
+| T5.8  | S    | **Focus Origin — DONE.** Centre all views on the origin, or on the scope's bounds when inside a scope. Reuses the frame-selection camera code.                                                     | T5.1       |
+| T5.9  | S    | **Keyboard view control — DONE.** Zoom in/out commands and arrow-key scrolling for the view under the pointer when nothing is selected, per D2.                                                    | T5.1       |
+| T5.10 | S    | **Fly and orbit options — DONE.** Invert mouse; a crosshair at the 3D edit focus (the orbit centre).                                                                                               | T5.1       |
+| T5.11 | S    | **View info options — DONE.** Brush-info and coordinate-info toggles for the view title bars; real vs scope-relative coordinate display. Display only — stored coordinates stay world coordinates. | T5.1       |
+| T5.12 | M    | **Camera bookmarks.** Named 3D camera positions stored in the project file (editor data, not exported to `.map`); add, go to, rename, delete.                                                      | T5.5       |
 
 **Tests:** camera-math unit tests for focus and scrolling; settings round trip for the new options; screenshot baselines for the three render styles (the harness already takes a mode parameter).
 

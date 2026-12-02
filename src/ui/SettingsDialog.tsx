@@ -31,6 +31,9 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly showCoordinates: boolean;
+  readonly showBrushInfo: boolean;
+  readonly scopeRelativeCoords: boolean;
   readonly invertMouse: boolean;
   readonly orbitCrosshair: boolean;
   readonly undoLevels: number;
@@ -683,6 +686,34 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>View coordinates</span>
+              <input
+                type="checkbox"
+                checked={props.values.showCoordinates}
+                onChange={(event) =>
+                  props.onChange({ showCoordinates: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Brush info in titles</span>
+              <input
+                type="checkbox"
+                checked={props.values.showBrushInfo}
+                onChange={(event) => props.onChange({ showBrushInfo: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Scope-relative coordinates</span>
+              <input
+                type="checkbox"
+                checked={props.values.scopeRelativeCoords}
+                onChange={(event) =>
+                  props.onChange({ scopeRelativeCoords: event.currentTarget.checked })
+                }
               />
             </label>
             <label class={styles.row}>

@@ -68,6 +68,9 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly showCoordinates?: boolean;
+    readonly showBrushInfo?: boolean;
+    readonly scopeRelativeCoords?: boolean;
     readonly invertMouse?: boolean;
     readonly orbitCrosshair?: boolean;
     readonly renderStyle?: 'wireframe' | 'flat' | 'textured';
@@ -288,6 +291,13 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [showCoordinates, setShowCoordinates] = createSignal(
+    initialSettings?.showCoordinates ?? true,
+  );
+  const [showBrushInfo, setShowBrushInfo] = createSignal(initialSettings?.showBrushInfo ?? true);
+  const [scopeRelativeCoords, setScopeRelativeCoords] = createSignal(
+    initialSettings?.scopeRelativeCoords ?? false,
+  );
   const [invertMouse, setInvertMouse] = createSignal(initialSettings?.invertMouse ?? false);
   const [orbitCrosshair, setOrbitCrosshair] = createSignal(
     initialSettings?.orbitCrosshair ?? false,
@@ -422,6 +432,11 @@ export function EditorShell(props: EditorShellProps) {
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
     }
+    if (typeof partial['showCoordinates'] === 'boolean')
+      setShowCoordinates(partial['showCoordinates']);
+    if (typeof partial['showBrushInfo'] === 'boolean') setShowBrushInfo(partial['showBrushInfo']);
+    if (typeof partial['scopeRelativeCoords'] === 'boolean')
+      setScopeRelativeCoords(partial['scopeRelativeCoords']);
     if (typeof partial['invertMouse'] === 'boolean') setInvertMouse(partial['invertMouse']);
     if (typeof partial['orbitCrosshair'] === 'boolean') {
       setOrbitCrosshair(partial['orbitCrosshair']);
@@ -816,8 +831,21 @@ export function EditorShell(props: EditorShellProps) {
         const camera = orthoCamera(hit.view);
         if (camera) {
           const coords = orthoCoordinates(camera, hit.point, hit.size, hit.ratio);
+          // T5.11: scope-relative display subtracts the scope bounds minimum;
+          // stored coordinates stay world coordinates.
+          const off = [0, 0, 0] as [number, number, number];
+          if (scopeRelativeCoords() && app.scope) {
+            const box = app.scopeBounds();
+            if (box) {
+              off[0] = box.min[0]!;
+              off[1] = box.min[1]!;
+              off[2] = box.min[2]!;
+            }
+          }
+          const axes = VIEW_AXES[hit.view];
+          const ai = axes === 'xy' ? [0, 1] : axes === 'xz' ? [0, 2] : [1, 2];
           next[hit.view] =
-            `${coords.labels[0]}, ${coords.labels[1]}: ${Math.round(coords.values[0]!)}, ${Math.round(coords.values[1]!)}`;
+            `${coords.labels[0]}, ${coords.labels[1]}: ${Math.round(coords.values[0]! - off[ai[0]!]!)}, ${Math.round(coords.values[1]! - off[ai[1]!]!)}`;
         }
       }
       setCoordinates(next);
@@ -2122,18 +2150,24 @@ export function EditorShell(props: EditorShellProps) {
                   >
                     <span>
                       {viewLabels[view]}
-                      {viewDepths()[view] !== undefined ? ` · depth ${viewDepths()[view]}` : ''}
+                      {showBrushInfo() && viewDepths()[view] !== undefined
+                        ? ` · depth ${viewDepths()[view]}`
+                        : ''}
                     </span>
                     <Show when={groupPick()}>
                       <span class={styles.groupChip} data-testid="group-pick-chip">
                         Group
                       </span>
                     </Show>
-                    <span class={styles.coordinates}>
-                      {measure() && view === activeView()
-                        ? `${Math.round(measure()!.max[0]! - measure()!.min[0]!)} × ${Math.round(measure()!.max[1]! - measure()!.min[1]!)} × ${Math.round(measure()!.max[2]! - measure()!.min[2]!)}`
-                        : coordinates()[view]}
-                    </span>
+                    <Show when={showCoordinates() || (measure() && showBrushInfo())}>
+                      <span class={styles.coordinates}>
+                        {measure() && view === activeView() && showBrushInfo()
+                          ? `${Math.round(measure()!.max[0]! - measure()!.min[0]!)} × ${Math.round(measure()!.max[1]! - measure()!.min[1]!)} × ${Math.round(measure()!.max[2]! - measure()!.min[2]!)}`
+                          : showCoordinates()
+                            ? coordinates()[view]
+                            : ''}
+                      </span>
+                    </Show>
                     <Show when={view === '3d'}>
                       <button
                         type="button"
@@ -2470,6 +2504,9 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            showCoordinates: showCoordinates(),
+            showBrushInfo: showBrushInfo(),
+            scopeRelativeCoords: scopeRelativeCoords(),
             invertMouse: invertMouse(),
             orbitCrosshair: orbitCrosshair(),
             undoLevels: undoLevels(),

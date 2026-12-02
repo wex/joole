@@ -71,6 +71,12 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Coordinate readout in the view titles (T5.11). */
+  readonly showCoordinates: boolean;
+  /** Brush info — depth slab and measure readout — in the view titles (T5.11). */
+  readonly showBrushInfo: boolean;
+  /** Show coordinates relative to the scope's bounds minimum (T5.11). */
+  readonly scopeRelativeCoords: boolean;
   /** Invert the mouse Y axis in fly look and orbit drags (T5.10). */
   readonly invertMouse: boolean;
   /** Crosshair at the 3D orbit pivot (T5.10). */
@@ -116,6 +122,9 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  showCoordinates: true,
+  showBrushInfo: true,
+  scopeRelativeCoords: false,
   invertMouse: false,
   orbitCrosshair: false,
   renderStyle: 'textured',
@@ -134,6 +143,9 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  showCoordinates: (value) => typeof value === 'boolean',
+  showBrushInfo: (value) => typeof value === 'boolean',
+  scopeRelativeCoords: (value) => typeof value === 'boolean',
   invertMouse: (value) => typeof value === 'boolean',
   orbitCrosshair: (value) => typeof value === 'boolean',
   renderStyle: (value) => value === 'wireframe' || value === 'flat' || value === 'textured',
