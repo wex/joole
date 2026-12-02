@@ -176,6 +176,8 @@ export class Renderer {
   private toolFaces: ToolFaceMode = 'dim';
   private maximized: ViewId | null = null;
   private gridSize = 8;
+  private gridVisible = true;
+  private gridMajorEvery = 8;
   private frameRequest: number | null = null;
   private frames = 0;
   private idleWaiters: (() => void)[] = [];
@@ -427,6 +429,14 @@ export class Renderer {
   }
 
   /** The grid size of the 2D views in units: a power of two from 1 to 256. */
+  /** Grid display options (T5.15): lines on/off and a thick line every N lines. */
+  setGridOptions(visible: boolean, majorEvery: number): void {
+    if (this.gridVisible === visible && this.gridMajorEvery === majorEvery) return;
+    this.gridVisible = visible;
+    this.gridMajorEvery = Math.max(1, majorEvery);
+    this.invalidate();
+  }
+
   setGridSize(size: number): void {
     this.gridSize = size;
     this.invalidate();
@@ -558,7 +568,7 @@ export class Renderer {
       const camera = this.cameras.get(view)!;
       const vp = viewProjection(camera, w, h);
       if (camera.kind === 'ortho') {
-        this.drawGrid(camera, x, y, w, h);
+        if (this.gridVisible) this.drawGrid(camera, x, y, w, h);
         this.drawLines(vp, w, h, false);
         this.drawFaceLines(vp, w, h);
         this.drawHandles(vp, w, h);
@@ -586,7 +596,7 @@ export class Renderer {
     );
     gl.uniform1f(u.uUnitsPerPixel, unitsPerPixel);
     gl.uniform1f(u.uGridSize, grid);
-    gl.uniform1f(u.uMajorA, grid * 8);
+    gl.uniform1f(u.uMajorA, grid * this.gridMajorEvery);
     gl.uniform1f(u.uMajorB, grid < 64 ? 64 : grid * 8);
     gl.uniform4fv(u.uBackground, this.colors['vp-bg']);
     gl.uniform4fv(u.uMinorColor, this.colors['vp-grid-minor']);

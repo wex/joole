@@ -71,6 +71,10 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Grid lines on/off (T5.15). */
+  readonly gridVisible: boolean;
+  /** A thick grid line every N lines (T5.15). */
+  readonly gridMajorEvery: number;
   /** Snap step; zero follows the display grid (T5.14). */
   readonly snapSize: number;
   /** Grid snapping on/off; Alt suppresses it per drag either way (T5.13). */
@@ -126,6 +130,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  gridVisible: true,
+  gridMajorEvery: 8,
   snapSize: 0,
   snapEnabled: true,
   showCoordinates: true,
@@ -149,6 +155,9 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  gridVisible: (value) => typeof value === 'boolean',
+  gridMajorEvery: (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 64,
   snapSize: (value) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 256,
   snapEnabled: (value) => typeof value === 'boolean',

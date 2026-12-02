@@ -68,6 +68,8 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly gridVisible?: boolean;
+    readonly gridMajorEvery?: number;
     readonly snapSize?: number;
     readonly snapEnabled?: boolean;
     readonly showCoordinates?: boolean;
@@ -293,6 +295,8 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [gridVisible, setGridVisible] = createSignal(initialSettings?.gridVisible ?? true);
+  const [gridMajorEvery, setGridMajorEvery] = createSignal(initialSettings?.gridMajorEvery ?? 8);
   const [snapSize, setSnapSize] = createSignal(initialSettings?.snapSize ?? 0);
   const [snapEnabled, setSnapEnabled] = createSignal(initialSettings?.snapEnabled ?? true);
   const [showCoordinates, setShowCoordinates] = createSignal(
@@ -2618,6 +2622,8 @@ export function EditorShell(props: EditorShellProps) {
             wheelStep: wheelStep(),
             hollowThickness: hollowThickness(),
             rotationSnap: rotationSnap(),
+            gridVisible: gridVisible(),
+            gridMajorEvery: gridMajorEvery(),
             snapSize: snapSize(),
             snapEnabled: snapEnabled(),
             showCoordinates: showCoordinates(),

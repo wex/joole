@@ -31,6 +31,8 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly gridVisible: boolean;
+  readonly gridMajorEvery: number;
   readonly snapSize: number;
   readonly snapEnabled: boolean;
   readonly showCoordinates: boolean;
@@ -687,6 +689,30 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onChange={(event) => {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Grid lines</span>
+              <input
+                type="checkbox"
+                data-testid="settings-grid-visible"
+                checked={props.values.gridVisible}
+                onChange={(event) => props.onChange({ gridVisible: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Thick line every</span>
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={props.values.gridMajorEvery}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (Number.isInteger(value) && value >= 1 && value <= 64)
+                    props.onChange({ gridMajorEvery: value });
                 }}
               />
             </label>
