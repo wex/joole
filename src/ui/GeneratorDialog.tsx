@@ -1,4 +1,4 @@
-import { createSignal, For, type Element } from 'solid-js';
+import { createSignal, For, untrack, type Element } from 'solid-js';
 import {
   GENERATOR_DEFINITIONS,
   type GeneratorDefinition,
@@ -16,52 +16,57 @@ export interface GeneratorDialogProps {
 
 /** The parametric generator dialog (T5.50): numeric fields driven by the generator definition. */
 export function GeneratorDialog(props: GeneratorDialogProps): Element {
-  const initial: Record<string, number> = {};
-  for (const field of props.definition.fields) initial[field.key] = field.default;
+  // The definition never changes while the dialog is open: capture it once,
+  // because reading it reactively races the close that nulls the parent signal.
+  const definition = untrack(() => props.definition);
+  const initial = untrack(() => {
+    const values: Record<string, number> = {};
+    for (const field of definition.fields) values[field.key] = field.default;
+    return values;
+  });
   const [values, setValues] = createSignal(initial);
 
   const generate = () => {
-    props.onGenerate(props.definition.kind, values());
+    props.onGenerate(definition.kind, values());
     props.onClose();
   };
 
   return (
-    <Dialog title={props.definition.title} onClose={props.onClose} testId="generator-dialog">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          generate();
-        }}
-      >
-        <For each={props.definition.fields}>
-          {(field) => (
-            <label class={styles.label}>
-              <span>{field.label}</span>
-              <input
-                type="number"
-                min={field.min}
-                max={field.max}
-                step={field.step}
-                value={values()[field.key]}
-                data-testid={`generator-${field.key}`}
-                onInput={(event) => {
-                  const next = { ...values() };
-                  next[field.key] = Number(event.currentTarget.value) || field.default;
-                  setValues(next);
-                }}
-              />
-            </label>
-          )}
-        </For>
-        <div class={styles.actions}>
-          <button type="submit" data-testid="generator-generate">
-            Generate
-          </button>
-          <button type="button" onClick={props.onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
+    <Dialog title={definition.title} onClose={() => props.onClose()} testId="generator-dialog">
+      <For each={definition.fields}>
+        {(field) => (
+          <label class={styles.label}>
+            {field.label}
+            <input
+              type="number"
+              min={field.min}
+              max={field.max}
+              step={field.step}
+              value={values()[field.key]}
+              data-testid={`generator-${field.key}`}
+              onInput={(event) => {
+                const next = { ...values() };
+                next[field.key] = Number(event.currentTarget.value) || field.default;
+                setValues(next);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  generate();
+                }
+              }}
+            />
+          </label>
+        )}
+      </For>
+      <div class={styles.actions}>
+        <button type="button" data-testid="generator-generate" onClick={() => generate()}>
+          Generate
+        </button>
+        <button type="button" onClick={() => props.onClose()}>
+          Cancel
+        </button>
+      </div>
     </Dialog>
   );
 }

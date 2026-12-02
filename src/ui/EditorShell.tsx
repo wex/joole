@@ -3127,13 +3127,11 @@ export function EditorShell(props: EditorShellProps) {
         </div>
       </Show>
       <Show when={generatorDef()}>
-        {(definition) => (
-          <GeneratorDialog
-            definition={definition()}
-            onGenerate={(kind, params) => app.insertGenerated(kind, params)}
-            onClose={() => setGeneratorDef(null)}
-          />
-        )}
+        <GeneratorDialog
+          definition={generatorDef()!}
+          onGenerate={(kind, params) => app.insertGenerated(kind, params)}
+          onClose={() => setGeneratorDef(null)}
+        />
       </Show>
       <Show when={saveAsOpen()}>
         <SaveAsDialog
