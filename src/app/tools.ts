@@ -31,7 +31,7 @@ import { DEFAULT_TEXTURE } from '@game/q2/index';
 import { createTransformCommand } from './transformCommands';
 import { sizeAxes } from './sizeInput';
 import { clipSelectionPatch } from './csg';
-import { outermostGroupInScope } from './groups';
+import { outermostGroupInScope, effectiveGroupState } from './groups';
 import { clipPlaneFromPoints } from '@core/geom/csg';
 import { planeMirrorPatch } from './mirrorCommands';
 import { moveVertices } from '@core/geom/vertexEdit';
@@ -1181,6 +1181,10 @@ export class SelectTool {
    * several brushes of one group resolve to the same id.
    */
   private resolveHit(id: Id): Id | null {
+    // T5.22: hidden or locked nodes — own flag or inherited — are unpickable
+    // in every mode.
+    const state = effectiveGroupState(this.doc, id);
+    if (state.hidden || state.locked) return null;
     if (!this.groupPick()) return id;
     const resolved = outermostGroupInScope(this.doc, id, this.scope());
     if (resolved === 'locked') return null;

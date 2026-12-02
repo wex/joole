@@ -40,6 +40,7 @@ import {
   effectiveGroupState,
   groupNodesPatch,
   setGroupFlagPatch,
+  setNodeFlagPatch,
   subtreeIds,
   ungroupNodesPatch,
 } from './groups';
@@ -756,6 +757,60 @@ export class EditorApp {
       this.log('warning', `Ungroup failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /** Toggles a flag on every selected node as one undoable command (T5.22). */
+  private setSelectionFlag(flag: 'hidden' | 'locked', value: boolean): boolean {
+    const ids = [...this.selection];
+    if (ids.length === 0) return false;
+    this.executeCommand({
+      label: value ? `${flag} selection` : `un${flag} selection`,
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const id of ids) {
+          if (!working.nodes.has(id) || id === working.worldspawn) continue;
+          const effective = setNodeFlagPatch(working, id, flag, value);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('nothing to change');
+        return patch;
+      },
+    });
+    return true;
+  }
+
+  hideSelection(): boolean {
+    return this.setSelectionFlag('hidden', true);
+  }
+
+  lockSelection(): boolean {
+    return this.setSelectionFlag('locked', true);
+  }
+
+  unlockSelection(): boolean {
+    return this.setSelectionFlag('locked', false);
+  }
+
+  /** Unhides every hidden node in the map as one undoable command (T5.22). */
+  unhideAll(): boolean {
+    this.executeCommand({
+      label: 'Unhide all',
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const node of doc.nodes.values()) {
+          if (!node.hidden) continue;
+          const effective = setNodeFlagPatch(working, node.id, 'hidden', false);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('nothing hidden');
+        return patch;
+      },
+    });
+    return true;
   }
 
   /** Sets or clears the hidden or locked flag of a group. */

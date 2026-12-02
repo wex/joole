@@ -805,12 +805,12 @@ export class GeometryCache {
     return [stem, barb(1), barb(-1)];
   }
 
-  /** A node inside a hidden group chain is not drawn (Qoole's group hide). */
+  /** A node hidden itself or inside a hidden chain is not drawn (T5.22). */
   private isHidden(doc: Readonly<MapDocument>, id: Id): boolean {
-    let at: Id | undefined = doc.parent.get(id);
+    let at: Id | undefined = id;
     while (at !== undefined) {
       const node = doc.nodes.get(at);
-      if (node?.kind === 'group' && node.hidden) return true;
+      if (node?.hidden) return true;
       at = doc.parent.get(at);
     }
     return false;

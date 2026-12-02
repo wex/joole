@@ -41,10 +41,11 @@ export function TreeView(props: TreeViewProps) {
     return node.props.find(([k]) => k === 'classname')?.[1] ?? 'entity';
   };
 
-  const groupState = (node: MapNode): { hidden: boolean; locked: boolean } =>
-    node.kind === 'group'
-      ? { hidden: !!node.hidden, locked: !!node.locked }
-      : { hidden: false, locked: false };
+  // T5.22: every node kind carries the flags — the buttons show on all rows.
+  const groupState = (node: MapNode): { hidden: boolean; locked: boolean } => ({
+    hidden: !!node.hidden,
+    locked: !!node.locked,
+  });
 
   let dragId: Id | null = null;
   const [editingId, setEditingId] = createSignal<Id | null>(null);
@@ -157,16 +158,16 @@ export function TreeView(props: TreeViewProps) {
                 }}
               />
             </Show>
-            <Show when={row.node.kind === 'group'}>
+            <Show when={row.id !== app.document.worldspawn}>
               <button
                 type="button"
                 class={[styles.flagButton, groupState(row.node).hidden ? styles.flagOn : '']}
-                title="Hide or show the group"
+                title="Hide or show the node"
                 data-testid={`tree-hide-${row.id}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   const node = row.node;
-                  if (node.kind === 'group') app.setGroupFlag(row.id, 'hidden', !node.hidden);
+                  app.setGroupFlag(row.id, 'hidden', !node.hidden);
                 }}
               >
                 H
@@ -174,12 +175,12 @@ export function TreeView(props: TreeViewProps) {
               <button
                 type="button"
                 class={[styles.flagButton, groupState(row.node).locked ? styles.flagOn : '']}
-                title="Lock or unlock the group"
+                title="Lock or unlock the node"
                 data-testid={`tree-lock-${row.id}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   const node = row.node;
-                  if (node.kind === 'group') app.setGroupFlag(row.id, 'locked', !node.locked);
+                  app.setGroupFlag(row.id, 'locked', !node.locked);
                 }}
               >
                 L

@@ -1049,3 +1049,40 @@ describe('rename node (T5.21)', () => {
     expect(app.document.nodes.get(id)?.name).toBeUndefined();
   });
 });
+
+describe('per-node hide and lock (T5.22)', () => {
+  it('hide and lock work on plain brushes as undoable commands', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    expect(app.hideSelection()).toBe(true);
+    expect(app.document.nodes.get(id)?.hidden).toBe(true);
+    expect(app.nodeGroupState(id).hidden).toBe(true);
+    app.undo();
+    expect(app.document.nodes.get(id)?.hidden).toBeUndefined();
+    app.redo();
+    expect(app.lockSelection()).toBe(true);
+    expect(app.nodeGroupState(id).locked).toBe(true);
+    // locked nodes leave the selection
+    app.setSelection([id]);
+    expect(app.selection.size).toBe(0);
+  });
+
+  it('unhideAll clears every hidden flag in one undo step', () => {
+    const { app } = makeApp();
+    for (const [i, id] of ['x', 'y'].entries()) {
+      const box = { ...makeBox([i * 128, 0, 0], [i * 128 + 64, 64, 64]), id };
+      app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    }
+    app.setSelection(['x', 'y']);
+    app.hideSelection();
+    expect(app.document.nodes.get('x')?.hidden).toBe(true);
+    expect(app.unhideAll()).toBe(true);
+    expect(app.document.nodes.get('x')?.hidden).toBeUndefined();
+    expect(app.document.nodes.get('y')?.hidden).toBeUndefined();
+    app.undo();
+    expect(app.document.nodes.get('x')?.hidden).toBe(true);
+  });
+});

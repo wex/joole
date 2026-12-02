@@ -108,6 +108,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   { id: 'hide', title: 'Hide Selection', category: 'edit', defaultKey: 'ctrl+h' },
   { id: 'lock', title: 'Lock Selection', category: 'edit', defaultKey: 'ctrl+l' },
+  { id: 'unlock', title: 'Unlock Selection', category: 'edit' },
+  { id: 'unhide-all', title: 'Unhide All', category: 'edit' },
   { id: 'group', title: 'Group', category: 'edit', defaultKey: 'ctrl+g' },
   { id: 'ungroup', title: 'Ungroup', category: 'edit', defaultKey: 'shift+g' },
   { id: 'toggle-group-pick', title: 'Toggle Group Pick', category: 'edit', defaultKey: 'g' },

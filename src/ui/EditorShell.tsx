@@ -1490,10 +1490,6 @@ export function EditorShell(props: EditorShellProps) {
         case 'toggle-texture-lock':
           app.setTextureLock(!app.textureLockEnabled);
           return;
-        case 'hide':
-        case 'lock':
-          // Captured but not yet wired: T5.22 implements per-node hide/lock.
-          return;
         case 'toggle-group-pick':
           if (!pointerLocked) {
             setGroupPick(app.toggleGroupPick());
@@ -1534,6 +1530,18 @@ export function EditorShell(props: EditorShellProps) {
           return;
         case 'select-inside':
           app.selectInside();
+          return;
+        case 'hide':
+          app.hideSelection();
+          return;
+        case 'lock':
+          app.lockSelection();
+          return;
+        case 'unlock':
+          app.unlockSelection();
+          return;
+        case 'unhide-all':
+          app.unhideAll();
           return;
         case 'zoom-in':
         case 'zoom-out': {
