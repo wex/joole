@@ -3,58 +3,58 @@
 List of items to implement or fix:
 
 - Phase 1: New features
-  - When a brush is selected, click a texture in the texture list to apply it to the brush
-  - When a face is selected, click a texture in the texture list to apply it to the face
-  - While painting a brush, a box should be displayed to show the current size of the brush
-  - Painting a brush should respect the grid size and auto-lock to it
-  - While using texture tool, current brush OR side should be highlighted in 2D and 3D view
-  - When using mouse right click in a view/panel, it should not do anything unless there is a context menu for that view/panel
-  - Mouse wheel in 3D view should move forward/backward even even when the free camera mode is not enabled
-  - When using texture tool, and a brush OR side is selected, there should be a previous/next button in Properties-view to navigate between the main brush and all sides
-  - When handling a brush, the brush should be highlighted in 2D and 3D view (like when selected)
-  - In vertex/edge mode, the edge should be highlighted with a larger highlighted dot which is easier to see and easier to select/click
-  - In face mode, the face should be highlighted with a larger highlighted dot which is located at the center of the face - this way it's easier to see and select/click
-  - When a whole brush is selected, pressing delete should delete the brush without asking for confirmation
-  - Resizing a brush should respect the grid size and auto-lock to it
-  - Vertex/edge/face mode should also respect the grid size and auto-lock to it
-  - When moving a vertex/edge/face, it should snap to the grid size
-  - When moving a vertex/edge/face, it should also show a box to show the current size of the brush
-  - Properties-view should be a collapsible panel that can be opened/closed
-  - Texture list should be in the same panel as Properties-view
-  - Texture list should have a slider to adjust the size of the texture previews
-  - You should be able to enable grouping mode visually in 2D and 3D view by pressing G - all brushes that are selected will be grouped together when Ctrl+G is pressed
-  - You should be able to ungroup brushes by pressing Shift+G
-  - Hollow and CSG tools should create groups automatically
-  - We need a persisent options/settings modal that can be opened from the menu bar
-  - When selecting a tool from a toolbar (or using a hotkey), the app should show a transparent overlay with the shortcut/keybind, icon and tool name & description for a few seconds - this needs to be possible to disable in settings
+  - [x] When a brush is selected, click a texture in the texture list to apply it to the brush
+  - [x] When a face is selected, click a texture in the texture list to apply it to the face
+  - [x] While painting a brush, a box should be displayed to show the current size of the brush
+  - [x] Painting a brush should respect the grid size and auto-lock to it
+  - [x] While using texture tool, current brush OR side should be highlighted in 2D and 3D view
+  - [x] When using mouse right click in a view/panel, it should not do anything unless there is a context menu for that view/panel
+  - [x] Mouse wheel in 3D view should move forward/backward even even when the free camera mode is not enabled
+  - [x] When using texture tool, and a brush OR side is selected, there should be a previous/next button in Properties-view to navigate between the main brush and all sides
+  - [x] When handling a brush, the brush should be highlighted in 2D and 3D view (like when selected)
+  - [x] In vertex/edge mode, the edge should be highlighted with a larger highlighted dot which is easier to see and easier to select/click
+  - [x] In face mode, the face should be highlighted with a larger highlighted dot which is located at the center of the face - this way it's easier to see and select/click
+  - [x] When a whole brush is selected, pressing delete should delete the brush without asking for confirmation
+  - [x] Resizing a brush should respect the grid size and auto-lock to it
+  - [x] Vertex/edge/face mode should also respect the grid size and auto-lock to it
+  - [x] When moving a vertex/edge/face, it should snap to the grid size
+  - [x] When moving a vertex/edge/face, it should also show a box to show the current size of the brush
+  - [x] Properties-view should be a collapsible panel that can be opened/closed
+  - [x] Texture list should be in the same panel as Properties-view
+  - [x] Texture list should have a slider to adjust the size of the texture previews
+  - [x] You should be able to enable grouping mode visually in 2D and 3D view by pressing G - all brushes that are selected will be grouped together when Ctrl+G is pressed
+  - [x] You should be able to ungroup brushes by pressing Shift+G
+  - [x] Hollow and CSG tools should create groups automatically
+  - [x] We need a persisent options/settings modal that can be opened from the menu bar
+  - [x] When selecting a tool from a toolbar (or using a hotkey), the app should show a transparent overlay with the shortcut/keybind, icon and tool name & description for a few seconds - this needs to be possible to disable in settings
 
 - Phase 1.5: More features and fixes
-  - Thumbnail size is only resizing the boxes, not the images inside
-  - S button (backwards) is not working in 3D view
-  - Dots added in previous phase should be larger
-  - While moving a vertex/edge/face, the dot is rendered "one frame behind" - so when moving from origon to position (10, 10, 10), the dot will be at (0, 0, 0) - it should be tied to the actual position
-  - In Brush-mode clicking a single point in 2D view should open an inline input field to enter the size of the brush
+  - [x] Thumbnail size is only resizing the boxes, not the images inside
+  - [x] S button (backwards) is not working in 3D view
+  - [x] Dots added in previous phase should be larger
+  - [x] While moving a vertex/edge/face, the dot is rendered "one frame behind" - so when moving from origon to position (10, 10, 10), the dot will be at (0, 0, 0) - it should be tied to the actual position
+  - [x] In Brush-mode clicking a single point in 2D view should open an inline input field to enter the size of the brush
     - Size will be entered as X Y Z (width, height, depth) separated by spaces or commas
     - When enter is pressed in the input field, the brush should be created with the specified dimensions
     - Orientation should be set to the current view orientation
     - Origin should be set to the clicked point
     - Also selected brush in Select-mode should be editable in the same way
-  - When a brush is selected and space is pressed, hovered view should be centered on the brush and zoomed ~50% out
-  - Pressing TAB in Texture-mode should cycle through it's faces (same as next face)
-  - Face should be highlighted with a different border color than the rest of the brush (brush is now red, face should be yellow)
-  - In last phase we added a tooltip that shows the shortcut/keybind, icon and tool name & description
+  - [x] When a brush is selected and space is pressed, hovered view should be centered on the brush and zoomed ~50% out
+  - [x] Pressing TAB in Texture-mode should cycle through it's faces (same as next face)
+  - [x] Face should be highlighted with a different border color than the rest of the brush (brush is now red, face should be yellow)
+  - [x] In last phase we added a tooltip that shows the shortcut/keybind, icon and tool name & description
     - This should be larger (200% size)
-  - Bottom panel (Tree / Prefabs / Log) should be collapsible and closed by default
-  - All colors should be configurable in settings
+  - [x] Bottom panel (Tree / Prefabs / Log) should be collapsible and closed by default
+  - [x] All colors should be configurable in settings
     - Add tabs for settings - keep current settings in General -tab and add a new tab for Colors
     - Add a reset button to reset all colors to default
 
 - Phase 1.6: More features and fixes
-  - Add a version & build number to the app
+  - [x] Add a version & build number to the app
     - It should be displayed in top bar, before the dark/light mode toggle
-  - When a group is selected, pressing space should focus on the group
-  - There is a gap between bottom panel and app window while it's toggled closed - it should be flush with the window
-  - App should remember panel widths/heights, when those are resized - now resizing Properties/textures -panel is resetted - store in settings.
+  - [x] When a group is selected, pressing space should focus on the group
+  - [x] There is a gap between bottom panel and app window while it's toggled closed - it should be flush with the window
+  - [x] App should remember panel widths/heights, when those are resized - now resizing Properties/textures -panel is resetted - store in settings.
 
 - Phase 2: More features and fixes
   - [x] When clicking a brush in 2D view, selection should cycle through all brushes at that position, starting from the closest one
@@ -201,9 +201,9 @@ List of items to implement or fix:
     - [x] Layers / visgroups independent of the group tree (T5.28, phase 5 — view tinting deferred: the colour is stored and shown in the panel swatch)
 
 - Phase 6: Deferred features (work order `docs/50-build13.md`; moved out of the phase-5 scope at the end of milestone H)
-  - We need a loader in start screen before we try to load game resources - now the screen stays only black (T6.1, done)
+  - [x] We need a loader in start screen before we try to load game resources - now the screen stays only black (T6.1)
     - No progress bar is needed, just a simple loading message/screen
-  - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired (T6.2–T6.6, done: the audit matrix is Appendix A of `docs/50-build13.md`; all nine findings fixed as T6.6a–T6.6i)
+  - [x] Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired (T6.2–T6.6 — the audit matrix is Appendix A of `docs/50-build13.md`; all nine findings fixed as T6.6a–T6.6i)
   - Files and documents
     - [x] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile (T6.13)
   - Views and navigation
@@ -215,10 +215,10 @@ List of items to implement or fix:
     - [x] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist (T6.12)
   - From other editors: longer term
     - [x] Lighting preview (T6.18–T6.20 — an approximate per-vertex preview, owner decision D2/D6)
-  - Settings dialog needs to be reworked - it is not user-friendly (T6.7–T6.9, done)
+  - [x] Settings dialog needs to be reworked - it is not user-friendly (T6.7–T6.9)
     - It should be larger, movable and resizable
     - It should be better organized
-  - Prefab screen is kind of broken - it should be reworked (T6.21, done)
+  - [x] Prefab screen is kind of broken - it should be reworked (T6.21)
     - Preview is hidden
     - It should be a separated dialog? (yes: a Prefab Library floating window plus a compact tab, owner decision D9)
 
@@ -228,14 +228,14 @@ List of items to implement or fix:
   - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools — moved out of Phase 6 by owner decision D1 of 02.12.2026
   - [x] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection); done in build 13 as T6.6i, together with the sky environment
   - [ ] Valve 220 texture format import — excluded by the spec today, needs a scope decision
-  - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable (moved to Phase 5, T5.37, decision D3)
-  - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
-  - We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
+  - [x] Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable (moved to Phase 5, done as T5.37, decision D3)
+  - [ ] We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.
+  - [ ] We need a dynamic support for entities - most of the maps nowdays are made for Action Quake 2, which is recycling the old entities, but with different meanings. (RAIL = SSG and so on, maybe)
 
 - Phase 99: Investigation for future development
-  - Create a native desktop version
-  - Run Quake 2 in browser using WebAssembly
-  - Editing in the 3D view: move, rotate, scale, brush painting and entity placement on a ground plane
-  - Hollow "ask every time" thickness prompt
-  - Touch / tablet support
-  - Real-time collaboration
+  - [ ] Create a native desktop version
+  - [ ] Run Quake 2 in browser using WebAssembly
+  - [ ] Editing in the 3D view: move, rotate, scale, brush painting and entity placement on a ground plane
+  - [ ] Hollow "ask every time" thickness prompt
+  - [ ] Touch / tablet support
+  - [ ] Real-time collaboration
