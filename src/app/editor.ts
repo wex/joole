@@ -65,7 +65,6 @@ import type {
   Inflate,
   MapDocument,
   Patch,
-  Face,
   Vec3,
 } from '@core/types/index';
 import {
