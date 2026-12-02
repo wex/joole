@@ -200,29 +200,32 @@ List of items to implement or fix:
     - [x] Portal file (`.prt`) viewer (T5.46, phase 5)
     - [x] Layers / visgroups independent of the group tree (T5.28, phase 5 — view tinting deferred: the colour is stored and shown in the panel swatch)
 
-- Phase 6: Deferred features (moved out of the phase-5 scope at the end of milestone H)
-  - We need a loader in start screen before we try to load game resources - now the screen stays only black
+- Phase 6: Deferred features (work order `docs/50-build13.md`; moved out of the phase-5 scope at the end of milestone H)
+  - We need a loader in start screen before we try to load game resources - now the screen stays only black (T6.1)
     - No progress bar is needed, just a simple loading message/screen
-  - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired
+  - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired (T6.2–T6.6)
   - Files and documents
-    - [ ] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
+    - [ ] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile (T6.13)
   - Views and navigation
-    - [ ] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
-    - [ ] Screenshot of a view
+    - [ ] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles (T6.10)
+    - [ ] Screenshot of a view (T6.11)
   - From other editors: high value
-    - [ ] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
+    - [ ] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation (T6.14–T6.17)
   - From other editors: medium
-    - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist
-    - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
+    - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist (T6.12)
   - From other editors: longer term
-    - [ ] Lighting preview
-  - Settings dialog needs to be reworked - it is not user-friendly
+    - [ ] Lighting preview (T6.18–T6.20 — an approximate per-vertex preview, owner decision D2/D6)
+  - Settings dialog needs to be reworked - it is not user-friendly (T6.7–T6.9)
     - It should be larger, movable and resizable
     - It should be better organized
+  - Prefab screen is kind of broken - it should be reworked (T6.21)
+    - Preview is hidden
+    - It should be a separated dialog? (yes: a Prefab Library floating window plus a compact tab, owner decision D9)
 
 - Phase X: Entities
   - [ ] Extra view windows beyond the four-view grid (qoole: View → New View)
   - [ ] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
+  - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools — moved out of Phase 6 by owner decision D1 of 02.12.2026
   - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
   - [ ] Valve 220 texture format import — excluded by the spec today, needs a scope decision
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable (moved to Phase 5, T5.37, decision D3)
