@@ -461,7 +461,7 @@ export class OverlapCycler {
   private key: string | null = null;
   private index = 0;
 
-  choose(hits: readonly Id[], locationKey: string): Id | null {
+  choose(hits: readonly Id[], locationKey: string, reverse = false): Id | null {
     if (hits.length === 0) {
       this.key = locationKey;
       this.index = 0;
@@ -471,8 +471,9 @@ export class OverlapCycler {
       this.key = locationKey;
       this.index = 0;
     }
-    const hit = hits[this.index % hits.length]!;
-    this.index = (this.index + 1) % hits.length;
+    const hit = hits[((this.index % hits.length) + hits.length) % hits.length]!;
+    // T5.16: Alt reverses the cycle direction.
+    this.index = reverse ? this.index - 1 : this.index + 1;
     return hit;
   }
 

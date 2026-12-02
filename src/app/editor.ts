@@ -70,7 +70,12 @@ import { SelectionManager } from './selection';
 import type { PrefabStore } from '@platform/index';
 import { parseMd2, parsePts, type Md2Wireframe } from '@core/formats/index';
 import { CLASS_MODELS } from '@game/q2/models';
-import { mapTextToPastePatch, removeSelectionPatch, selectionToMapText } from './clipboard';
+import {
+  mapTextToPastePatch,
+  removeSelectionPatch,
+  selectionToMapText,
+  snippetCentre,
+} from './clipboard';
 import {
   hollowSelectionPatch,
   intersectSelectionPatch,
@@ -1852,12 +1857,31 @@ export class EditorApp {
     }
   }
 
-  async pasteClipboard(): Promise<boolean> {
+  /**
+   * Pastes the clipboard (T5.16): the snippet's bounds centre lands at the
+   * given view centre — the centre of the view under the pointer — snapped
+   * to the snap grid. Without a centre the paste is in place.
+   */
+  async pasteClipboard(centre?: readonly [number, number, number]): Promise<boolean> {
+    const paste = (text: string): boolean => {
+      let offset: [number, number, number] = [0, 0, 0];
+      if (centre) {
+        const snippet = snippetCentre(text);
+        if (snippet) {
+          const grid = this.snapGridSize;
+          offset = [0, 1, 2].map((axis) => {
+            const target = grid > 0 ? Math.round(centre[axis]! / grid) * grid : centre[axis]!;
+            return target - snippet[axis]!;
+          }) as [number, number, number];
+        }
+      }
+      return this.pasteMapText(text, offset);
+    };
     if (this.clipboard) {
       const text = await this.clipboard.readText().catch(() => null);
-      if (text !== null) return this.pasteMapText(text);
+      if (text !== null) return paste(text);
     }
-    return this.clipboardMirror !== null ? this.pasteMapText(this.clipboardMirror) : false;
+    return this.clipboardMirror !== null ? paste(this.clipboardMirror) : false;
   }
 
   /** Saves the current selection as a named prefab snippet in OPFS. */

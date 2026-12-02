@@ -1333,9 +1333,17 @@ export function EditorShell(props: EditorShellProps) {
         case 'cut':
           void app.cutSelection();
           return;
-        case 'paste':
-          void app.pasteClipboard();
+        case 'paste': {
+          // T5.16: the paste centres on the view under the pointer.
+          // The 2D centre is the paste target; over the 3D view the paste
+          // stays in place rather than landing at the camera.
+          const view = hoveredView ?? activeView();
+          const camera = view === '3d' ? null : orthoCamera(view);
+          void app.pasteClipboard(
+            camera ? ([...camera.center] as [number, number, number]) : undefined,
+          );
           return;
+        }
         case 'duplicate':
           app.duplicateSelection();
           return;

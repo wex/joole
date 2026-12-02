@@ -1361,7 +1361,7 @@ export class SelectTool {
     }
     this.pendingCycle = null;
     const key = event.point.map((x) => Math.round(x / Math.max(1, this.gridSize()))).join(':');
-    return this.cycler.choose(resolved, `${event.view}:${key}`);
+    return this.cycler.choose(resolved, `${event.view}:${key}`, event.alt ?? false);
   }
 
   private pointerDown(event: ToolPointerEvent): ToolOutput {
