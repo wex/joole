@@ -34,6 +34,8 @@ _The default workspace: toolbar, four views, properties panel, texture browser a
 
 ## Quick start
 
+The editor shows a loading screen while it opens local storage and restores game data. If start-up fails, the screen shows the error and a Reload button instead of a black page.
+
 1. Open Joole in a supported browser.
 2. Choose **File → Game Data…** and press **Set game folder…**, then select the Quake 2 installation directory — the directory that contains `baseq2/` (picking `baseq2/` itself also works). In browsers without a directory picker, use the folder upload fallback or press **Add pak files…** and select the `.pak` files in `baseq2/` — several can be picked at once.
 3. Open an existing map with **File → Open Map…**. The same command accepts Quake 2 `.map` files, qoole `.qle` scenes, Quake 2 `.bsp` files and Joole `.joole.json` projects. To start from scratch, simply do not open a map. — `.qle` import bakes the object hierarchy's transforms into world geometry and mirrors the tree as nested groups, so scenes made of moved, rotated or scaled parts arrive exactly as qoole exported them.

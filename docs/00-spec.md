@@ -74,7 +74,7 @@ Game-specific data (the palette, surface flags, directory paths, compile profile
 
 ```text
 src/
-  main.ts         start-up: creates the layer objects and wires them together
+  main.ts         start-up: creates the layer objects and wires them together. A static boot screen in `index.html` (`boot.css`, `platform/bootScreen.ts`) reports the start-up stages and shows failures with a reload button, so the page never stays black (T6.1)
   core/types/     shared data model types (type declarations only)
   core/geom/      planes, windings, CSG, picking, BVH
   core/doc/       document model, commands, patches
