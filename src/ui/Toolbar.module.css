@@ -188,8 +188,14 @@ input:focus-visible {
   margin-right: var(--space-sm);
   color: var(--ink-muted);
   font-size: 11px;
+  text-decoration: none;
   user-select: none;
   white-space: nowrap;
+}
+
+.version:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 /* The hotkey badge inside a tool button (T3.8). */
