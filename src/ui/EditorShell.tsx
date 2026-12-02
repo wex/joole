@@ -2501,6 +2501,9 @@ export function EditorShell(props: EditorShellProps) {
         return app.leakPath !== null;
       case 'game-data':
         return app.gameOpen;
+      case 'measure':
+        // T6.6g: measuring needs no selection, only an existing tape.
+        return app.measurePoints !== null;
       default:
         return true;
     }

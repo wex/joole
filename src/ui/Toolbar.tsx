@@ -68,6 +68,7 @@ const tools = [
   tool('vertex', `Vertex/edge (${toolInfo('vertex').shortcut})`, 'move', true),
   tool('face', `${toolInfo('face').name} (${toolInfo('face').shortcut})`, 'scan', true),
   tool('texture', `${toolInfo('texture').name} (${toolInfo('texture').shortcut})`, 'brush', true),
+  tool('measure', `${toolInfo('measure').name}`, 'move', true),
 ];
 
 // The toolbar tool buttons route through the command registry like every
@@ -285,9 +286,11 @@ export function Toolbar(props: ToolbarProps) {
             }}
           >
             <Icon name={item.icon} />
-            <kbd class={styles.badge} data-testid={`hotkey-${item.id}`}>
-              {toolInfo(item.id).shortcut.toUpperCase()}
-            </kbd>
+            {toolInfo(item.id).shortcut && (
+              <kbd class={styles.badge} data-testid={`hotkey-${item.id}`}>
+                {toolInfo(item.id).shortcut.toUpperCase()}
+              </kbd>
+            )}
           </button>
         )}
       </For>

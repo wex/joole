@@ -848,6 +848,7 @@ async function boot(): Promise<void> {
     selection: () => [...app.selection],
     autosave: () => app.autosave(),
     camera: (view) => renderer.getCamera(view),
+    measurePoints: () => app.measurePoints,
     // The renderer's rectangles are backing-store pixels, but every consumer
     // here feeds them to mouse input, which is in CSS pixels — at a backing
     // ratio other than 1 the raw rectangles misplace every click.

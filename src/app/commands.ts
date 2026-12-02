@@ -26,7 +26,7 @@ export interface CommandSpec {
   /** Not in a menu: reachable from the palette, its key binding or a dedicated control. */
   readonly paletteOnly?: boolean;
   /** When the command is enabled; the shell evaluates the predicate (T6.3). */
-  readonly enabledWhen?: 'selection' | 'undo' | 'redo' | 'leak' | 'game-data';
+  readonly enabledWhen?: 'selection' | 'undo' | 'redo' | 'leak' | 'game-data' | 'measure';
 }
 
 /**
@@ -252,7 +252,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'filter-triggers', title: 'Filter: Triggers', category: 'view' },
   { id: 'filter-point-entities', title: 'Filter: Point Entities', category: 'view' },
   { id: 'toggle-portals', title: 'Portal Viewer', category: 'view' },
-  { id: 'clear-measure', title: 'Clear Measurement', category: 'edit', enabledWhen: 'selection' },
+  { id: 'clear-measure', title: 'Clear Measurement', category: 'edit', enabledWhen: 'measure' },
   { id: 'command-palette', title: 'Command Palette', category: 'view', defaultKey: 'ctrl+p' },
   { id: 'render-wireframe', title: '3D Wireframe', category: 'view' },
   { id: 'render-flat', title: '3D Flat', category: 'view' },
