@@ -13,6 +13,7 @@ import {
   SelectTool,
   VertexTool,
   type ToolPointerEvent,
+  TextureTool,
 } from './tools';
 
 function brush(
@@ -1720,5 +1721,30 @@ describe('Ctrl+drag copy-and-move (T5.17)', () => {
     // a rotate would produce no command at down and rotate later; the copy
     // command is the tell that the rotate gesture is gone
     expect(downOut.commands[0]?.label).not.toBe('Rotate selection');
+  });
+});
+
+describe('texture tool 2D face picking (T5.32)', () => {
+  it('picks faces in ortho views along the depth axis with cycling', () => {
+    const doc = documentWithBrushes();
+    const tool = new TextureTool(
+      () => doc,
+      () => 8,
+    );
+    const down = (x: number, y: number) =>
+      tool.pointer({
+        type: 'down',
+        button: 0,
+        view: 'xy',
+        point: [x, y, 0],
+        shift: false,
+        ctrl: false,
+        alt: false,
+      });
+    const hit = down(32, 32);
+    expect(hit.faces?.length ?? 0).toBeGreaterThan(0);
+    // clicking the same spot again cycles to the same or another overlapping face without error
+    const again = down(32, 32);
+    expect(again.faces).toBeDefined();
   });
 });

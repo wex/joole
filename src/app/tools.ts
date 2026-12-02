@@ -2011,12 +2011,20 @@ export class TextureTool {
     if (event.type !== 'down' || event.button !== 0) {
       return { commands: [] };
     }
-    if (event.view !== '3d') {
-      // Faces are picked in 3D only (spec: texture tool section).
-      return { commands: [] };
-    }
     this.doc = this.getDocument();
-    const hit = this.hitFace(event);
+    // T5.32: faces are picked in the 2D views too — the ray runs along the
+    // view's depth axis, and the same overlap cycling as in 3D applies.
+    let pickEvent = event;
+    if (event.view !== '3d') {
+      const axes = planeAxes(event.view);
+      const depthAxis = ([0, 1, 2] as const).find((axis) => !axes.includes(axis)) ?? 2;
+      const direction: Vec3 = [0, 0, 0];
+      direction[depthAxis] = 1;
+      const origin = [...event.point] as Vec3;
+      origin[depthAxis] = -65536;
+      pickEvent = { ...event, point: origin, direction };
+    }
+    const hit = this.hitFace(pickEvent);
     if (!hit) {
       if (!event.shift && !event.ctrl) {
         this.faces = [];
