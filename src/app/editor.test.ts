@@ -1086,3 +1086,26 @@ describe('per-node hide and lock (T5.22)', () => {
     expect(app.document.nodes.get('x')?.hidden).toBe(true);
   });
 });
+
+describe('tree drag-copy (T5.23)', () => {
+  it('copyNodeTo duplicates a brush into another parent as one undo step', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    const before = app.document.nodes.size;
+    expect(app.copyNodeTo(id, app.document.worldspawn)).toBe(true);
+    expect(app.document.nodes.size).toBe(before + 1);
+    expect(app.document.nodes.has(id)).toBe(true);
+    app.undo();
+    expect(app.document.nodes.size).toBe(before);
+  });
+
+  it('refuses non-brush sources and brush parents', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(app.copyNodeTo(id, id)).toBe(false);
+  });
+});

@@ -643,7 +643,7 @@ Unknown keys are preserved and can be edited in the raw table. To add a key, typ
 ### Document tree
 
 ![The document tree enlarged in the bottom panel](images/tree-view.png)
-Any node can be renamed by double-clicking its label — Enter or clicking away commits, Escape cancels, an empty name clears it, and the rename is undoable; grouping asks for an optional name. Every row has **H** and **L** buttons that hide or lock the node — hiding removes it from the views and locking makes it unpickable, and both inherit down the tree. **Hide Selection** (`Ctrl+H`) and **Lock Selection** (`Ctrl+L`) act on the selection, **Unlock Selection** and **Unhide All** are palette commands, and all of them are undoable. Double-clicking elsewhere on a group's row enters or leaves its scope as before.
+Any node can be renamed by double-clicking its label — Enter or clicking away commits, Escape cancels, an empty name clears it, and the rename is undoable; grouping asks for an optional name. Every row has **H** and **L** buttons that hide or lock the node — hiding removes it from the views and locking makes it unpickable, and both inherit down the tree. **Hide Selection** (`Ctrl+H`) and **Lock Selection** (`Ctrl+L`) act on the selection, **Unlock Selection** and **Unhide All** are palette commands, and all of them are undoable. Right-clicking a tree row opens a menu with Rename, Cut, Copy, Delete, Group and Ungroup; dragging a row onto another reparents it, and holding **Ctrl** while dropping copies it instead (brushes for now). Double-clicking elsewhere on a group's row enters or leaves its scope as before.
 
 The **Tree** tab shows the `worldspawn` hierarchy: groups, entities and their child brushes. Select `worldspawn` itself to edit map-level entity keys.
 

@@ -49,6 +49,7 @@ export function TreeView(props: TreeViewProps) {
 
   let dragId: Id | null = null;
   const [editingId, setEditingId] = createSignal<Id | null>(null);
+  const [menu, setMenu] = createSignal<{ x: number; y: number; id: Id } | null>(null);
 
   return (
     <div class={styles.tree} data-testid="tree-view" role="tree">
@@ -93,11 +94,20 @@ export function TreeView(props: TreeViewProps) {
               }
             }}
             onClick={(e) => {
+              setMenu(null);
               if (e.shiftKey) {
                 app.setSelection([...app.selection, row.id]);
               } else {
                 app.setSelection([row.id]);
               }
+            }}
+            onContextMenu={(e) => {
+              // T5.23: the row menu operates on the row — select it first
+              // when it is outside the current selection.
+              e.preventDefault();
+              e.stopPropagation();
+              if (!app.selection.has(row.id)) app.setSelection([row.id]);
+              setMenu({ x: e.clientX, y: e.clientY, id: row.id });
             }}
             onDragStart={(e) => {
               dragId = row.id;
@@ -110,7 +120,15 @@ export function TreeView(props: TreeViewProps) {
             onDrop={(e) => {
               e.preventDefault();
               const id = dragId ?? e.dataTransfer?.getData('text/plain');
-              if (id && id !== row.id) app.reparentNode(id, row.id);
+              // T5.23: Ctrl turns the reparent drag into a copy (brushes only
+              // until T5.37).
+              if (id && id !== row.id) {
+                if (e.ctrlKey || e.metaKey) {
+                  app.copyNodeTo(id, row.id);
+                } else {
+                  app.reparentNode(id, row.id);
+                }
+              }
               dragId = null;
             }}
             ref={(el) => {
@@ -189,6 +207,85 @@ export function TreeView(props: TreeViewProps) {
           </div>
         )}
       </For>
+      <Show when={menu()}>
+        {(m) => (
+          <div
+            class={styles.menu}
+            data-testid="tree-context-menu"
+            style={{ left: `${m().x}px`, top: `${m().y}px` }}
+            ref={(el) => {
+              el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+            }}
+          >
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="tree-menu-rename"
+              onClick={() => {
+                setEditingId(m().id);
+                setMenu(null);
+              }}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="tree-menu-cut"
+              onClick={() => {
+                void app.cutSelection();
+                setMenu(null);
+              }}
+            >
+              Cut
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="tree-menu-copy"
+              onClick={() => {
+                void app.copySelection();
+                setMenu(null);
+              }}
+            >
+              Copy
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="tree-menu-delete"
+              onClick={() => {
+                app.deleteSelection();
+                setMenu(null);
+              }}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="tree-menu-group"
+              onClick={() => {
+                app.groupSelection();
+                setMenu(null);
+              }}
+            >
+              Group
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="tree-menu-ungroup"
+              onClick={() => {
+                app.ungroupSelection();
+                setMenu(null);
+              }}
+            >
+              Ungroup
+            </button>
+          </div>
+        )}
+      </Show>
     </div>
   );
 }

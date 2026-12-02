@@ -56,6 +56,7 @@ import type {
   Inflate,
   MapDocument,
   Patch,
+  Face,
   Vec3,
 } from '@core/types/index';
 import {
@@ -823,6 +824,31 @@ export class EditorApp {
       this.log('warning', errorText(error));
       return false;
     }
+  }
+
+  /**
+   * Copies a brush node into another parent as one undoable command (T5.23
+   * drag-copy). Brushes copy today; entities and groups arrive with T5.37.
+   */
+  copyNodeTo(id: string, parentId: string): boolean {
+    const source = this.document.nodes.get(id);
+    if (source?.kind !== 'brush') return false;
+    const parent = this.document.nodes.get(parentId);
+    if (!parent || parent.kind === 'brush') return false;
+    const copyId = createId();
+    this.executeCommand({
+      label: 'Copy node',
+      run: () =>
+        addNodePatch(this.document, parentId, {
+          ...source,
+          id: copyId,
+          faces: source.faces.map((face) => ({
+            ...face,
+            points: face.points.map((point) => [...point] as Vec3) as Face['points'],
+          })),
+        }),
+    });
+    return true;
   }
 
   /** Reparents a node in the tree, as one undoable command. */
