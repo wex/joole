@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
-import { resolveKeyCommand, type CommandId } from '@app/index';
+import { commandSpec, resolveKeyCommand, type CommandId } from '@app/index';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
 import { frameOrtho, framePerspective, orthoBasis, VIEW_AXES, VIEW_ORDER } from '@render/index';
 import { dot } from '@core/geom/index';
@@ -1399,10 +1399,29 @@ export function EditorShell(props: EditorShellProps) {
       });
     };
 
+    // T6.5: layer colours tint the 2D views. The detail tint wins inside
+    // the cache; this predicate only maps a brush to its layer's colour.
+    const syncLayerTint = () => {
+      renderer.setBrushTint((node) => {
+        const layer = app.layerOf(node.id);
+        if (!layer?.color) return null;
+        const hex = layer.color.replace('#', '');
+        if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
+        return [
+          parseInt(hex.slice(0, 2), 16) / 255,
+          parseInt(hex.slice(2, 4), 16) / 255,
+          parseInt(hex.slice(4, 6), 16) / 255,
+        ] as const;
+      });
+    };
     app.subscribe((event: { type: string }) => {
-      if (event.type === 'layers') syncDisplayFilter();
+      if (event.type === 'layers') {
+        syncDisplayFilter();
+        syncLayerTint();
+      }
     });
     syncDisplayFilter();
+    syncLayerTint();
 
     const focusOrigin = () => {
       // T5.8: inside a scope the views centre on the scope's contents; at
@@ -1652,6 +1671,20 @@ export function EditorShell(props: EditorShellProps) {
       'select-by-texture': () => {
         app.selectByTexture();
       },
+      'select-by-classname': () => {
+        // T6.5: same window.prompt pattern as replace-texture.
+        const classname = window.prompt('Select entities with classname:');
+        if (classname) {
+          const count = app.selectByClassname(classname);
+          app.log('info', `Selected ${count} entities with classname ${classname}.`);
+        }
+      },
+      'toggle-snap': () => {
+        applySettingsChange({ snapEnabled: !snapEnabled() });
+      },
+      'toggle-entities': () => {
+        applySettingsChange({ showEntities: !showEntities() });
+      },
       'select-touching': () => {
         app.selectTouching();
       },
@@ -1843,11 +1876,6 @@ export function EditorShell(props: EditorShellProps) {
         if (output.guide !== undefined) {
           setClipGuide(output.guide ?? null);
         }
-        return;
-      }
-      if (event.key === 'h' && !event.ctrlKey && !event.metaKey && !pointerLocked) {
-        event.preventDefault();
-        applySettingsChange({ showEntities: !showEntities() });
         return;
       }
       // Texture bookmarks (T375.6): Alt+digit stores the current texture in the
@@ -2341,6 +2369,57 @@ export function EditorShell(props: EditorShellProps) {
     onCleanup(() => clearInterval(interval));
   }
 
+  // T6.3/T6.4: the menu enabled and checked states, evaluated when a menu
+  // renders. Selection-dependent items are fresh because menus close after
+  // every action; the undo/redo icon buttons read the reactive signals.
+  const commandEnabled = (id: CommandId): boolean => {
+    const when = commandSpec(id)?.enabledWhen;
+    switch (when) {
+      case 'selection':
+        return app.selection.size > 0;
+      case 'undo':
+        return canUndo();
+      case 'redo':
+        return canRedo();
+      case 'leak':
+        return app.leakPath !== null;
+      default:
+        return true;
+    }
+  };
+  const commandChecked = (id: CommandId): boolean | undefined => {
+    switch (id) {
+      case 'toggle-group-pick':
+        return groupPick();
+      case 'toggle-texture-lock':
+        return textureLock();
+      case 'toggle-portals':
+        return app.portalsVisible;
+      case 'render-wireframe':
+        return renderStyle() === 'wireframe';
+      case 'render-flat':
+        return renderStyle() === 'flat';
+      case 'render-textured':
+        return renderStyle() === 'textured';
+      case 'filter-clip':
+        return app.displayFilter.clip;
+      case 'filter-hintskip':
+        return app.displayFilter.hintSkip;
+      case 'filter-detail':
+        return app.displayFilter.detail;
+      case 'filter-liquids':
+        return app.displayFilter.liquids;
+      case 'filter-sky':
+        return app.displayFilter.sky;
+      case 'filter-triggers':
+        return app.displayFilter.triggers;
+      case 'filter-point-entities':
+        return app.displayFilter.pointEntities;
+      default:
+        return undefined;
+    }
+  };
+
   return (
     <div class={styles.shell} data-testid="editor-shell">
       <Toolbar
@@ -2350,52 +2429,15 @@ export function EditorShell(props: EditorShellProps) {
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
-        onNewMap={() => guardUnsaved(() => app.newDocument())}
-        onCloseMap={() => guardUnsaved(() => app.newDocument())}
-        onOpenGameData={() => setGameDataOpen(true)}
-        onExportResources={() => setExportOpen(true)}
-        onOpenMap={() => guardUnsaved(chooseMap)}
-        onSaveAs={() => setSaveAsOpen(true)}
-        onExportMap={() => void app.exportMap()}
-        onSaveProject={() => void app.saveProject()}
-        onUndo={() => app.undo()}
-        onRedo={() => app.redo()}
-        canUndo={canUndo()}
-        canRedo={canRedo()}
         gameOpen={gameOpen()}
-        onCompile={() => setCompileMenuOpen((v) => !v)}
-        onDelete={() => app.deleteSelection()}
-        onGroup={() => app.groupSelection()}
-        onUngroup={() => app.ungroupSelection()}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onToggleGroupPick={() => setGroupPick(app.toggleGroupPick())}
-        groupPick={groupPick}
-        onCsgSubtract={() => app.csgSubtract()}
-        onCsgIntersect={() => app.csgIntersect()}
-        onCsgMerge={() => app.csgMerge()}
-        onHollow={(direction) => app.hollowSelection(direction, hollowThickness())}
-        onFlip={(axis) => app.flipSelection(axis)}
-        onMirror={(axis) => app.mirrorSelection(axis)}
-        onAlign={(mode) => {
-          const view = activeView();
-          app.alignSelection(
-            mode,
-            view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'],
-          );
-        }}
-        onRotate90={() => app.rotate90Selection()}
-        onApplyTexture={() => app.applyCurrentTexture()}
-        onFitTexture={() => app.fitTextures()}
-        onResetTexture={() => app.resetTextures()}
-        onJustifyTexture={(edge) => app.justifyTextures(edge)}
+        onCommand={(id) => runCommandRef(id)}
+        commandEnabled={commandEnabled}
+        commandChecked={commandChecked}
         onGridSize={(size) => app.setGridSize(size)}
-        onToggleTheme={toggleTheme}
         textureLock={textureLock()}
-        onToggleTextureLock={() => app.setTextureLock(!app.textureLockEnabled)}
         activeTool={activeTool()}
         brushPrimitive={brushPrimitive()}
         brushSides={brushSides()}
-        onTool={(tool) => app.setToolMode(tool)}
         onBrushPrimitive={(kind, sides) => app.setBrushPrimitive(kind, sides)}
       />
       <div

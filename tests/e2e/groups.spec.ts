@@ -171,8 +171,8 @@ test('hollow groups its fragments into one named group (T1.14)', async ({ page }
   await page.keyboard.press('b');
   await drawBrush(page, [-64, -64, 0], [64, 64, 64]);
 
-  // Hollow Inward from the Edit menu: the shell fragments group automatically.
-  await page.getByRole('button', { name: 'Edit' }).click();
+  // Hollow Inward from the Tools menu: the shell fragments group automatically.
+  await page.getByRole('button', { name: 'Tools' }).click();
   await page.getByRole('menuitem', { name: 'Hollow Inward' }).click();
   await page.evaluate(() => (window as unknown as JooleWindow).joole!.whenIdle());
   const project = await projectJson(page);

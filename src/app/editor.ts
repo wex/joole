@@ -8,6 +8,7 @@ import {
   applyPatch,
   mergePatches,
   replaceNodePatch,
+  checkBrushGeometry,
   checkMapProblems,
   type MapProblem,
 } from '@core/doc/index';
@@ -37,7 +38,7 @@ import {
   selectionToSnippetText,
   snippetToPastePatch,
 } from './snippet';
-import { layerState, parseLayers, type LayerRow } from './layers';
+import { layerState, nodeLayer, parseLayers, type LayerRow } from './layers';
 import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
@@ -1160,6 +1161,14 @@ export class EditorApp {
     const node = this.document.nodes.get(id);
     if (!node) return { hidden: false, locked: false };
     return layerState(node, this.layerRows);
+  }
+
+  /** T6.5: the layer row a node belongs to, or null. */
+  layerOf(id: string): LayerRow | null {
+    const node = this.document.nodes.get(id);
+    if (!node) return null;
+    const layerId = nodeLayer(node);
+    return this.layerRows.find((row) => row.id === layerId) ?? null;
   }
 
   /** Whether a node is hidden or locked by its layer (T5.28). */
@@ -3036,7 +3045,7 @@ export class EditorApp {
     const doc = this.bus.document;
     if (!doc) return [];
     const names = new Set(this.textureDims.keys());
-    return checkMapProblems(doc, (name) => names.has(name));
+    return [...checkMapProblems(doc, (name) => names.has(name)), ...checkBrushGeometry(doc)];
   }
 
   /** Toggles the portal overlay and reports the new state (T5.46). */

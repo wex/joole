@@ -42,7 +42,14 @@ export const MENUS: readonly MenuSpec[] = [
     id: 'select',
     title: 'Select',
     groups: [
-      ['select-all', 'select-invert', 'select-by-texture', 'select-touching', 'select-inside'],
+      [
+        'select-all',
+        'select-invert',
+        'select-by-texture',
+        'select-by-classname',
+        'select-touching',
+        'select-inside',
+      ],
     ],
   },
   {
@@ -99,7 +106,7 @@ export const MENUS: readonly MenuSpec[] = [
         'filter-point-entities',
       ],
       ['toggle-portals'],
-      ['toggle-texture-lock', 'toggle-theme'],
+      ['toggle-texture-lock', 'toggle-theme', 'toggle-snap', 'toggle-entities'],
       ['next-leak'],
       ['command-palette'],
     ],

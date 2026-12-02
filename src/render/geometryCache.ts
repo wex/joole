@@ -1,4 +1,4 @@
-import type { Id, MapDocument, MapNode, Patch, Vec3 } from '@core/types/index';
+import type { BrushNode, Id, MapDocument, MapNode, Patch, Vec3 } from '@core/types/index';
 import { CONTENTS_DETAIL } from '@game/q2/index';
 import { RangeAllocator } from './allocator';
 import {
@@ -413,7 +413,8 @@ export class GeometryCache {
             this.detailTint &&
             node.faces.length > 0 &&
             node.faces.every((face) => (face.tex.contents & CONTENTS_DETAIL) !== 0);
-          this.setEntityColor(record.index, allDetail ? [0.25, 0.85, 0.55] : null);
+          const layerTint = allDetail ? null : (this.brushTintOf?.(node) ?? null);
+          this.setEntityColor(record.index, allDetail ? [0.25, 0.85, 0.55] : layerTint);
         }
       }
     }
@@ -1036,6 +1037,22 @@ export class GeometryCache {
   setDetailTint(doc: Readonly<MapDocument>, enabled: boolean): void {
     if (this.detailTint === enabled) return;
     this.detailTint = enabled;
+    this.refreshStatesWith(doc);
+    this.rebuildOverlay();
+  }
+
+  /**
+   * T6.5: optional per-brush layer tint. The detail tint wins when both
+   * apply, because it is the stronger structural signal.
+   */
+  private brushTintOf: ((node: BrushNode) => readonly [number, number, number] | null) | null =
+    null;
+
+  setBrushTint(
+    doc: Readonly<MapDocument>,
+    fn: ((node: BrushNode) => readonly [number, number, number] | null) | null,
+  ): void {
+    this.brushTintOf = fn;
     this.refreshStatesWith(doc);
     this.rebuildOverlay();
   }

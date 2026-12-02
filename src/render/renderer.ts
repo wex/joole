@@ -1,6 +1,6 @@
 import { dot } from '@core/geom/index';
 import type { Mat4 } from '@core/geom/index';
-import type { MapNode, Id, MapDocument, Patch, Vec3 } from '@core/types/index';
+import type { BrushNode, MapNode, Id, MapDocument, Patch, Vec3 } from '@core/types/index';
 import type { FaceClass } from './brushMesh';
 import {
   aabbInFrustum,
@@ -337,6 +337,13 @@ export class Renderer {
   setDetailTint(enabled: boolean): void {
     if (!this.doc) return;
     this.cache.setDetailTint(this.doc, enabled);
+    this.invalidate();
+  }
+
+  /** T6.5: per-brush layer tint, null clears it. */
+  setBrushTint(fn: ((node: BrushNode) => readonly [number, number, number] | null) | null): void {
+    if (!this.doc) return;
+    this.cache.setBrushTint(this.doc, fn);
     this.invalidate();
   }
 

@@ -208,27 +208,31 @@ The toolbar is arranged left to right in functional groups. At the right end, be
 
 Picking a tool — from the toolbar, with its shortcut or from a view's context menu — shows a large translucent overlay at the bottom centre of the views for a few seconds: the tool's icon, name, shortcut and a one-line description. The overlay never blocks the views, it hides while fly mode is on, and **Settings → Show tool overlay** turns it off.
 
-### File and Edit menus
+### Menus
+
+The menu bar has six menus, all rendered from the same command registry as the command palette and the key bindings, so every command shows its effective shortcut at the right edge of its row. Commands that need a selection, an undo step or a leak path are disabled rather than missing when they do not apply, and toggles render as checkbox items.
 
 The **File** menu is documented in [Files, saving and autosave](#files-saving-and-autosave).
 
-![Edit menu](images/edit-menu.png)
+The **Edit** menu holds the clipboard, grouping, visibility and object-state operations: Undo and Redo, Cut/Copy/Paste/Duplicate/Delete, Group, Ungroup, Group Pick mode, entering and leaving a group scope, Hide/Lock/Unlock/Unhide All, Make Detail and Make Structural, Jump to Target and Clear Measurement.
 
-The **Edit** menu contains the brush and texture operations that do not have dedicated tool modes:
+The **Select** menu holds the selection commands: **Select All** (`Ctrl+A`), **Invert Selection**, **Select by Texture** (the current texture), **Select Touching** (anything overlapping the selection's bounds, counting face contact) and **Select Inside** (full containment). All respect scope, hidden and locked state.
 
-- **CSG Subtract** — inside a group scope only the scope's brushes are cut; outside a scope the whole map is eligible as before. The selection commands — **Select All** (`Ctrl+A`), **Invert Selection**, **Select by Texture** (the current texture), **Select Touching** (anything overlapping the selection's bounds, counting face contact) and **Select Inside** (full containment) — are in the palette and respect scope, hidden and locked state.
+- **Select by Classname…** asks for a classname and selects every entity of that kind.
+
+The **Tools** menu lists every tool mode, the CSG and hollow operations, Flip, Mirror and Rotate, the Align commands and the parametric generators:
+
+- **CSG Subtract** — inside a group scope only the scope's brushes are cut; outside a scope the whole map is eligible as before.
 - **CSG Intersect**
 - **CSG Merge (convex)** — combines same-parent selected brushes into one when their union is exactly convex; the log explains why otherwise. Merged faces keep their original textures.
-- **Hollow Inward**
-- **Hollow Outward**
-- **Flip X**, **Flip Y**, **Flip Z**
+- **Hollow Inward** and **Hollow Outward**
+- **Flip X/Y/Z**, **Mirror X/Y/Z**, **Rotate 90°**
 - **Align Center/Top/Bottom/Left/Right** — snap the selection bounding box's centre or the named edge onto the nearest grid line in the active view's axes, moving the whole selection by the difference. Useful for repairing geometry that drifted off the grid. The 3D view falls back to the top view's axes.
-- **Mirror X**, **Mirror Y**, **Mirror Z**
-- **Rotate 90°**
-- **Apply Texture**
-- **Fit Texture**
-- **Justify Left**, **Justify Right**, **Justify Top**, **Justify Bottom**
-- **Reset Texture**
+- **Generate Room/Stairs/Spiral Stairs/Arch** — the parametric generators.
+
+The **Texture** menu holds the texture operations: Apply, Fit and Reset Texture, the four Justify commands, Copy/Paste Texture Alignment, Align Texture to Adjacent Face and Find and Replace Texture.
+
+The **View** menu holds the view commands: zoom, Frame Selection, Focus Origin, the grid size steps, the three 3D render styles as a radio group, the display filters, the portal viewer, texture lock and theme toggles, Next Leak Point and the command palette.
 
 Their exact behavior is described in [Brush editing commands](#brush-editing-commands) and [Textures and surface properties](#textures-and-surface-properties).
 
