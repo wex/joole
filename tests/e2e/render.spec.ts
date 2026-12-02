@@ -33,6 +33,9 @@ const cases = [
   ['selection', 'mode=flat&select=g_ramp'],
   ['views-light-theme', 'mode=flat&theme=light'],
   ['3d-tool-faces-hidden', 'mode=flat&max=3d&toolfaces=hide'],
+  // T6.6i: textured md2 model and the worldspawn sky environment.
+  ['3d-model-skinned', 'mode=textured&max=3d&model=1'],
+  ['3d-sky-environment', 'mode=textured&max=3d&map=skyyard'],
 ] as const;
 
 test.describe('renderer screenshots', () => {

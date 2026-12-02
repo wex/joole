@@ -190,6 +190,7 @@ export interface GameSelection {
 
 export interface TextureWorkerLike {
   convert(wal: ArrayBuffer, palette: ArrayBuffer): Promise<ConvertedTexture>;
+  decode?(image: ArrayBuffer, format: 'pcx' | 'tga'): Promise<ConvertedTexture>;
   importTexture?(input: {
     rgba: ArrayBuffer;
     width: number;
@@ -3842,6 +3843,14 @@ export class EditorApp {
   readonly modelWireframes = new Map<string, Md2Wireframe | null>();
   private readonly modelMeshes = new Map<string, Md2Mesh | null>();
 
+  /** The worldspawn sky environment name, or null when unset (T6.6i). */
+  skyName(): string | null {
+    const world = this.document.nodes.get(this.document.worldspawn);
+    if (!world || world.kind !== 'entity') return null;
+    const sky = world.props.find(([key]) => key === 'sky')?.[1]?.trim();
+    return sky ? sky : null;
+  }
+
   /**
    * Loads an md2 model through the virtual filesystem and parses its frame-0
    * wireframe. null entries mark failed lookups so they are not retried.
@@ -3890,7 +3899,10 @@ export class EditorApp {
       });
       return null;
     }
-    return { mesh, skin: mesh.skins[0] ?? '' };
+    // Models without an embedded skin use the conventional skin.pcx of their
+    // own directory, the layout of the retail monster models (T6.6i).
+    const dir = model.slice(0, model.lastIndexOf('/'));
+    return { mesh, skin: mesh.skins[0] || `${dir}/skin.pcx` };
   }
 
   /**
@@ -4104,9 +4116,35 @@ export class EditorApp {
     return true;
   }
 
+  /** Loads a pcx or tga image through the VFS and the texture worker (T6.6i). */
+  private async loadImageTexture(path: string): Promise<ConvertedTexture | null> {
+    if (!this.vfs) return null;
+    const hit = this.vfs.find(path);
+    if (!hit) return null;
+    try {
+      const bytes = await hit.read();
+      const buffer = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+      const format = path.toLowerCase().endsWith('.tga') ? 'tga' : 'pcx';
+      if (!this.textureClient.decode) return null;
+      const converted = await this.textureClient.decode(buffer, format);
+      this.textureDims.set(path, [converted.width, converted.height]);
+      return converted;
+    } catch {
+      return null;
+    }
+  }
+
   async loadTexture(name: string): Promise<ConvertedTexture | null> {
     if (!this.vfs || !this.palette) {
       return null;
+    }
+    // T6.6i: model skins and sky faces are image files at full game paths,
+    // decoded by the texture worker instead of the .wal pipeline.
+    if (/\.(pcx|tga)$/i.test(name)) {
+      return this.loadImageTexture(name);
     }
     const path = `textures/${name}.wal`;
     const hit = this.vfs.find(path);

@@ -4,7 +4,7 @@ import { RangeAllocator } from './allocator';
 import {
   HANDLE_STRIDE,
   boxEdges,
-  buildBrushMesh,
+  buildBrushMesh, buildModelMesh,
   entityBox,
   entityOrigin,
   FACE_OFFSET_INDEX,
@@ -268,6 +268,15 @@ export class GeometryCache {
     private readonly entityLocalBoundsOf: (
       node: MapNode,
     ) => { readonly min: Vec3; readonly max: Vec3 } | null = () => null,
+    /** Textured model triangles for point entities with an md2 (T6.6i). */
+    private readonly entityModelOf: (
+      node: MapNode,
+    ) => {
+      readonly positions: Float32Array;
+      readonly uvs: Float32Array;
+      readonly numTris: number;
+      readonly skin: string;
+    } | null = () => null,
   ) {
     this.invalidIndex = this.takeIndex();
     this.state[this.invalidIndex * 4] = STATE_SELECTED | STATE_INVALID;
@@ -965,7 +974,23 @@ export class GeometryCache {
     if (this.showEntities) {
       this.lines.write(node.id, writeLines(segments, index), segments.length);
     }
-    this.records.set(node.id, { kind: 'entity', index, aabb: box, batchKeys: [] });
+    // T6.6i: a loaded model also writes its skinned triangles into the face
+    // batches, drawn in the textured 3D mode.
+    const batchKeys: string[] = [];
+    const model = this.entityModelOf(node);
+    if (model && model.numTris > 0 && model.skin) {
+      const part = buildModelMesh(
+        model.positions,
+        model.uvs,
+        model.numTris,
+        origin,
+        model.skin,
+        index,
+      );
+      this.batch(part.key, part.cls, part.texture).store.write(node.id, part.data, part.vertexCount);
+      batchKeys.push(part.key);
+    }
+    this.records.set(node.id, { kind: 'entity', index, aabb: box, batchKeys });
     this.setState(index, 'entity', this.selected.has(node.id), false, this.editing.has(node.id));
     this.setEntityColor(index, this.entityColorOf(node));
   }

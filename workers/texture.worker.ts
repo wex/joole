@@ -1,4 +1,6 @@
 import { convertWalToRgba } from '../src/core/formats/index';
+import { decodePcx } from '../src/core/formats/pcxDecode';
+import { decodeTga } from '../src/core/formats/tga';
 import { writeWal } from '../src/core/formats/walWrite';
 import type { TextureWorkerRequest, TextureWorkerResponse } from '../src/core/types/index';
 
@@ -30,6 +32,24 @@ onmessage = (event: MessageEvent<TextureWorkerRequest>) => {
       });
       const buffer = wal.buffer.slice(0) as ArrayBuffer;
       respond({ type: 'imported', id: request.id, wal: buffer }, [buffer]);
+    } catch (error) {
+      respond({
+        type: 'error',
+        id: request.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return;
+  }
+  if (request.type === 'decode') {
+    try {
+      const bytes = new Uint8Array(request.image);
+      const decoded = request.format === 'pcx' ? decodePcx(bytes) : decodeTga(bytes);
+      const rgba = decoded.rgba.buffer.slice(0) as ArrayBuffer;
+      respond(
+        { type: 'decoded', id: request.id, width: decoded.width, height: decoded.height, rgba },
+        [rgba],
+      );
     } catch (error) {
       respond({
         type: 'error',

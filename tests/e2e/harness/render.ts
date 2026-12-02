@@ -44,6 +44,16 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
   return (await fetch(url)).arrayBuffer();
 }
 async function loadTexture(name: string) {
+  // T6.6i: model skins and sky env images decode through the worker, the
+  // same path the app uses.
+  if (/\.(pcx|tga)$/i.test(name)) {
+    try {
+      const bytes = await fetchBytes(`/tests/fixtures/game-browser/baseq2/${name}`);
+      return await client.decode(bytes, 'pcx');
+    } catch {
+      return null;
+    }
+  }
   if (name !== 'e2u1/mine10_1') {
     return null;
   }
@@ -53,11 +63,75 @@ async function loadTexture(name: string) {
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#views')!;
-const renderer = new Renderer(canvas, { loadTexture });
+// T6.6i: with ?model=1 the harness parses the fixture soldier md2 once and
+// serves it to every monster entity, like the app's entityModelMesh.
+let harnessModel: {
+  positions: Float32Array;
+  uvs: Float32Array;
+  numTris: number;
+  skin: string;
+} | null = null;
+if (params.get('model')) {
+  const { parseMd2Mesh } = await import('@core/formats/index');
+  const md2 = await fetchBytes(
+    '/tests/fixtures/game-browser/baseq2/models/monsters/soldier/tris.md2',
+  );
+  const mesh = parseMd2Mesh(md2);
+  harnessModel = {
+    positions: mesh.positions,
+    uvs: mesh.uvs,
+    numTris: mesh.numTris,
+    skin: 'models/monsters/soldier/skin.pcx',
+  };
+}
+const renderer = new Renderer(canvas, {
+  loadTexture,
+  entityModelOf: (node) => {
+    if (!harnessModel || node.kind !== 'entity') return null;
+    const cls = node.props.find(([key]) => key === 'classname')?.[1];
+    return cls?.startsWith('monster_') ? harnessModel : null;
+  },
+});
 // A plain path, not an import or new URL(): Vite treats .map modules as source maps.
 const mapName = params.get('map') ?? 'room';
 const mapText = await (await fetch(`/tests/fixtures/${mapName}.map`)).text();
 let doc: MapDocument = parseMap(mapText);
+// T6.6i: ?model=1 drops a monster_soldier into the scene, ?sky=unit1_ sets
+// the worldspawn sky key — both through the normal document path.
+if (params.get('model') || params.get('sky')) {
+  const { addNodePatch, applyPatch: applyDoc, replaceNodePatch } = await import('@core/doc/index');
+  if (params.get('model')) {
+    const entity = {
+      id: 'harness-soldier',
+      kind: 'entity' as const,
+      props: [
+        ['classname', 'monster_soldier'],
+        ['origin', '-64 -64 24'],
+      ] as [string, string][],
+      children: [],
+      hidden: false,
+      locked: false,
+    };
+    doc = applyDoc(doc, addNodePatch(doc, doc.worldspawn, entity as never));
+  }
+  const skyName = params.get('sky');
+  if (skyName) {
+    const world = doc.nodes.get(doc.worldspawn);
+    if (world?.kind === 'entity') {
+      const patched = {
+        ...world,
+        props: [...world.props, ['sky', skyName] as [string, string]],
+      };
+      doc = applyDoc(doc, replaceNodePatch(doc, doc.worldspawn, patched as never));
+    }
+  }
+}
+// The worldspawn sky key drives the skybox, the same rule main.ts wires (T6.6i).
+const worldNode = doc.nodes.get(doc.worldspawn);
+if (worldNode?.kind === 'entity') {
+  const skyKey = worldNode.props.find(([key]) => key === 'sky')?.[1]?.trim();
+  if (skyKey) renderer.setSky(skyKey);
+}
 renderer.setDocument(doc);
 renderer.setToolFaces((params.get('toolfaces') as ToolFaceMode | null) ?? 'dim');
 renderer.setMode3d((params.get('mode') as Mode3d | null) ?? 'textured');

@@ -188,6 +188,79 @@ export function buildBrushMesh(
 }
 
 /** Line instances for a list of segments, all with the same index. */
+
+/**
+ * A point entity's md2 triangles in the face batch format (T6.6i): frame-0
+ * positions translated to the entity origin, uvs in skin texels — the same
+ * texel space the face shader normalizes — and flat per-triangle normals.
+ */
+export function buildModelMesh(
+  positions: Float32Array,
+  uvs: Float32Array,
+  numTris: number,
+  origin: Vec3,
+  skin: string,
+  index: number,
+): BrushMeshPart {
+  const vertexCount = numTris * 3;
+  const data = new ArrayBuffer(vertexCount * FACE_STRIDE);
+  const floats = new Float32Array(data);
+  const bytes = new Int8Array(data);
+  const uints = new Uint32Array(data);
+  for (let t = 0; t < numTris; t++) {
+    // The flat normal of the triangle, for the shader's directional shade.
+    const ax = positions[t * 9]!;
+    const ay = positions[t * 9 + 1]!;
+    const az = positions[t * 9 + 2]!;
+    const bx = positions[t * 9 + 3]!;
+    const by = positions[t * 9 + 4]!;
+    const bz = positions[t * 9 + 5]!;
+    const cx = positions[t * 9 + 6]!;
+    const cy = positions[t * 9 + 7]!;
+    const cz = positions[t * 9 + 8]!;
+    const ux = bx - ax;
+    const uy = by - ay;
+    const uz = bz - az;
+    const vx = cx - ax;
+    const vy = cy - ay;
+    const vz = cz - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+    for (let corner = 0; corner < 3; corner++) {
+      // md2 triangles wind clockwise seen from outside in a right-handed
+      // z-up world — the engine draws them through a mirrored view transform
+      // and culls GL_FRONT (gl_mesh.c) — so corners 1 and 2 swap to the
+      // counter-clockwise-outside rule of the face shader. The flat normal
+      // above is computed in the original order and is flipped to match.
+      const src = corner === 1 ? 2 : corner === 2 ? 1 : 0;
+      const vertex = t * 3 + corner;
+      const base = vertex * FACE_STRIDE;
+      const f = base / 4;
+      floats[f] = positions[t * 9 + src * 3]! + origin[0];
+      floats[f + 1] = positions[t * 9 + src * 3 + 1]! + origin[1];
+      floats[f + 2] = positions[t * 9 + src * 3 + 2]! + origin[2];
+      floats[f + 3] = uvs[t * 6 + src * 2]!;
+      floats[f + 4] = uvs[t * 6 + src * 2 + 1]!;
+      bytes[base + FACE_OFFSET_NORMAL] = packNormal(-nx);
+      bytes[base + FACE_OFFSET_NORMAL + 1] = packNormal(-ny);
+      bytes[base + FACE_OFFSET_NORMAL + 2] = packNormal(-nz);
+      uints[(base + FACE_OFFSET_INDEX) / 4] = index;
+    }
+  }
+  return {
+    key: batchKey('opaque', skin),
+    cls: 'opaque',
+    texture: skin,
+    data,
+    vertexCount,
+  };
+}
+
 export function writeLines(
   segments: readonly (readonly [Vec3, Vec3])[],
   index: number,

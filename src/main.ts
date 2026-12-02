@@ -615,6 +615,16 @@ async function boot(): Promise<void> {
       return def ? sanitizeEntityColor(def.color) : null;
     },
     entityWireframeOf: (node) => app.entityWireframe(node),
+    entityModelOf: (node) => {
+      const model = app.entityModelMesh(node);
+      if (!model) return null;
+      return {
+        positions: model.mesh.positions,
+        uvs: model.mesh.uvs,
+        numTris: model.mesh.numTris,
+        skin: model.skin,
+      };
+    },
     entityLocalBoundsOf: (node) => app.entityVisualBounds(node),
 
     colorSource: document.documentElement,
@@ -825,6 +835,7 @@ async function boot(): Promise<void> {
       }
       renderer.setPortalLines(portalSegments);
       renderer.setFaceHighlight(app.faceHighlightPolygons());
+      renderer.setSky(app.skyName());
       pushPreviewLights();
     } else if (event.type === 'selection') {
       renderer.setSelection(app.selection);

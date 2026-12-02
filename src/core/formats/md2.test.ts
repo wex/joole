@@ -21,15 +21,15 @@ function syntheticMd2(): ArrayBuffer {
   write(20, 0); // num_skins
   write(24, numXyz);
   write(28, 0); // num_st
-  write(32, 0);
-  write(36, numTris);
-  write(40, 0); // num_glcmds
-  write(44, numFrames);
-  write(48, 0); // ofs_skins
-  write(52, 0); // ofs_st
-  write(56, ofsTris);
-  write(60, ofsFrames);
-  write(64, 0); // ofs_glcmds
+  write(32, numTris);
+  write(36, 0); // num_glcmds
+  write(40, numFrames);
+  write(44, 0); // ofs_skins
+  write(48, 0); // ofs_st
+  write(52, ofsTris);
+  write(56, ofsFrames);
+  write(60, 0); // ofs_glcmds
+  write(64, ofsEnd); // ofs_end
   // triangle: vertices 0,1,2
   view.setUint16(ofsTris, 0, true);
   view.setUint16(ofsTris + 2, 1, true);

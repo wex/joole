@@ -53,7 +53,29 @@ export interface TextureImportedResponse {
   readonly wal: ArrayBuffer;
 }
 
-export type TextureWorkerRequest = TextureConvertRequest | TextureImportRequest;
+/** Request to decode a pcx or tga image to rgba8 in the worker (T6.6i). */
+export interface TextureDecodeRequest {
+  readonly type: 'decode';
+  readonly id: number;
+  readonly image: ArrayBuffer;
+  readonly format: 'pcx' | 'tga';
+}
+
+export interface TextureDecodedResponse {
+  readonly type: 'decoded';
+  readonly id: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: ArrayBuffer;
+}
+
+export type TextureWorkerRequest =
+  | TextureConvertRequest
+  | TextureImportRequest
+  | TextureDecodeRequest;
 
 export type TextureWorkerResponse =
-  TextureConvertedResponse | TextureErrorResponse | TextureImportedResponse;
+  | TextureConvertedResponse
+  | TextureErrorResponse
+  | TextureImportedResponse
+  | TextureDecodedResponse;

@@ -1,4 +1,5 @@
 import type {
+  TextureDecodeRequest,
   ConvertedTexture,
   TextureConvertRequest,
   TextureImportRequest,
@@ -102,6 +103,16 @@ export class TextureClient {
     });
   }
 
+  /** Decodes a pcx or tga image to RGBA8 (T6.6i). The buffer is transferred. */
+  decode(image: ArrayBuffer, format: 'pcx' | 'tga'): Promise<ConvertedTexture> {
+    const id = this.nextId++;
+    const request: TextureDecodeRequest = { type: 'decode', id, image, format };
+    return new Promise<ConvertedTexture>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      this.worker.postMessage(request, [image]);
+    });
+  }
+
   terminate(): void {
     this.worker.terminate();
     const error = new Error('texture worker terminated');
@@ -125,6 +136,12 @@ export class TextureClient {
       });
     } else if (message.type === 'imported') {
       pending.resolve(message.wal);
+    } else if (message.type === 'decoded') {
+      pending.resolve({
+        width: message.width,
+        height: message.height,
+        rgba: new Uint8Array(message.rgba),
+      });
     } else {
       pending.reject(new Error(message.message));
     }
