@@ -628,6 +628,30 @@ function updateTargetLinks(): void {
       [pa[0]!, pa[1]!, pa[2]!],
       [pb[0]!, pb[1]!, pb[2]!],
     ]);
+    // T5.40: arrowhead barbs at the target end, sized against the link.
+    const dx = pb[0]! - pa[0]!;
+    const dy = pb[1]! - pa[1]!;
+    const dz = pb[2]! - pa[2]!;
+    const len = Math.hypot(dx, dy, dz);
+    if (len > 1) {
+      const ux = dx / len;
+      const uy = dy / len;
+      const uz = dz / len;
+      const barbLen = Math.min(12, len / 4);
+      // Two barbs spread in the plane perpendicular-ish to the link: pick
+      // the axis least aligned with the direction for the spread.
+      const ax = Math.abs(ux) < 0.9 ? 0 : 1;
+      for (const sign of [1, -1]) {
+        const tip: [number, number, number] = [pb[0]!, pb[1]!, pb[2]!];
+        const end: [number, number, number] = [
+          pb[0]! - ux * barbLen,
+          pb[1]! - uy * barbLen,
+          pb[2]! - uz * barbLen,
+        ];
+        end[ax]! += sign * barbLen * 0.5;
+        segments.push([tip, end]);
+      }
+    }
   }
   renderer.setTargetLinks(segments);
 }

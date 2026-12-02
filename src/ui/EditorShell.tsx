@@ -1635,6 +1635,9 @@ export function EditorShell(props: EditorShellProps) {
         case 'unhide-all':
           app.unhideAll();
           return;
+        case 'jump-to-target':
+          app.jumpToTarget();
+          return;
         case 'make-detail':
           app.setDetailOnSelection(true);
           return;

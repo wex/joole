@@ -140,6 +140,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'copy-texture-alignment', title: 'Copy Texture Alignment', category: 'texture' },
   { id: 'paste-texture-alignment', title: 'Paste Texture Alignment', category: 'texture' },
   { id: 'align-texture-adjacent', title: 'Align Texture to Adjacent Face', category: 'texture' },
+  { id: 'jump-to-target', title: 'Jump to Target Entity', category: 'edit', defaultKey: 'ctrl+j' },
   { id: 'make-detail', title: 'Make Detail', category: 'edit' },
   { id: 'make-structural', title: 'Make Structural', category: 'edit' },
   { id: 'select-all', title: 'Select All', category: 'edit', defaultKey: 'ctrl+a' },

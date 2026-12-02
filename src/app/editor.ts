@@ -1323,6 +1323,28 @@ export class EditorApp {
   }
 
   /** Target–targetname link pairs for the 2D link lines. */
+  /**
+   * Jump to target (T5.40): selects the entity named by the selection's
+   * `target` key. Returns the target id, or null when there is none.
+   */
+  jumpToTarget(): string | null {
+    const selected = [...this.selection]
+      .map((id) => this.document.nodes.get(id))
+      .filter((node) => node?.kind === 'entity');
+    for (const entity of selected) {
+      const target = entity?.props.find(([key]) => key === 'target')?.[1];
+      if (!target) continue;
+      for (const node of this.document.nodes.values()) {
+        if (node.kind !== 'entity') continue;
+        if (node.props.find(([key]) => key === 'targetname')?.[1] === target) {
+          this.setSelection([node.id]);
+          return node.id;
+        }
+      }
+    }
+    return null;
+  }
+
   targetLinks() {
     return targetLinks(this.document);
   }
