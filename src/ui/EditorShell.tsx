@@ -37,6 +37,8 @@ import { GameDataDialog } from './GameDataDialog';
 import { ExportResourcesDialog } from './ExportResourcesDialog';
 import { CommandPalette } from './CommandPalette';
 import { SaveAsDialog } from './SaveAsDialog';
+import { GeneratorDialog, GENERATOR_DEFINITIONS } from './GeneratorDialog';
+import type { GeneratorDefinition } from '../app/generators';
 import { SettingsDialog } from './SettingsDialog';
 import { ToolHint } from './ToolHint';
 import { DEFAULT_SETTINGS } from '@app/settings';
@@ -218,6 +220,7 @@ export function EditorShell(props: EditorShellProps) {
   const [exportOpen, setExportOpen] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [saveAsOpen, setSaveAsOpen] = createSignal(false);
+  const [generatorDef, setGeneratorDef] = createSignal<GeneratorDefinition | null>(null);
   // The unsaved-changes guard (T5.2): the pending action waiting for the
   // user's Save / Don't Save / Cancel answer, or null.
   const [unsavedAction, setUnsavedAction] = createSignal<(() => void) | null>(null);
@@ -1739,7 +1742,14 @@ export function EditorShell(props: EditorShellProps) {
           return;
         }
         default: {
-          if (command.startsWith('tool-') && !pointerLocked) {
+          if (command.startsWith('generate-')) {
+            const kind = command.slice('generate-'.length);
+            const definition = GENERATOR_DEFINITIONS.find((d) => d.kind === kind);
+            if (definition) {
+              setGeneratorDef(definition);
+              setPaletteOpen(false);
+            }
+          } else if (command.startsWith('tool-') && !pointerLocked) {
             const tool =
               command === 'tool-select'
                 ? 'select'
@@ -3115,6 +3125,15 @@ export function EditorShell(props: EditorShellProps) {
             Reload
           </button>
         </div>
+      </Show>
+      <Show when={generatorDef()}>
+        {(definition) => (
+          <GeneratorDialog
+            definition={definition()}
+            onGenerate={(kind, params) => app.insertGenerated(kind, params)}
+            onClose={() => setGeneratorDef(null)}
+          />
+        )}
       </Show>
       <Show when={saveAsOpen()}>
         <SaveAsDialog

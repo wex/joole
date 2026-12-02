@@ -42,6 +42,12 @@ import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
 import {
+  brushesToMapText,
+  generateBrushes,
+  type GeneratorKind,
+  type GeneratorParams,
+} from './generators';
+import {
   entityPanelState,
   renameEntityPropPatch,
   setEntityClassPatch,
@@ -2675,6 +2681,33 @@ export class EditorApp {
       return true;
     } catch (error) {
       this.log('warning', `Prefab insert failed: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /** Inserts a parametrically generated shape (T5.50) through the prefab paste pipeline. */
+  insertGenerated(
+    kind: GeneratorKind,
+    params: GeneratorParams,
+    offset: [number, number, number] = [0, 0, 0],
+  ): boolean {
+    let brushes;
+    try {
+      brushes = generateBrushes(kind, params, this.currentTexture);
+    } catch (error) {
+      this.log('warning', error instanceof Error ? error.message : String(error));
+      return false;
+    }
+    try {
+      const text = brushesToMapText(brushes);
+      const pasted = mapTextToPastePatch(this.document, text, offset, this.insertionParent);
+      if (!pasted.patch) return false;
+      this.executeCommand({ label: `Generate ${kind}`, run: () => pasted.patch! });
+      this.setSelection(pasted.ids);
+      this.log('ok', `Generated ${kind} (${brushes.length} brushes).`);
+      return true;
+    } catch (error) {
+      this.log('warning', `Generate failed: ${errorText(error)}`);
       return false;
     }
   }

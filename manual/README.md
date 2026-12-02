@@ -396,6 +396,8 @@ Use orthographic views for predictable placement. The 3D view does not provide a
 
 ![A clip line crossing the selected brush](images/tool-clip.png)
 
+The generators build parametric shapes into the map. Run **Generate Room from Box…**, **Generate Stairs…**, **Generate Spiral Stairs…** or **Generate Arch…** from the command palette (`Ctrl+K`), fill in the dimensions and press Generate. The brushes appear at the origin, selected, in one undo step. The arch is a segmented semicircular arc on two pillars; spiral steps wind around the vertical axis.
+
 The Measure tool reports distances in world units. It has no default key — run **Measure Tool** from the command palette (`Ctrl+K`).
 
 1. Click the first point in an orthographic view; it snaps to the grid.
