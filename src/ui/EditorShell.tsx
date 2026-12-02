@@ -1557,6 +1557,36 @@ export function EditorShell(props: EditorShellProps) {
           return;
         }
       }
+      // Arrow-key view scrolling (T5.9): with nothing selected and no other
+      // arrow consumer, the arrows pan the 2D view under the pointer by an
+      // eighth of its visible size. The texture tool keeps the arrows (D2);
+      // the selection nudge is T5.18.
+      if (
+        (event.key === 'ArrowLeft' ||
+          event.key === 'ArrowRight' ||
+          event.key === 'ArrowUp' ||
+          event.key === 'ArrowDown') &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !pointerLocked &&
+        app.activeTool !== 'texture' &&
+        app.selection.size === 0
+      ) {
+        const view = hovered2dView();
+        const camera = orthoCamera(view);
+        const rect = renderer.viewRects().get(view);
+        if (camera && rect) {
+          event.preventDefault();
+          // The rects are backing-store pixels like the ortho zoom, so the
+          // pan helper gets a pixel ratio of one.
+          const step = Math.max(rect.width, rect.height) / 8;
+          const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+          const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+          controller.setCamera(view, panOrtho(camera, dx, dy, 1));
+        }
+        return;
+      }
       // Enter in Select opens the size input for the selection in the
       // hovered 2D view (T15.4).
       if (

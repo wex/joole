@@ -132,6 +132,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'grid-up', title: 'Grid Size Up', category: 'view', defaultKey: ']' },
   { id: 'frame-selection', title: 'Frame Selection', category: 'view', defaultKey: ' ' },
   { id: 'focus-origin', title: 'Focus Origin', category: 'view', defaultKey: 'home' },
+  { id: 'zoom-in', title: 'Zoom In', category: 'view' },
+  { id: 'zoom-out', title: 'Zoom Out', category: 'view' },
   { id: 'next-leak', title: 'Next Leak Point', category: 'view', defaultKey: 'n' },
   { id: 'toggle-theme', title: 'Toggle Theme', category: 'view' },
   { id: 'toggle-texture-lock', title: 'Toggle Texture Lock', category: 'view' },
