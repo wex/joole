@@ -73,7 +73,9 @@ test('Save As writes the project under a new name (T5.3)', async ({ page }) => {
   await page.locator('[data-testid=save-as-go]').click();
   await expect(page.locator('[data-testid=save-as-dialog]')).toHaveCount(0);
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('my castle.joole.json');
+  // WebKit sanitizes spaces to underscores in download filenames; the
+  // suggested name is the app's either way.
+  expect(download.suggestedFilename()).toMatch(/^my[ _]castle\.joole\.json$/);
 });
 
 test('the File menu lists recent files after reopening (T5.4)', async ({ page }) => {
@@ -82,6 +84,10 @@ test('the File menu lists recent files after reopening (T5.4)', async ({ page })
   await fileMenu(page).click();
   await expect(page.locator('[data-testid="menu-recent-room.map"]')).toBeVisible();
   await page.keyboard.press('Escape');
+  // The write to browser storage is fire-and-forget; give it time to land
+  // before the reload discards in-flight IO (the settings tests use the
+  // same 700 ms convention).
+  await page.waitForTimeout(700);
   // The list survives a reload.
   await page.reload();
   await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
