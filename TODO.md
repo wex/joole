@@ -203,7 +203,7 @@ List of items to implement or fix:
 - Phase 6: Deferred features (work order `docs/50-build13.md`; moved out of the phase-5 scope at the end of milestone H)
   - We need a loader in start screen before we try to load game resources - now the screen stays only black (T6.1, done)
     - No progress bar is needed, just a simple loading message/screen
-  - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired (T6.2–T6.6)
+  - Analyze all features in previous phases and see if any of those are missing from GUI or are not properly wired (T6.2–T6.6, done: the audit matrix is Appendix A of `docs/50-build13.md`; all nine findings fixed as T6.6a–T6.6i)
   - Files and documents
     - [x] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile (T6.13)
   - Views and navigation
@@ -226,7 +226,7 @@ List of items to implement or fix:
   - [ ] Extra view windows beyond the four-view grid (qoole: View → New View)
   - [ ] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
   - [ ] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools — moved out of Phase 6 by owner decision D1 of 02.12.2026
-  - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
+  - [x] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection); done in build 13 as T6.6i, together with the sky environment
   - [ ] Valve 220 texture format import — excluded by the spec today, needs a scope decision
   - Clipboard operations (copy/paste/cut/duplicate) are brush-only; entities cannot be copied — now visible because entities are reliably selectable (moved to Phase 5, T5.37, decision D3)
   - We shall check the entities for entitys against the Qoole's source code and original installer. It is possible, that we have that data already, but it is not used.

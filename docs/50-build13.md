@@ -6,7 +6,7 @@
 **Shape:** seven milestones (A–G), 23 work packages (T6.0–T6.22). The owner deferred T6.2, T6.6 (the GUI audit, D12/D13) and the T6.22 release to a later separate run; every other package is implemented in this branch.  
 **Branch:** `phase-6` when implementation starts.  
 **Integration:** one branch and one pull request for the whole phase (D4); the work packages stay as small commits in the branch and the milestones are checkpoints inside it.  
-**Version:** no bump inside the branch; `2.5.0` in T6.22.  
+**Version:** `2.5.0`, bumped in T6.22.  
 **Commit prefix/package numbering:** `T6.<n>`, numbered continuously across the milestones.  
 **Rules:** one package per commit, tests first for `core/` and `app/`, `pnpm check` before committing, `pnpm e2e` for UI and render changes, documentation (spec, manual, design system, this file) in the same commit. PR titles follow the Conventional Commits pattern the CI enforces.
 
@@ -211,9 +211,9 @@ Sizes are relative: **S** fits one sitting, **M** needs design within the packag
 
 ### Milestone G — release
 
-| WP    | Size | Contents                                                                                                                                                                                                                                                                                                                       | Depends on |
-| ----- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| T6.22 | M    | **Release 2.5.0.** Documentation sweep (manual limitation list, spec decisions D1–D13, design system, `README.md`, `RELEASES.md`), `TODO.md` ticked, `package.json` to `2.5.0`, the verification of section 9 on the whole branch, the PR, and after the merge `pnpm e2e:production`, the `v2.5.0` tag and the GitHub release. | all        |
+| WP    | Size | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Depends on |
+| ----- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| T6.22 | M    | **Release 2.5.0 — local parts done in this branch: `TODO.md` ticked, `package.json` at `2.5.0`, the RELEASES.md entry written; the PR, the post-merge production smoke test, the tag and the GitHub release remain.** Documentation sweep (manual limitation list, spec decisions D1–D13, design system, `README.md`, `RELEASES.md`), `TODO.md` ticked, `package.json` to `2.5.0`, the verification of section 9 on the whole branch, the PR, and after the merge `pnpm e2e:production`, the `v2.5.0` tag and the GitHub release. | all        |
 
 ## 7. TODO coverage
 
