@@ -1,4 +1,5 @@
 import type {
+  Face,
   BrushNode,
   Command,
   EntityNode,
@@ -24,7 +25,7 @@ import {
   createPrimitiveBrush,
   type PrimitiveKind,
 } from '@core/geom/index';
-import { createId } from '@core/doc/index';
+import { applyPatch, createId, mergePatches } from '@core/doc/index';
 import { addNodePatch } from '@core/doc/commands';
 import { DEFAULT_TEXTURE } from '@game/q2/index';
 import { createTransformCommand } from './transformCommands';
@@ -1455,8 +1456,65 @@ export class SelectTool {
         // The Scale tool manipulates bounding-box handles instead of moving
         // (T3.4); plain drags on the object do nothing.
       } else if (event.ctrl) {
-        // The hidden Select-tool gesture shares the rotate implementation.
-        if (event.view !== '3d') rotateBox();
+        // Ctrl+drag copies and moves (T5.17, D1): the copy command goes out
+        // with the drag's merge key, so copy and move merge into one undo
+        // step, and the copies become the selection the drag operates on.
+        // Brushes copy today; entities and groups arrive with T5.37 — a
+        // selection without brushes falls back to a plain move. The retired
+        // Ctrl+drag rotate lives on in the Rotate tool (R).
+        const copies: { source: Id; id: Id }[] = [];
+        if (event.view !== '3d') {
+          for (const id of this.selected) {
+            if (this.doc.nodes.get(id)?.kind === 'brush')
+              copies.push({ source: id, id: createId() });
+          }
+        }
+        if (copies.length > 0) {
+          this.mode = {
+            kind: 'move',
+            last: event.point,
+            start: event.point,
+            view: event.view,
+            key,
+          };
+          this.selected = new Set(copies.map((copy) => copy.id));
+          selectionChanged = true;
+          const copyCommand: Command = {
+            label: 'Copy and move',
+            mergeKey: key,
+            run(doc) {
+              let patch: Patch | null = null;
+              let working = doc;
+              for (const copy of copies) {
+                const source = working.nodes.get(copy.source);
+                if (source?.kind !== 'brush') continue;
+                const brush: BrushNode = {
+                  ...source,
+                  id: copy.id,
+                  faces: source.faces.map((face) => ({
+                    ...face,
+                    points: face.points.map((point) => [...point] as Vec3) as Face['points'],
+                  })),
+                };
+                const effective = addNodePatch(
+                  working,
+                  working.parent.get(copy.source) ?? working.worldspawn,
+                  brush,
+                );
+                patch = patch ? mergePatches(patch, effective) : effective;
+                working = applyPatch(working, effective);
+              }
+              if (!patch) throw new Error('nothing copied');
+              return patch;
+            },
+          };
+          return {
+            commands: [copyCommand],
+            selection: this.selected,
+            editing: new Set(this.selected),
+          };
+        }
+        this.mode = { kind: 'move', last: event.point, start: event.point, view: event.view, key };
       } else {
         this.mode = { kind: 'move', last: event.point, start: event.point, view: event.view, key };
       }

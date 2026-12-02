@@ -258,7 +258,7 @@ The active tool is filled with the accent color.
 
 ### Rotate (`R`)
 
-The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to the **Rotation snap** angle from the settings — 15 degrees by default, zero disables snapping entirely; holding **Alt** while dragging rotates freely either way. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step. The same rotation is available in the Select tool as the Ctrl+drag gesture.
+The Rotate tool rotates the selection in the 2D views. Clicking selects as usual — plain click picks, Shift-click toggles, dragging empty space box-selects — and dragging a selected object rotates it around the selection's bounding-box centre in the view plane. Rotation snaps to the **Rotation snap** angle from the settings — 15 degrees by default, zero disables snapping entirely; holding **Alt** while dragging rotates freely either way. The 3D view selects but has no rotate manipulator. Rotating rewrites the brush planes exactly and point entities in the selection rotate their `origin` positions along; one drag is one undo step.
 
 ### Scale (`X`)
 
@@ -327,7 +327,7 @@ The Select tool picks and transforms whole brushes.
 **Transforms:**
 
 - Drag a selected brush to move it in the two axes of the orthographic view. Movement snaps to the grid. Holding **Shift** during the drag constrains movement to the dominant axis — the axis of the larger total displacement from where the drag started — so straight horizontal and vertical moves stay exactly straight. While a drag moves, rotates, resizes or reshapes brushes, they stay highlighted in red in every view, the 3D view included, so you can see exactly what the edit is changing.
-- `Ctrl+drag` (`Cmd+drag` on macOS) rotates around the selection center in that view's plane.
+- `Ctrl+drag` (`Cmd+drag` on macOS) copies the selection and moves the copies in one undo step; the copies become the selection.
 - Drag close to a projected selection bounding-box corner to scale around the opposite corner. The dragged corner snaps to the grid: the resized brush's moved faces always land on grid lines, the size never drops below one grid step and the corner cannot cross its anchor — use Mirror to flip a brush instead.
 - Multi-brush selections move and rotate as one unit.
 
@@ -816,7 +816,7 @@ Point at a view and press `Space` to frame the selection so it fills about half 
 | -------------------------- | ------------------------- | ------------------------------ |
 | Left-click                 | any view                  | use active tool                |
 | `Shift+left-click`         | Select tool               | add/remove brush in selection  |
-| `Ctrl+drag`                | Select tool on selection  | rotate selection               |
+| `Ctrl+drag`                | Select tool on selection  | copy and move the selection    |
 | Left-drag empty space      | Select tool, orthographic | box selection                  |
 | Left-drag selection        | Select tool               | move selection                 |
 | Left-drag selection corner | Select tool, orthographic | scale selection                |

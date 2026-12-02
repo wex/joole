@@ -196,28 +196,14 @@ describe('SelectTool event scripts', () => {
     expect([...(out.selection ?? [])].sort()).toEqual(['a', 'b']);
   });
 
-  it('Ctrl+drag rotates the selection and corner drag scales it', () => {
+  it('corner drag scales the selection', () => {
     const doc = documentWithBrushes();
-    const rotateTool = new SelectTool(() => doc, 8);
-    rotateTool.pointer({ ...down(32, 32), ctrl: true });
-    const rotateCommands = runScript(rotateTool, [{ ...move(32, 40), ctrl: true }, up(32, 40)]);
-    expect(rotateCommands.length).toBe(1);
-    expect(rotateCommands[0]!.label).toBe('Rotate selection');
-
     const scaleTool = new SelectTool(() => doc, 8);
     scaleTool.setSelection(['a']);
     scaleTool.pointer(down(64, 64));
     const scaleCommands = runScript(scaleTool, [move(128, 128), up(128, 128)]);
     expect(scaleCommands.length).toBe(1);
     expect(scaleCommands[0]!.label).toBe('Scale selection');
-
-    let rotated = doc;
-    for (const command of rotateCommands) rotated = applyPatch(rotated, command.run(rotated));
-    const rotatedBrush = rotated.nodes.get('a');
-    expect(rotatedBrush?.kind).toBe('brush');
-    if (rotatedBrush?.kind === 'brush') {
-      expect(analyzeBrush(rotatedBrush).volume).toBeCloseTo(64 ** 3, 4);
-    }
 
     let scaled = doc;
     for (const command of scaleCommands) scaled = applyPatch(scaled, command.run(scaled));
@@ -1307,24 +1293,6 @@ describe('SelectTool rotate behavior (T3.3)', () => {
     expect(commands).toHaveLength(0);
   });
 
-  it('the select behavior Ctrl+drag gesture shares the snapping implementation', () => {
-    const doc = docWithRect();
-    const tool = new SelectTool(() => doc, 8);
-    selectRect(tool);
-    const [x0, y0] = atAngle(0);
-    const [x1, y1] = atAngle(20);
-    const commands = runScript(tool, [
-      { ...down(x0, y0), ctrl: true },
-      { ...move(x1, y1), ctrl: true },
-      { ...up(x1, y1), ctrl: true },
-    ]);
-    expect(commands.length).toBeGreaterThan(0);
-    const next = applyCommands(doc, commands);
-    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
-    const [expectX] = rotatedExtents(15);
-    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
-  });
-
   it('rotate behavior drags do not move the selection', () => {
     const doc = docWithRect();
     const tool = new SelectTool(() => doc, 8);
@@ -1711,5 +1679,46 @@ describe('ClipTool characterization and feedback (T3.6)', () => {
     expect(tool.key('Tab').guide).toMatch(/opposite/i);
     expect(tool.key('Tab').guide).toMatch(/both|split/i);
     expect(tool.key('Escape').guide).toMatch(/first/i);
+  });
+});
+
+describe('Ctrl+drag copy-and-move (T5.17)', () => {
+  it('duplicates the selection and moves the copies in one merge-key chain', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.syncDocument(doc);
+    tool.setSelection(['a']);
+    // press on the selected brush with Ctrl held, then drag
+    const downOut = tool.pointer(down(32, 32, { ctrl: true }));
+    expect(downOut.commands).toHaveLength(1);
+    expect(downOut.commands[0]!.label).toBe('Copy and move');
+    // the selection switched to the copy
+    const newSelection = [...(downOut.selection ?? [])];
+    expect(newSelection).toHaveLength(1);
+    expect(newSelection[0]).not.toBe('a');
+    // the copy command and the move commands share the drag's merge key
+    const key = downOut.commands[0]!.mergeKey;
+    expect(key).toBeTruthy();
+    const moveOut = tool.pointer({ ...down(48, 32), type: 'move', ctrl: true });
+    expect(moveOut.commands.length).toBeGreaterThan(0);
+    expect(moveOut.commands[0]!.mergeKey).toBe(key);
+    // apply everything: the original survives and the copy moved
+    let working = doc;
+    for (const command of [...downOut.commands, ...moveOut.commands]) {
+      working = applyPatch(working, command.run(working));
+    }
+    expect(working.nodes.has('a')).toBe(true);
+    expect(working.nodes.has(newSelection[0]!)).toBe(true);
+  });
+
+  it('Ctrl+drag no longer rotates', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.syncDocument(doc);
+    tool.setSelection(['a']);
+    const downOut = tool.pointer(down(32, 32, { ctrl: true }));
+    // a rotate would produce no command at down and rotate later; the copy
+    // command is the tell that the rotate gesture is gone
+    expect(downOut.commands[0]?.label).not.toBe('Rotate selection');
   });
 });
