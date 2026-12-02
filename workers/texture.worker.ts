@@ -1,5 +1,6 @@
 import { convertWalToRgba } from '../src/core/formats/index';
-import type { TextureConvertRequest, TextureWorkerResponse } from '../src/core/types/index';
+import { writeWal } from '../src/core/formats/walWrite';
+import type { TextureWorkerRequest, TextureWorkerResponse } from '../src/core/types/index';
 
 /**
  * The texture conversion worker: a .wal file plus the palette in, an RGBA8
@@ -11,8 +12,33 @@ function respond(message: TextureWorkerResponse, transfer: Transferable[] = []):
   postMessage(message, { transfer });
 }
 
-onmessage = (event: MessageEvent<TextureConvertRequest>) => {
+onmessage = (event: MessageEvent<TextureWorkerRequest>) => {
   const request = event.data;
+  if (request.type === 'import') {
+    try {
+      const wal = writeWal({
+        name: request.name,
+        width: request.width,
+        height: request.height,
+        rgba: new Uint8Array(request.rgba),
+        palette: new Uint8Array(request.palette),
+        dither: request.dither,
+        animname: request.animname,
+        flags: request.flags,
+        contents: request.contents,
+        value: request.value,
+      });
+      const buffer = wal.buffer.slice(0) as ArrayBuffer;
+      respond({ type: 'imported', id: request.id, wal: buffer }, [buffer]);
+    } catch (error) {
+      respond({
+        type: 'error',
+        id: request.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return;
+  }
   if (request.type !== 'convert') {
     return;
   }
