@@ -190,6 +190,18 @@ export interface GameSelection {
 
 export interface TextureWorkerLike {
   convert(wal: ArrayBuffer, palette: ArrayBuffer): Promise<ConvertedTexture>;
+  importTexture?(input: {
+    rgba: ArrayBuffer;
+    width: number;
+    height: number;
+    palette: ArrayBuffer;
+    name: string;
+    dither?: boolean;
+    animname?: string;
+    flags?: number;
+    contents?: number;
+    value?: number;
+  }): Promise<ArrayBuffer>;
 }
 
 export interface ClipboardLike {
@@ -239,6 +251,8 @@ export interface EditorAppOptions {
   readonly reconnectGameData?: () => Promise<void>;
   /** Called after a cached-mode source joins the list: copy it (T4.7). */
   readonly cacheSourceCopy?: (source: GameSource) => void;
+  /** Browser-owned sources (T6.16) are stored without asking: they are the user's own data, written by the editor itself. */
+  readonly cacheSourceSilent?: (source: GameSource) => void;
   /** Called when a cached source leaves the list: delete its copy. */
   readonly cacheSourceDrop?: (id: string) => void;
   /** Clears every cached copy (T4.7); the live session is unaffected. */
@@ -327,6 +341,7 @@ export class EditorApp {
   private pickDirectorySelectionOpt?: () => Promise<GameSelection | null>;
   private reconnectGameDataOpt?: () => Promise<void>;
   private cacheSourceCopy?: (source: GameSource) => void;
+  private cacheSourceSilent?: (source: GameSource) => void;
   private cacheSourceDrop?: (id: string) => void;
   private clearCachedGameDataCb?: () => Promise<void>;
   private refreshSourceCb?: (id: string) => Promise<void>;
@@ -383,6 +398,7 @@ export class EditorApp {
     this.pickDirectorySelectionOpt = options.pickDirectorySelection;
     this.reconnectGameDataOpt = options.reconnectGameData;
     this.cacheSourceCopy = options.cacheSourceCopy;
+    this.cacheSourceSilent = options.cacheSourceSilent;
     this.cacheSourceDrop = options.cacheSourceDrop;
     this.clearCachedGameDataCb = options.clearCachedGameData;
     this.refreshSourceCb = options.refreshSource;
@@ -1509,6 +1525,68 @@ export class EditorApp {
       s.id === id ? { ...s, loose: content.loose, packs: content.packs } : s,
     );
     await this.rebuildGameData();
+  }
+
+  /**
+   * Imports quantised .wal textures into the browser-owned Imported
+   * textures source (T6.16, D5): the source is created on first import,
+   * mounts at textures/ and sits at the top of the list. The quantised
+   * wals arrive ready-made; this method owns only the storage decision.
+   */
+  async storeImportedTextures(files: readonly { path: string; wal: ArrayBuffer }[]): Promise<void> {
+    const IMPORTED_ID = 'imported-textures';
+    let source = this.gameSources.find((s) => s.id === IMPORTED_ID);
+    const loose = new Map(source?.loose ?? []);
+    for (const file of files) {
+      const copy = file.wal.slice(0);
+      loose.set(file.path, {
+        size: copy.byteLength,
+        read: (offset: number, length: number) =>
+          Promise.resolve(new Uint8Array(copy, offset, length)),
+      });
+    }
+    if (!source) {
+      source = {
+        ...createSource({
+          kind: 'directory',
+          name: 'Imported textures',
+          loose,
+          packs: new Map(),
+          mount: 'textures/',
+          mode: 'cached',
+        }),
+        id: IMPORTED_ID,
+      };
+      this.gameSources = [source, ...this.gameSources];
+    } else {
+      this.gameSources = this.gameSources.map((s) => (s.id === IMPORTED_ID ? { ...s, loose } : s));
+    }
+    this.cacheSourceSilent?.(this.gameSources.find((s) => s.id === IMPORTED_ID)!);
+    await this.rebuildGameData();
+    this.log('ok', `Imported ${plural(files.length, 'texture')} into Imported textures.`);
+  }
+
+  /** Whether a texture name already exists anywhere in the vfs. */
+  hasTexture(name: string): boolean {
+    return this.vfs?.find(`textures/${name}.wal`) != null;
+  }
+
+  /** All texture stems in one directory of the vfs. */
+  textureNamesIn(directory: string): string[] {
+    if (!this.vfs) return [];
+    const prefix = `${directory}/`;
+    const out: string[] = [];
+    for (const name of this.vfs.textureIndex().keys()) {
+      if (name.startsWith(prefix) && !name.slice(prefix.length).includes('/')) {
+        out.push(name.slice(prefix.length));
+      }
+    }
+    return out;
+  }
+
+  /** The 768-byte palette for the import preview and quantising. */
+  get paletteBytes(): Uint8Array | null {
+    return this.palette;
   }
 
   /** Clear cached game data button in the dialog (T4.7). */

@@ -209,6 +209,7 @@ async function boot(): Promise<void> {
     deleteSourceHandle,
     reconnectGameData: () => reconnectGameData(),
     cacheSourceCopy: (source) => void cacheSource(source),
+    cacheSourceSilent: (source) => void cacheSourceSilently(source),
     cacheSourceDrop: (id) => void dropCachedSource(id),
     refreshSource: async (id) => {
       const entries = parseRegistry(localStorage.getItem(REGISTRY_KEY) ?? '').sources;
@@ -317,6 +318,27 @@ async function boot(): Promise<void> {
       }
     } finally {
       copyControllers.delete(source.id);
+    }
+  }
+
+  /**
+   * Browser-owned sources (T6.16): no size question, the editor wrote the
+   * bytes itself and the user already confirmed the import.
+   */
+  async function cacheSourceSilently(source: GameSource): Promise<void> {
+    const store = await blobStorePromise;
+    if (!store) {
+      return;
+    }
+    if (!persistRequested) {
+      persistRequested = true;
+      void navigator.storage.persist?.().catch(() => undefined);
+    }
+    try {
+      await copySourceToStore(source, store);
+      persistRegistry();
+    } catch {
+      // The worst case is re-importing the textures.
     }
   }
 
