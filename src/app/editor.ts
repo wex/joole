@@ -1,4 +1,4 @@
-import { analyzeBrush, mat4Translation, SPHERE_SIDE_PRESETS } from '@core/geom/index';
+import { analyzeBrush, mat4Translation, SPHERE_SIDE_PRESETS, texAxes } from '@core/geom/index';
 import { stepTextureFocus as stepFocus, textureFocus as resolveFocus } from './textureFocus';
 import {
   reparentNodePatch,
@@ -868,6 +868,159 @@ export class EditorApp {
       this.log('warning', `Reparent failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /** T5.34: the copied texture alignment, kept outside the document. */
+  private alignmentClipboard: {
+    name: string;
+    offset: [number, number];
+    rotation: number;
+    scale: [number, number];
+  } | null = null;
+
+  /** The active face reference: the texture focus face or the first target. */
+  private activeFaceRef(): { brush: string; face: number } | null {
+    const focus = this.textureFocus();
+    if (focus?.brush && focus.position > 0) {
+      return { brush: focus.brush, face: focus.faces[focus.position - 1]! };
+    }
+    const targets = this.textureTargets();
+    return targets.length > 0 ? targets[0]! : null;
+  }
+
+  /** Copies the active face's texture and alignment (T5.34). */
+  copyTextureAlignment(): boolean {
+    const ref = this.activeFaceRef();
+    if (!ref) return false;
+    const node = this.document.nodes.get(ref.brush);
+    if (node?.kind !== 'brush') return false;
+    const tex = node.faces[ref.face]?.tex;
+    if (!tex) return false;
+    this.alignmentClipboard = {
+      name: tex.name,
+      offset: [...tex.offset],
+      rotation: tex.rotation,
+      scale: [...tex.scale],
+    };
+    this.log('info', `Copied the alignment of ${tex.name}.`);
+    return true;
+  }
+
+  /** Pastes the copied alignment onto every target face, one undo step. */
+  pasteTextureAlignment(): boolean {
+    const clip = this.alignmentClipboard;
+    if (!clip) return false;
+    return this.applyAlignmentToTargets((tex) => ({
+      ...tex,
+      name: clip.name,
+      offset: [...clip.offset] as [number, number],
+      rotation: clip.rotation,
+      scale: [...clip.scale] as [number, number],
+    }));
+  }
+
+  /**
+   * Align to adjacent face (T5.34): copies the copied face's texture,
+   * rotation and scale, and solves each target face's offset so the texture
+   * is continuous with the source at the target face's centroid — exact
+   * along a shared edge when the orientations are compatible.
+   */
+  alignTextureToAdjacent(): boolean {
+    const clip = this.alignmentClipboard;
+    const sourceRef = this.activeFaceRef();
+    if (!clip || !sourceRef) return false;
+    const sourceNode = this.document.nodes.get(sourceRef.brush);
+    if (sourceNode?.kind !== 'brush') return false;
+    const sourceAnalysis = analyzeBrush(sourceNode);
+    const sourcePlane = sourceAnalysis.planes[sourceRef.face];
+    if (!sourcePlane) return false;
+    const sourceAxes = texAxes(sourcePlane, {
+      offset: clip.offset,
+      rotation: clip.rotation,
+      scale: clip.scale,
+    });
+    return this.applyAlignmentToTargets((tex, facePlane, centroid) => {
+      // Solve the target offset so uv matches the source at the centroid.
+      // Width/height cancel because both faces share the copied texture.
+      const targetAxes = texAxes(facePlane, {
+        offset: [0, 0],
+        rotation: clip.rotation,
+        scale: clip.scale,
+      });
+      const dotSrc =
+        centroid[0] * sourceAxes.s[0] +
+        centroid[1] * sourceAxes.s[1] +
+        centroid[2] * sourceAxes.s[2];
+      const dotTgt =
+        centroid[0] * targetAxes.s[0] +
+        centroid[1] * targetAxes.s[1] +
+        centroid[2] * targetAxes.s[2];
+      const dotSrcT =
+        centroid[0] * sourceAxes.t[0] +
+        centroid[1] * sourceAxes.t[1] +
+        centroid[2] * sourceAxes.t[2];
+      const dotTgtT =
+        centroid[0] * targetAxes.t[0] +
+        centroid[1] * targetAxes.t[1] +
+        centroid[2] * targetAxes.t[2];
+      return {
+        ...tex,
+        name: clip.name,
+        rotation: clip.rotation,
+        scale: [...clip.scale] as [number, number],
+        offset: [
+          Math.round(dotSrc + sourceAxes.shiftS - dotTgt),
+          Math.round(dotSrcT + sourceAxes.shiftT - dotTgtT),
+        ],
+      };
+    });
+  }
+
+  /** Applies a per-face texture transform to every target face in one undo step. */
+  private applyAlignmentToTargets(
+    transform: (tex: FaceTexture, plane: { n: Vec3; d: number }, centroid: Vec3) => FaceTexture,
+  ): boolean {
+    const targets = this.textureTargets();
+    if (targets.length === 0) {
+      this.log('warning', 'No faces targeted.');
+      return false;
+    }
+    this.executeCommand({
+      label: 'Paste texture alignment',
+      run: (doc) => {
+        let patch: Patch | null = null;
+        let working = doc;
+        const byBrush = new Map<string, Set<number>>();
+        for (const ref of targets) {
+          if (!byBrush.has(ref.brush)) byBrush.set(ref.brush, new Set());
+          byBrush.get(ref.brush)!.add(ref.face);
+        }
+        for (const [brushId, faceSet] of byBrush) {
+          const node = working.nodes.get(brushId);
+          if (node?.kind !== 'brush') continue;
+          const analysis = analyzeBrush(node);
+          const faces = node.faces.map((face, index) => {
+            if (!faceSet.has(index)) return face;
+            const plane = analysis.planes[index];
+            const polygon = analysis.polygons[index];
+            if (!plane || !polygon || polygon.length === 0) return face;
+            const centroid: Vec3 = [0, 0, 0];
+            for (const point of polygon) {
+              centroid[0] += point[0] / polygon.length;
+              centroid[1] += point[1] / polygon.length;
+              centroid[2] += point[2] / polygon.length;
+            }
+            return { ...face, tex: transform(face.tex, plane, centroid) };
+          });
+          const effective = replaceNodePatch(working, brushId, { ...node, faces });
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('no faces to align');
+        return patch;
+      },
+    });
+    return true;
   }
 
   /**

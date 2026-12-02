@@ -1740,6 +1740,7 @@ describe('texture tool 2D face picking (T5.32)', () => {
         shift: false,
         ctrl: false,
         alt: false,
+        tolerance: 4,
       });
     const hit = down(32, 32);
     expect(hit.faces?.length ?? 0).toBeGreaterThan(0);

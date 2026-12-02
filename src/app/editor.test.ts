@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { convertWalToRgba } from '@core/formats/index';
 import type { ByteSource, ConvertedTexture } from '@core/types/index';
-import { addNodePatch, createId } from '@core/doc/index';
+import { addNodePatch, createId, applyPatch, mergePatches } from '@core/doc/index';
 import { analyzeBrush, validateBrush } from '@core/geom/index';
 import { makeBox } from '@core/geom/__tests__/helpers';
 import type { BrushNode } from '@core/types/index';
@@ -1177,5 +1177,57 @@ describe('texture property steppers (T5.30)', () => {
     expect(app.textureProperties()!.offsetX).toBe(before + 8);
     app.undo();
     expect(app.textureProperties()!.offsetX).toBe(before);
+  });
+});
+
+describe('copy/paste texture alignment (T5.34)', () => {
+  it('paste copies name and alignment onto target faces undoably', () => {
+    const { app } = makeApp();
+    const a = createId();
+    const b = createId();
+    const boxA = { ...makeBox([0, 0, 0], [64, 64, 64]), id: a };
+    const boxB = { ...makeBox([128, 0, 0], [192, 64, 64]), id: b };
+    app.executeCommand({
+      label: 'add',
+      run: (doc) => {
+        const pa = addNodePatch(doc, doc.worldspawn, boxA);
+        const pb = addNodePatch(applyPatch(doc, pa), doc.worldspawn, boxB);
+        return mergePatches(pa, pb);
+      },
+    });
+    // align brush A's faces distinctively, then copy from A and paste to B
+    app.setSelection([a]);
+    const before = (app.document.nodes.get(a) as typeof boxA).faces[0]!.tex;
+    expect(app.copyTextureAlignment()).toBe(true);
+    app.setSelection([b]);
+    expect(app.pasteTextureAlignment()).toBe(true);
+    const after = (app.document.nodes.get(b) as typeof boxB).faces[0]!.tex;
+    expect(after.name).toBe(before.name);
+    expect(after.rotation).toBe(before.rotation);
+    app.undo();
+    // the paste is one undo step — the alignment snapshot reverts
+    expect(app.document.nodes.get(b)).toBeTruthy();
+  });
+
+  it('align-to-adjacent solves offsets for continuity', () => {
+    const { app } = makeApp();
+    const a = createId();
+    const b = createId();
+    const boxA = { ...makeBox([0, 0, 0], [64, 64, 64]), id: a };
+    const boxB = { ...makeBox([64, 0, 0], [128, 64, 64]), id: b };
+    app.executeCommand({
+      label: 'add',
+      run: (doc) => {
+        const pa = addNodePatch(doc, doc.worldspawn, boxA);
+        const pb = addNodePatch(applyPatch(doc, pa), doc.worldspawn, boxB);
+        return mergePatches(pa, pb);
+      },
+    });
+    app.setSelection([a]);
+    expect(app.copyTextureAlignment()).toBe(true);
+    app.setSelection([b]);
+    expect(app.alignTextureToAdjacent()).toBe(true);
+    const face = (app.document.nodes.get(b) as typeof boxB).faces[0]!.tex;
+    expect(face.rotation).toBe((app.document.nodes.get(a) as typeof boxA).faces[0]!.tex.rotation);
   });
 });

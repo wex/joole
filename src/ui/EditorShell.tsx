@@ -1629,6 +1629,15 @@ export function EditorShell(props: EditorShellProps) {
         case 'unhide-all':
           app.unhideAll();
           return;
+        case 'copy-texture-alignment':
+          app.copyTextureAlignment();
+          return;
+        case 'paste-texture-alignment':
+          app.pasteTextureAlignment();
+          return;
+        case 'align-texture-adjacent':
+          app.alignTextureToAdjacent();
+          return;
         case 'replace-texture': {
           const find = window.prompt('Replace texture named:');
           if (!find) return;
