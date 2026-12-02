@@ -23,7 +23,7 @@ V1 supports Quake 2 only. Qoole's `Game` abstraction (Quake, Hexen II, Half-Life
 | An own JSON project format as the primary save format                                                                              | Importing Qoole `.qle` files (a later phase)              |
 | `.wal` textures from `pak` and `pkz` packages and loose directories, including Q2 mod game directories                             | `.wad` textures, Qoole's cross-game map conversion        |
 | Brushes, entities, groups, prefabs                                                                                                 | Terrain tools, a model editor                             |
-| CSG: subtract, intersect, hollow, plane clip, mirror                                                                               | Opening non-Q2 BSP variants or lossless BSP decompilation |
+| CSG: subtract, intersect, convex merge, hollow, plane clip, mirror                                                                 | Opening non-Q2 BSP variants or lossless BSP decompilation |
 | Entity properties based on a definition file, md2 models as wireframes (other point entities as boxes)                             | Lighting preview (equivalent to qrad3 output)             |
 | Running the compiler and displaying the leak file (`.pts`)                                                                         | Multi-user editing (real-time collaborative editing)      |
 | Chromium browsers with full file support, Firefox and Safari with load/download-based files; the latest two major versions of each | Mobile and touch use                                      |

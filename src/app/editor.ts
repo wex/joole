@@ -95,6 +95,7 @@ import {
 import {
   hollowSelectionPatch,
   intersectSelectionPatch,
+  mergeSelectionPatch,
   subtractSelectionPatch,
   withCsgGrouping,
 } from './csg';
@@ -2375,6 +2376,28 @@ export class EditorApp {
       return true;
     } catch (error) {
       this.log('warning', `CSG Intersect failed: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Merges the selected brushes when their union is convex (T5.48). One
+   * undo step, the merged brush keeps the first selection's id; the log
+   * says why not otherwise.
+   */
+  csgMerge(): boolean {
+    const result = mergeSelectionPatch(this.document, this.selection);
+    if (!result) {
+      this.log('warning', 'CSG Merge needs same-parent selected brushes whose union is convex.');
+      return false;
+    }
+    try {
+      this.executeCommand({ label: 'CSG Merge', run: () => result.patch });
+      this.setSelection(result.ids);
+      this.log('ok', `CSG Merge combined ${plural(result.targets, 'brush')}.`);
+      return true;
+    } catch (error) {
+      this.log('warning', `CSG Merge failed: ${errorText(error)}`);
       return false;
     }
   }

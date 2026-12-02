@@ -48,6 +48,7 @@ export interface ToolbarProps {
   readonly groupPick: () => boolean;
   readonly onCsgSubtract: () => void;
   readonly onCsgIntersect: () => void;
+  readonly onCsgMerge: () => void;
   readonly onHollow: (direction: 'inward' | 'outward') => void;
   readonly onFlip: (axis: 0 | 1 | 2) => void;
   readonly onMirror: (axis: 0 | 1 | 2) => void;
@@ -350,6 +351,9 @@ export function Toolbar(props: ToolbarProps) {
               </button>
             </li>
             <li role="none">
+              <button type="button" role="menuitem" onClick={() => choose(props.onCsgMerge)}>
+                CSG Merge (convex)
+              </button>
               <button type="button" role="menuitem" onClick={() => choose(props.onCsgIntersect)}>
                 CSG Intersect
               </button>

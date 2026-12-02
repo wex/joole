@@ -115,6 +115,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'toggle-group-pick', title: 'Toggle Group Pick', category: 'edit', defaultKey: 'g' },
   { id: 'csg-subtract', title: 'CSG Subtract', category: 'edit' },
   { id: 'csg-intersect', title: 'CSG Intersect', category: 'edit' },
+  { id: 'csg-merge', title: 'CSG Merge (convex)', category: 'edit' },
   { id: 'hollow-inward', title: 'Hollow Inward', category: 'edit' },
   { id: 'hollow-outward', title: 'Hollow Outward', category: 'edit' },
   { id: 'flip-x', title: 'Flip X', category: 'edit' },

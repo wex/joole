@@ -1518,6 +1518,9 @@ export function EditorShell(props: EditorShellProps) {
         case 'compile':
           setCompileMenuOpen((open) => !open);
           return;
+        case 'csg-merge':
+          app.csgMerge();
+          return;
         case 'csg-subtract':
           app.csgSubtract();
           return;
@@ -2325,6 +2328,7 @@ export function EditorShell(props: EditorShellProps) {
         groupPick={groupPick}
         onCsgSubtract={() => app.csgSubtract()}
         onCsgIntersect={() => app.csgIntersect()}
+        onCsgMerge={() => app.csgMerge()}
         onHollow={(direction) => app.hollowSelection(direction, hollowThickness())}
         onFlip={(axis) => app.flipSelection(axis)}
         onMirror={(axis) => app.mirrorSelection(axis)}

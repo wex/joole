@@ -216,6 +216,7 @@ The **Edit** menu contains the brush and texture operations that do not have ded
 
 - **CSG Subtract** — inside a group scope only the scope's brushes are cut; outside a scope the whole map is eligible as before. The selection commands — **Select All** (`Ctrl+A`), **Invert Selection**, **Select by Texture** (the current texture), **Select Touching** (anything overlapping the selection's bounds, counting face contact) and **Select Inside** (full containment) — are in the palette and respect scope, hidden and locked state.
 - **CSG Intersect**
+- **CSG Merge (convex)** — combines same-parent selected brushes into one when their union is exactly convex; the log explains why otherwise. Merged faces keep their original textures.
 - **Hollow Inward**
 - **Hollow Outward**
 - **Flip X**, **Flip Y**, **Flip Z**

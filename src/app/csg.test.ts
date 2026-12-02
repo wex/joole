@@ -83,6 +83,32 @@ describe('intersectSelectionPatch', () => {
   });
 });
 
+describe('mergeSelectionPatch (T5.48)', () => {
+  it('replaces selected brushes with their convex merge as one undoable patch', async () => {
+    const { mergeSelectionPatch } = await import('./csg');
+    const a = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'a' };
+    const b = { ...makeBox([64, 0, 0], [128, 64, 64]), id: 'b' };
+    const doc = documentWith([a, b]);
+    const result = mergeSelectionPatch(doc, new Set(['a', 'b']))!;
+    expect(result).not.toBeNull();
+    const edited = applyPatch(doc, result.patch);
+    expect(edited.nodes.has('b')).toBe(false);
+    const merged = edited.nodes.get('a') as BrushNode;
+    expect(analyzeBrush(merged).volume).toBeCloseTo(128 * 64 * 64, 3);
+    const undone = applyPatch(edited, invertPatch(result.patch));
+    expect(undone.nodes.get('a')).toEqual(a);
+    expect(undone.nodes.get('b')).toEqual(b);
+  });
+
+  it('returns null for a non-convex union so the editor can report why', async () => {
+    const { mergeSelectionPatch } = await import('./csg');
+    const a = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'a' };
+    const b = { ...makeBox([64, 64, 0], [128, 128, 64]), id: 'b' };
+    const doc = documentWith([a, b]);
+    expect(mergeSelectionPatch(doc, new Set(['a', 'b']))).toBeNull();
+  });
+});
+
 describe('hollowSelectionPatch', () => {
   it('replaces one selected brush with shell fragments and undo restores it', async () => {
     const { hollowSelectionPatch } = await import('./csg');
