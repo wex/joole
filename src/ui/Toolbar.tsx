@@ -164,7 +164,10 @@ export function Toolbar(props: ToolbarProps) {
       class={styles.toolbar}
       style={{ zoom: `${props.scale}` }}
       ref={(el) => (root = el)}
-      onScroll={closeMenus}
+      onScroll={(event) => {
+        // Scrolling inside an open menu must not close it (T6.6b).
+        if (!(event.target as HTMLElement).closest?.('[role=menu]')) closeMenus();
+      }}
     >
       <For each={MENUS}>
         {(menu) => (
@@ -189,7 +192,15 @@ export function Toolbar(props: ToolbarProps) {
               <ul
                 class={styles.menu}
                 role="menu"
-                style={{ left: `${menuAt().left}px`, top: `${menuAt().top}px` }}
+                style={{
+                  left: `${menuAt().left}px`,
+                  top: `${menuAt().top}px`,
+                  // T6.6b: cap the menu at the space below it so long menus
+                  // scroll instead of running off a short window. The zoom
+                  // scales viewport coordinates, so divide it out.
+                  'max-height': `${window.innerHeight / props.scale - menuAt().top - 4}px`,
+                  'overflow-y': 'auto',
+                }}
               >
                 <For each={menu.groups}>
                   {(group, groupIndex) => (
