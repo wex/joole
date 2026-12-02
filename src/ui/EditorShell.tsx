@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp, LogEntry, ToolOutput, ToolPointerEvent } from '@app/index';
-import { resolveKeyCommand } from '@app/index';
+import { resolveKeyCommand, type CommandId } from '@app/index';
 import type { OrthoCamera, PerspectiveCamera, Renderer, ViewId, ViewRect } from '@render/index';
 import { frameOrtho, framePerspective, orthoBasis, VIEW_AXES, VIEW_ORDER } from '@render/index';
 import { dot } from '@core/geom/index';
@@ -1339,27 +1339,86 @@ export function EditorShell(props: EditorShellProps) {
     // The single command dispatcher (T5.1): the keymap, the palette and
     // future command surfaces all route here. Guards that depend on the
     // pointer lock or the event target stay in the handlers.
-    // eslint-disable-next-line solid/reactivity -- invoked only from event handlers and the palette, never from a tracked scope
-    runCommandRef = (command: string, event?: KeyboardEvent) => {
-      const alignView = () => {
-        const view = activeView();
-        return view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'];
+    const alignView = () => {
+      const view = activeView();
+      return view === '3d' ? 'xy' : VIEW_AXES[view as 'top' | 'front' | 'side'];
+    };
+    const frameSelection = (event?: KeyboardEvent) => {
+      if (pointerLocked || !event || !viewShortcutAllowed(event.target, viewport)) {
+        return;
+      }
+      const box = app.selectionBounds();
+      if (!box) {
+        return;
+      }
+      const view = hoveredView ?? 'top';
+      if (view === '3d') {
+        const camera = perspectiveCamera();
+        const rect = renderer.viewRects().get('3d');
+        if (camera && rect) {
+          const framed = framePerspective(
+            box,
+            rect.width / Math.max(1, rect.height),
+            camera.yaw,
+            camera.pitch,
+            camera.fovY,
+            0.5,
+          );
+          controller.setCamera('3d', framed);
+        }
+      } else {
+        const rect = renderer.viewRects().get(view);
+        if (rect) {
+          // The rects are backing-store pixels, the same unit the ortho
+          // zoom works in; dividing by the pixel ratio would shrink the
+          // fill on high-density displays.
+          const framed = frameOrtho(VIEW_AXES[view], box, rect.width, rect.height, 0.5);
+          // The depth coordinate stays, so the working plane for new
+          // brushes does not jump.
+          const camera = orthoCamera(view);
+          const depth = VIEW_AXES[view] === 'xy' ? 2 : VIEW_AXES[view] === 'xz' ? 1 : 0;
+          if (camera) framed.center[depth] = camera.center[depth];
+          controller.setCamera(view, framed);
+        }
+      }
+    };
+    // T5.26: pushes the app's display-filter state into the renderer as
+    // predicates; render/ cannot import app/, so the mapping happens here.
+    const syncDisplayFilter = () => {
+      const filter = app.displayFilter;
+      const active = Object.values(filter).some(Boolean);
+      renderer.setDisplayFilter(active ? (tex) => faceFiltered(tex, filter) : null, (node) => {
+        // T5.28: layer-hidden nodes drop out regardless of the category
+        // filters; layer-locked stays pickable-visible but unpickable.
+        if (app.layerStateOf(node.id).hidden) return true;
+        if (!active) return false;
+        return (
+          entityFiltered(node, filter) ||
+          (node.kind === 'brush' && brushFullyFiltered(node, filter))
+        );
+      });
+    };
+
+    app.subscribe((event: { type: string }) => {
+      if (event.type === 'layers') syncDisplayFilter();
+    });
+    syncDisplayFilter();
+
+    const focusOrigin = () => {
+      // T5.8: inside a scope the views centre on the scope's contents; at
+      // the top level they centre on the world origin. 2D views keep zoom
+      // and depth, the 3D camera frames the focus box.
+      const box = (app.scope ? app.scopeBounds() : null) ?? {
+        min: [-64, -64, -64],
+        max: [64, 64, 64],
       };
-      const frameSelection = () => {
-        if (pointerLocked || !event || !viewShortcutAllowed(event.target, viewport)) {
-          return;
-        }
-        const box = app.selectionBounds();
-        if (!box) {
-          return;
-        }
-        const view = hoveredView ?? 'top';
+      for (const view of VIEW_ORDER) {
         if (view === '3d') {
           const camera = perspectiveCamera();
           const rect = renderer.viewRects().get('3d');
           if (camera && rect) {
             const framed = framePerspective(
-              box,
+              box as never,
               rect.width / Math.max(1, rect.height),
               camera.yaw,
               camera.pitch,
@@ -1369,414 +1428,386 @@ export function EditorShell(props: EditorShellProps) {
             controller.setCamera('3d', framed);
           }
         } else {
-          const rect = renderer.viewRects().get(view);
-          if (rect) {
-            // The rects are backing-store pixels, the same unit the ortho
-            // zoom works in; dividing by the pixel ratio would shrink the
-            // fill on high-density displays.
-            const framed = frameOrtho(VIEW_AXES[view], box, rect.width, rect.height, 0.5);
-            // The depth coordinate stays, so the working plane for new
-            // brushes does not jump.
-            const camera = orthoCamera(view);
-            const depth = VIEW_AXES[view] === 'xy' ? 2 : VIEW_AXES[view] === 'xz' ? 1 : 0;
-            if (camera) framed.center[depth] = camera.center[depth];
-            controller.setCamera(view, framed);
-          }
-        }
-      };
-      // T5.26: pushes the app's display-filter state into the renderer as
-      // predicates; render/ cannot import app/, so the mapping happens here.
-      const syncDisplayFilter = () => {
-        const filter = app.displayFilter;
-        const active = Object.values(filter).some(Boolean);
-        renderer.setDisplayFilter(active ? (tex) => faceFiltered(tex, filter) : null, (node) => {
-          // T5.28: layer-hidden nodes drop out regardless of the category
-          // filters; layer-locked stays pickable-visible but unpickable.
-          if (app.layerStateOf(node.id).hidden) return true;
-          if (!active) return false;
-          return (
-            entityFiltered(node, filter) ||
-            (node.kind === 'brush' && brushFullyFiltered(node, filter))
-          );
-        });
-      };
-
-      app.subscribe((event: { type: string }) => {
-        if (event.type === 'layers') syncDisplayFilter();
-      });
-      syncDisplayFilter();
-
-      const focusOrigin = () => {
-        // T5.8: inside a scope the views centre on the scope's contents; at
-        // the top level they centre on the world origin. 2D views keep zoom
-        // and depth, the 3D camera frames the focus box.
-        const box = (app.scope ? app.scopeBounds() : null) ?? {
-          min: [-64, -64, -64],
-          max: [64, 64, 64],
-        };
-        for (const view of VIEW_ORDER) {
-          if (view === '3d') {
-            const camera = perspectiveCamera();
-            const rect = renderer.viewRects().get('3d');
-            if (camera && rect) {
-              const framed = framePerspective(
-                box as never,
-                rect.width / Math.max(1, rect.height),
-                camera.yaw,
-                camera.pitch,
-                camera.fovY,
-                0.5,
-              );
-              controller.setCamera('3d', framed);
-            }
-          } else {
-            const camera = orthoCamera(view);
-            if (!camera) continue;
-            const axes = VIEW_AXES[view];
-            const depthAxis = axes === 'xy' ? 2 : axes === 'xz' ? 1 : 0;
-            const centre = [
-              ((box.min[0] ?? 0) + (box.max[0] ?? 0)) / 2,
-              ((box.min[1] ?? 0) + (box.max[1] ?? 0)) / 2,
-              ((box.min[2] ?? 0) + (box.max[2] ?? 0)) / 2,
-            ];
-            const center = [...camera.center] as [number, number, number];
-            for (let axis = 0; axis < 3; axis++) {
-              if (axis !== depthAxis) center[axis] = centre[axis]!;
-            }
-            controller.setCamera(view, { ...camera, center });
-          }
-        }
-      };
-      switch (command) {
-        case 'undo':
-          app.undo();
-          return;
-        case 'redo':
-        case 'redo-y':
-          app.redo();
-          return;
-        case 'save':
-          void app.saveProject();
-          return;
-        case 'save-as':
-          setSaveAsOpen(true);
-          return;
-        case 'delete':
-        case 'delete-backspace':
-          app.deleteSelection();
-          return;
-        case 'copy':
-          void app.copySelection();
-          return;
-        case 'cut':
-          void app.cutSelection();
-          return;
-        case 'paste': {
-          // T5.16: the paste centres on the view under the pointer.
-          // The 2D centre is the paste target; over the 3D view the paste
-          // stays in place rather than landing at the camera.
-          const view = hoveredView ?? activeView();
-          const camera = view === '3d' ? null : orthoCamera(view);
-          void app.pasteClipboard(
-            camera ? ([...camera.center] as [number, number, number]) : undefined,
-          );
-          return;
-        }
-        case 'duplicate':
-          app.duplicateSelection();
-          return;
-        case 'grid-down':
-          stepGrid(-1);
-          return;
-        case 'grid-up':
-          stepGrid(1);
-          return;
-        case 'group':
-          app.groupSelection();
-          return;
-        case 'ungroup':
-          app.ungroupSelection();
-          return;
-        case 'settings':
-          setSettingsOpen(true);
-          return;
-        case 'command-palette':
-          setPaletteOpen((open) => !open);
-          return;
-        case 'new-map':
-        case 'close-map':
-          guardUnsaved(() => app.newDocument());
-          return;
-        case 'open-map':
-          guardUnsaved(chooseMap);
-          return;
-        case 'export-map':
-          void app.exportMap();
-          return;
-        case 'export-resources':
-          setExportOpen(true);
-          return;
-        case 'game-data':
-          setGameDataOpen(true);
-          return;
-        case 'compile':
-          setCompileMenuOpen((open) => !open);
-          return;
-        case 'csg-merge':
-          app.csgMerge();
-          return;
-        case 'csg-subtract':
-          app.csgSubtract();
-          return;
-        case 'csg-intersect':
-          app.csgIntersect();
-          return;
-        case 'hollow-inward':
-          app.hollowSelection('inward', hollowThickness());
-          return;
-        case 'hollow-outward':
-          app.hollowSelection('outward', hollowThickness());
-          return;
-        case 'flip-x':
-          app.flipSelection(0);
-          return;
-        case 'flip-y':
-          app.flipSelection(1);
-          return;
-        case 'flip-z':
-          app.flipSelection(2);
-          return;
-        case 'mirror-x':
-          app.mirrorSelection(0);
-          return;
-        case 'mirror-y':
-          app.mirrorSelection(1);
-          return;
-        case 'mirror-z':
-          app.mirrorSelection(2);
-          return;
-        case 'rotate-90':
-          app.rotate90Selection();
-          return;
-        case 'align-center':
-          app.alignSelection('center', alignView());
-          return;
-        case 'align-top':
-          app.alignSelection('top', alignView());
-          return;
-        case 'align-bottom':
-          app.alignSelection('bottom', alignView());
-          return;
-        case 'align-left':
-          app.alignSelection('left', alignView());
-          return;
-        case 'align-right':
-          app.alignSelection('right', alignView());
-          return;
-        case 'apply-texture':
-          app.applyCurrentTexture();
-          return;
-        case 'fit-texture':
-          app.fitTextures();
-          return;
-        case 'reset-texture':
-          app.resetTextures();
-          return;
-        case 'justify-texture-left':
-          app.justifyTextures('left');
-          return;
-        case 'justify-texture-right':
-          app.justifyTextures('right');
-          return;
-        case 'justify-texture-top':
-          app.justifyTextures('top');
-          return;
-        case 'justify-texture-bottom':
-          app.justifyTextures('bottom');
-          return;
-        case 'render-wireframe':
-          applySettingsChange({ renderStyle: 'wireframe' });
-          return;
-        case 'render-flat':
-          applySettingsChange({ renderStyle: 'flat' });
-          return;
-        case 'render-textured':
-          applySettingsChange({ renderStyle: 'textured' });
-          return;
-        case 'toggle-theme':
-          toggleTheme();
-          return;
-        case 'toggle-texture-lock':
-          app.setTextureLock(!app.textureLockEnabled);
-          return;
-        case 'toggle-group-pick':
-          if (!pointerLocked) {
-            setGroupPick(app.toggleGroupPick());
-          }
-          return;
-        case 'next-leak': {
-          // N steps the cameras along the leak path after a leaking compile.
-          const point = app.nextLeakPoint();
-          if (point) {
-            for (const view of ['top', 'front', 'side'] as const) {
-              const camera = controller.get(view);
-              if (camera.kind === 'ortho') {
-                controller.setCamera(view, { ...camera, center: [...point] });
-              }
-            }
-          }
-          return;
-        }
-        case 'frame-selection':
-          // Space frames the selection in the hovered view (T15.5): it
-          // fills about half of the view.
-          frameSelection();
-          return;
-        case 'focus-origin':
-          focusOrigin();
-          return;
-        case 'select-all':
-          app.selectAll();
-          return;
-        case 'select-invert':
-          app.invertSelection();
-          return;
-        case 'select-by-texture':
-          app.selectByTexture();
-          return;
-        case 'select-touching':
-          app.selectTouching();
-          return;
-        case 'select-inside':
-          app.selectInside();
-          return;
-        case 'hide':
-          app.hideSelection();
-          return;
-        case 'lock':
-          app.lockSelection();
-          return;
-        case 'unlock':
-          app.unlockSelection();
-          return;
-        case 'unhide-all':
-          app.unhideAll();
-          return;
-        case 'jump-to-target':
-          app.jumpToTarget();
-          return;
-        case 'make-detail':
-          app.setDetailOnSelection(true);
-          return;
-        case 'make-structural':
-          app.setDetailOnSelection(false);
-          return;
-        case 'copy-texture-alignment':
-          app.copyTextureAlignment();
-          return;
-        case 'paste-texture-alignment':
-          app.pasteTextureAlignment();
-          return;
-        case 'align-texture-adjacent':
-          app.alignTextureToAdjacent();
-          return;
-        case 'replace-texture': {
-          const find = window.prompt('Replace texture named:');
-          if (!find) return;
-          const replace = window.prompt('Replace with texture:');
-          if (!replace) return;
-          app.replaceTexture(find, replace);
-          return;
-        }
-        case 'scope-enter': {
-          const group = [...app.selection].find(
-            (id) => app.document.nodes.get(id)?.kind === 'group',
-          );
-          if (group && app.enterScope(group)) {
-            if (scopeAutoCentre()) focusOrigin();
-          }
-          return;
-        }
-        case 'scope-exit':
-          app.exitScope();
-          return;
-        case 'filter-clip':
-        case 'filter-hintskip':
-        case 'filter-detail':
-        case 'filter-liquids':
-        case 'filter-sky':
-        case 'filter-triggers':
-        case 'filter-point-entities': {
-          const keyMap = {
-            'filter-clip': 'clip',
-            'filter-hintskip': 'hintSkip',
-            'filter-detail': 'detail',
-            'filter-liquids': 'liquids',
-            'filter-sky': 'sky',
-            'filter-triggers': 'triggers',
-            'filter-point-entities': 'pointEntities',
-          } as const;
-          const key = keyMap[command as keyof typeof keyMap];
-          app.toggleDisplayFilter(key);
-          syncDisplayFilter();
-          return;
-        }
-        case 'clear-measure': {
-          app.clearMeasure();
-          return;
-        }
-        case 'toggle-portals': {
-          app.togglePortals();
-          return;
-        }
-        case 'zoom-in':
-        case 'zoom-out': {
-          // T5.9: keyboard zoom for the view under the pointer, in steps of
-          // 1.25× around the view centre.
-          const view = hoveredView ?? activeView();
           const camera = orthoCamera(view);
-          if (camera) {
-            const factor = command === 'zoom-in' ? 1.25 : 0.8;
-            controller.setCamera(view, { ...camera, zoom: camera.zoom * factor });
+          if (!camera) continue;
+          const axes = VIEW_AXES[view];
+          const depthAxis = axes === 'xy' ? 2 : axes === 'xz' ? 1 : 0;
+          const centre = [
+            ((box.min[0] ?? 0) + (box.max[0] ?? 0)) / 2,
+            ((box.min[1] ?? 0) + (box.max[1] ?? 0)) / 2,
+            ((box.min[2] ?? 0) + (box.max[2] ?? 0)) / 2,
+          ];
+          const center = [...camera.center] as [number, number, number];
+          for (let axis = 0; axis < 3; axis++) {
+            if (axis !== depthAxis) center[axis] = centre[axis]!;
           }
-          return;
-        }
-        default: {
-          if (command.startsWith('generate-')) {
-            const kind = command.slice('generate-'.length);
-            const definition = GENERATOR_DEFINITIONS.find((d) => d.kind === kind);
-            if (definition) {
-              setGeneratorDef(definition);
-              setPaletteOpen(false);
-            }
-          } else if (command.startsWith('tool-') && !pointerLocked) {
-            const tool =
-              command === 'tool-select'
-                ? 'select'
-                : command === 'tool-brush'
-                  ? 'brush'
-                  : command === 'tool-clip'
-                    ? 'clip'
-                    : command === 'tool-measure'
-                      ? 'measure'
-                      : command === 'tool-mirror'
-                        ? 'mirror'
-                        : command === 'tool-vertex-edge'
-                          ? 'vertex'
-                          : command === 'tool-face'
-                            ? 'face'
-                            : command === 'tool-entity'
-                              ? 'entity'
-                              : command === 'tool-rotate'
-                                ? 'rotate'
-                                : command === 'tool-scale'
-                                  ? 'scale'
-                                  : 'texture';
-            app.setToolMode(tool);
-          }
-          return;
+          controller.setCamera(view, { ...camera, center });
         }
       }
+    };
+    // T6.3: the command handlers as a table typed over CommandId — a registry
+    // entry without a handler is a type error here.
+    const openGenerator = (kind: string) => {
+      const definition = GENERATOR_DEFINITIONS.find((d) => d.kind === kind);
+      if (definition) {
+        setGeneratorDef(definition);
+        setPaletteOpen(false);
+      }
+    };
+    const activateTool = (tool: Parameters<typeof app.setToolMode>[0]) => {
+      if (!pointerLocked) {
+        app.setToolMode(tool);
+      }
+    };
+    const commandHandlers: Record<CommandId, (event?: KeyboardEvent) => void> = {
+      'new-map': () => {
+        guardUnsaved(() => app.newDocument());
+      },
+      'close-map': () => {
+        guardUnsaved(() => app.newDocument());
+      },
+      'open-map': () => {
+        guardUnsaved(chooseMap);
+      },
+      save: () => {
+        void app.saveProject();
+      },
+      'save-as': () => {
+        setSaveAsOpen(true);
+      },
+      'export-map': () => {
+        void app.exportMap();
+      },
+      'export-resources': () => {
+        setExportOpen(true);
+      },
+      'game-data': () => {
+        setGameDataOpen(true);
+      },
+      settings: () => {
+        setSettingsOpen(true);
+      },
+      undo: () => {
+        app.undo();
+      },
+      redo: () => {
+        app.redo();
+      },
+      'redo-y': () => {
+        app.redo();
+      },
+      cut: () => {
+        void app.cutSelection();
+      },
+      copy: () => {
+        void app.copySelection();
+      },
+      paste: () => {
+        // T5.16: the paste centres on the view under the pointer.
+        // The 2D centre is the paste target; over the 3D view the paste
+        // stays in place rather than landing at the camera.
+        const view = hoveredView ?? activeView();
+        const camera = view === '3d' ? null : orthoCamera(view);
+        void app.pasteClipboard(
+          camera ? ([...camera.center] as [number, number, number]) : undefined,
+        );
+      },
+      duplicate: () => {
+        app.duplicateSelection();
+      },
+      delete: () => {
+        app.deleteSelection();
+      },
+      'delete-backspace': () => {
+        app.deleteSelection();
+      },
+      hide: () => {
+        app.hideSelection();
+      },
+      lock: () => {
+        app.lockSelection();
+      },
+      unlock: () => {
+        app.unlockSelection();
+      },
+      'unhide-all': () => {
+        app.unhideAll();
+      },
+      group: () => {
+        app.groupSelection();
+      },
+      ungroup: () => {
+        app.ungroupSelection();
+      },
+      'toggle-group-pick': () => {
+        if (!pointerLocked) {
+          setGroupPick(app.toggleGroupPick());
+        }
+      },
+      'csg-subtract': () => {
+        app.csgSubtract();
+      },
+      'csg-intersect': () => {
+        app.csgIntersect();
+      },
+      'csg-merge': () => {
+        app.csgMerge();
+      },
+      'hollow-inward': () => {
+        app.hollowSelection('inward', hollowThickness());
+      },
+      'hollow-outward': () => {
+        app.hollowSelection('outward', hollowThickness());
+      },
+      'flip-x': () => {
+        app.flipSelection(0);
+      },
+      'flip-y': () => {
+        app.flipSelection(1);
+      },
+      'flip-z': () => {
+        app.flipSelection(2);
+      },
+      'mirror-x': () => {
+        app.mirrorSelection(0);
+      },
+      'mirror-y': () => {
+        app.mirrorSelection(1);
+      },
+      'mirror-z': () => {
+        app.mirrorSelection(2);
+      },
+      'rotate-90': () => {
+        app.rotate90Selection();
+      },
+      'align-center': () => {
+        app.alignSelection('center', alignView());
+      },
+      'align-top': () => {
+        app.alignSelection('top', alignView());
+      },
+      'align-bottom': () => {
+        app.alignSelection('bottom', alignView());
+      },
+      'align-left': () => {
+        app.alignSelection('left', alignView());
+      },
+      'align-right': () => {
+        app.alignSelection('right', alignView());
+      },
+      'grid-down': () => {
+        stepGrid(-1);
+      },
+      'grid-up': () => {
+        stepGrid(1);
+      },
+      'frame-selection': (event) => {
+        // Space frames the selection in the hovered view (T15.5): it
+        // fills about half of the view.
+        frameSelection(event);
+      },
+      'focus-origin': () => {
+        focusOrigin();
+      },
+      'scope-enter': () => {
+        const group = [...app.selection].find((id) => app.document.nodes.get(id)?.kind === 'group');
+        if (group && app.enterScope(group)) {
+          if (scopeAutoCentre()) focusOrigin();
+        }
+      },
+      'scope-exit': () => {
+        app.exitScope();
+      },
+      'replace-texture': () => {
+        const find = window.prompt('Replace texture named:');
+        if (!find) return;
+        const replace = window.prompt('Replace with texture:');
+        if (!replace) return;
+        app.replaceTexture(find, replace);
+      },
+      'copy-texture-alignment': () => {
+        app.copyTextureAlignment();
+      },
+      'paste-texture-alignment': () => {
+        app.pasteTextureAlignment();
+      },
+      'align-texture-adjacent': () => {
+        app.alignTextureToAdjacent();
+      },
+      'jump-to-target': () => {
+        app.jumpToTarget();
+      },
+      'make-detail': () => {
+        app.setDetailOnSelection(true);
+      },
+      'make-structural': () => {
+        app.setDetailOnSelection(false);
+      },
+      'select-all': () => {
+        app.selectAll();
+      },
+      'select-invert': () => {
+        app.invertSelection();
+      },
+      'select-by-texture': () => {
+        app.selectByTexture();
+      },
+      'select-touching': () => {
+        app.selectTouching();
+      },
+      'select-inside': () => {
+        app.selectInside();
+      },
+      'zoom-in': () => {
+        const view = hoveredView ?? activeView();
+        const camera = orthoCamera(view);
+        if (camera) {
+          controller.setCamera(view, { ...camera, zoom: camera.zoom * 1.25 });
+        }
+      },
+      'zoom-out': () => {
+        const view = hoveredView ?? activeView();
+        const camera = orthoCamera(view);
+        if (camera) {
+          controller.setCamera(view, { ...camera, zoom: camera.zoom * 0.8 });
+        }
+      },
+      'next-leak': () => {
+        // N steps the cameras along the leak path after a leaking compile.
+        const point = app.nextLeakPoint();
+        if (point) {
+          for (const view of ['top', 'front', 'side'] as const) {
+            const camera = controller.get(view);
+            if (camera.kind === 'ortho') {
+              controller.setCamera(view, { ...camera, center: [...point] });
+            }
+          }
+        }
+      },
+      'toggle-theme': () => {
+        toggleTheme();
+      },
+      'toggle-texture-lock': () => {
+        app.setTextureLock(!app.textureLockEnabled);
+      },
+      'filter-clip': () => {
+        app.toggleDisplayFilter('clip');
+        syncDisplayFilter();
+      },
+      'filter-hintskip': () => {
+        app.toggleDisplayFilter('hintSkip');
+        syncDisplayFilter();
+      },
+      'filter-detail': () => {
+        app.toggleDisplayFilter('detail');
+        syncDisplayFilter();
+      },
+      'filter-liquids': () => {
+        app.toggleDisplayFilter('liquids');
+        syncDisplayFilter();
+      },
+      'filter-sky': () => {
+        app.toggleDisplayFilter('sky');
+        syncDisplayFilter();
+      },
+      'filter-triggers': () => {
+        app.toggleDisplayFilter('triggers');
+        syncDisplayFilter();
+      },
+      'filter-point-entities': () => {
+        app.toggleDisplayFilter('pointEntities');
+        syncDisplayFilter();
+      },
+      'toggle-portals': () => {
+        app.togglePortals();
+      },
+      'clear-measure': () => {
+        app.clearMeasure();
+      },
+      'command-palette': () => {
+        setPaletteOpen((open) => !open);
+      },
+      'render-wireframe': () => {
+        applySettingsChange({ renderStyle: 'wireframe' });
+      },
+      'render-flat': () => {
+        applySettingsChange({ renderStyle: 'flat' });
+      },
+      'render-textured': () => {
+        applySettingsChange({ renderStyle: 'textured' });
+      },
+      'tool-select': () => {
+        activateTool('select');
+      },
+      'tool-brush': () => {
+        activateTool('brush');
+      },
+      'tool-entity': () => {
+        activateTool('entity');
+      },
+      'tool-clip': () => {
+        activateTool('clip');
+      },
+      'tool-measure': () => {
+        activateTool('measure');
+      },
+      'generate-room': () => {
+        openGenerator('room');
+      },
+      'generate-stairs': () => {
+        openGenerator('stairs');
+      },
+      'generate-spiral-stairs': () => {
+        openGenerator('spiral-stairs');
+      },
+      'generate-arch': () => {
+        openGenerator('arch');
+      },
+      'tool-mirror': () => {
+        activateTool('mirror');
+      },
+      'tool-rotate': () => {
+        activateTool('rotate');
+      },
+      'tool-scale': () => {
+        activateTool('scale');
+      },
+      'tool-vertex-edge': () => {
+        activateTool('vertex');
+      },
+      'tool-face': () => {
+        activateTool('face');
+      },
+      'tool-texture': () => {
+        activateTool('texture');
+      },
+      'apply-texture': () => {
+        app.applyCurrentTexture();
+      },
+      'fit-texture': () => {
+        app.fitTextures();
+      },
+      'justify-texture-left': () => {
+        app.justifyTextures('left');
+      },
+      'justify-texture-right': () => {
+        app.justifyTextures('right');
+      },
+      'justify-texture-top': () => {
+        app.justifyTextures('top');
+      },
+      'justify-texture-bottom': () => {
+        app.justifyTextures('bottom');
+      },
+      'reset-texture': () => {
+        app.resetTextures();
+      },
+      compile: () => {
+        setCompileMenuOpen((open) => !open);
+      },
+    };
+    runCommandRef = (command: CommandId, event?: KeyboardEvent) => {
+      commandHandlers[command as CommandId]?.(event);
     };
     const keyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
