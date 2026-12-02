@@ -600,6 +600,7 @@ app.snapEnabled = settings.snapEnabled;
 app.setSnapSize(settings.snapSize);
 renderer.setGridOptions(settings.gridVisible, settings.gridMajorEvery);
 if (settings.scopeHideOutside) renderer.setScopeHidden(true);
+renderer.setDetailTint(settings.detailTint);
 if (typeof settings.renderStyle === 'string')
   renderer.setMode3d(settings.renderStyle as 'wireframe' | 'flat' | 'textured');
 renderer.setHandleSize(settings.handleSize);
@@ -764,6 +765,7 @@ mountEditorShell(
       colors: settings.colors,
       gridVisible: settings.gridVisible,
       gridMajorEvery: settings.gridMajorEvery,
+      detailTint: settings.detailTint,
       scopeAutoCentre: settings.scopeAutoCentre,
       scopeHideOutside: settings.scopeHideOutside,
       treeSort: settings.treeSort,

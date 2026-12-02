@@ -327,6 +327,13 @@ export class Renderer {
   }
 
   /** Dims everything outside the entered scope (null clears the scope). */
+  /** T5.35: optional tint for all-detail brushes in the 2D views. */
+  setDetailTint(enabled: boolean): void {
+    if (!this.doc) return;
+    this.cache.setDetailTint(this.doc, enabled);
+    this.invalidate();
+  }
+
   /** T5.26: display-filter predicates; null clears a category. */
   setDisplayFilter(
     face: ((tex: { flags: number; contents: number }) => boolean) | null,

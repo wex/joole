@@ -73,6 +73,8 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Tint all-detail brushes in the 2D views (T5.35). */
+  readonly detailTint: boolean;
   /** Centre the views on a scope when entering it (T5.25). */
   readonly scopeAutoCentre: boolean;
   /** Hide instead of dim everything outside the scope (T5.25). */
@@ -139,6 +141,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  detailTint: true,
   scopeAutoCentre: false,
   scopeHideOutside: false,
   treeSort: 'document',
@@ -167,6 +170,7 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  detailTint: (value) => typeof value === 'boolean',
   scopeAutoCentre: (value) => typeof value === 'boolean',
   scopeHideOutside: (value) => typeof value === 'boolean',
   treeSort: (value) =>

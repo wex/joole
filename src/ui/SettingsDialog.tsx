@@ -33,6 +33,7 @@ export interface SettingsDialogValues {
   readonly rotationSnap: number;
   readonly gridVisible: boolean;
   readonly gridMajorEvery: number;
+  readonly detailTint: boolean;
   readonly scopeAutoCentre: boolean;
   readonly scopeHideOutside: boolean;
   readonly snapSize: number;
@@ -716,6 +717,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   if (Number.isInteger(value) && value >= 1 && value <= 64)
                     props.onChange({ gridMajorEvery: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Tint detail brushes</span>
+              <input
+                type="checkbox"
+                checked={props.values.detailTint}
+                onChange={(event) => props.onChange({ detailTint: event.currentTarget.checked })}
               />
             </label>
             <label class={styles.row}>

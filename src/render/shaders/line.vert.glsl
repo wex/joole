@@ -44,8 +44,10 @@ void main() {
   vec4 a = uViewProjection * vec4(aA, 1.0);
   vec4 b = uViewProjection * vec4(aB, 1.0);
   vec4 classColor = vec4(vec3(texel.gba) / 255.0, 1.0);
-  bool hasClassColor = entity && (texel.g + texel.b + texel.a) > 0u;
-  vColor = face ? uFaceColor : handle ? uHandleColor : invalid ? uInvalidColor : selected ? uSelectColor : entity ? (hasClassColor ? classColor : uEntityColor) : uBrushColor;
+  // T5.35: brush colour bytes carry the detail tint, entity bytes the
+  // definition colour — either way a nonzero colour wins over the default.
+  bool hasClassColor = (texel.g + texel.b + texel.a) > 0u;
+  vColor = face ? uFaceColor : handle ? uHandleColor : invalid ? uInvalidColor : selected ? uSelectColor : entity ? (hasClassColor ? classColor : uEntityColor) : (hasClassColor ? classColor : uBrushColor);
   if (dimmed) {
     vColor = vec4(vColor.rgb * 0.35, vColor.a);
   }

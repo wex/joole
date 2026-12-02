@@ -63,6 +63,7 @@ import type {
 } from '@core/types/index';
 import {
   CONTENT_FLAG_BITS,
+  CONTENTS_DETAIL,
   DEFAULT_TEXTURE,
   PALETTE_PATH,
   SURFACE_FLAG_BITS,
@@ -868,6 +869,62 @@ export class EditorApp {
       this.log('warning', `Reparent failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /**
+   * Make detail / make structural (T5.35): sets or clears CONTENTS_DETAIL on
+   * every face of the selected brushes as one undo step.
+   */
+  setDetailOnSelection(detail: boolean): boolean {
+    const ids = [...this.selection];
+    if (ids.length === 0) return false;
+    let changed = 0;
+    try {
+      this.executeCommand({
+        label: detail ? 'Make detail' : 'Make structural',
+        run(doc) {
+          let patch: Patch | null = null;
+          let working = doc;
+          const walk = (id: string) => {
+            const node = working.nodes.get(id);
+            if (!node) return;
+            if (node.kind === 'brush') {
+              const faces = node.faces.map((face) => {
+                const has = (face.tex.contents & CONTENTS_DETAIL) !== 0;
+                if (has === detail) return face;
+                changed++;
+                return {
+                  ...face,
+                  tex: {
+                    ...face.tex,
+                    contents: detail
+                      ? face.tex.contents | CONTENTS_DETAIL
+                      : face.tex.contents & ~CONTENTS_DETAIL,
+                  },
+                };
+              });
+              const effective = replaceNodePatch(working, id, { ...node, faces });
+              patch = patch ? mergePatches(patch, effective) : effective;
+              working = applyPatch(working, effective);
+            } else if (node.kind === 'entity' || node.kind === 'group') {
+              for (const child of node.children) walk(child);
+            }
+          };
+          for (const id of ids) walk(id);
+          if (!patch) throw new Error('nothing to change');
+          return patch;
+        },
+      });
+    } catch {
+      return false;
+    }
+    this.log(
+      'info',
+      detail
+        ? `Made ${plural(changed, 'face')} detail.`
+        : `Made ${plural(changed, 'face')} structural.`,
+    );
+    return true;
   }
 
   /** T5.34: the copied texture alignment, kept outside the document. */

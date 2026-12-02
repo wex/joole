@@ -1,4 +1,5 @@
 import type { Id, MapDocument, MapNode, Patch, Vec3 } from '@core/types/index';
+import { CONTENTS_DETAIL } from '@game/q2/index';
 import { RangeAllocator } from './allocator';
 import {
   HANDLE_STRIDE,
@@ -294,6 +295,7 @@ export class GeometryCache {
 
   /** Replaces everything with the nodes of a new document. */
   setDocument(doc: Readonly<MapDocument>): void {
+    this.lastDoc = doc;
     for (const id of [...this.records.keys()]) {
       this.removeNode(id);
     }
@@ -398,9 +400,22 @@ export class GeometryCache {
     for (const [id, record] of this.records) {
       const dimmed = this.scopeId !== null && !this.scopeMembers.has(id);
       this.setState(record.index, record.kind, this.selected.has(id), dimmed, this.editing.has(id));
+      // T5.35: the detail tint rides the colour bytes; entities keep theirs.
+      if (this.lastDoc && record.kind !== 'entity') {
+        const node = this.lastDoc.nodes.get(id);
+        if (node?.kind === 'brush') {
+          const allDetail =
+            this.detailTint &&
+            node.faces.length > 0 &&
+            node.faces.every((face) => (face.tex.contents & CONTENTS_DETAIL) !== 0);
+          this.setEntityColor(record.index, allDetail ? [0.25, 0.85, 0.55] : null);
+        }
+      }
     }
     this.stateDirty = true;
   }
+
+  private lastDoc: Readonly<MapDocument> | null = null;
 
   setSelection(doc: Readonly<MapDocument>, ids: Iterable<Id>): void {
     const selected = new Set<Id>();
@@ -993,6 +1008,22 @@ export class GeometryCache {
       (dimmed ? STATE_DIMMED : 0) |
       (editing ? STATE_EDITING : 0);
     this.stateDirty = true;
+  }
+
+  /** T5.35: optional tint for all-detail brushes in the 2D views. */
+  private detailTint = false;
+
+  setDetailTint(doc: Readonly<MapDocument>, enabled: boolean): void {
+    if (this.detailTint === enabled) return;
+    this.detailTint = enabled;
+    this.refreshStatesWith(doc);
+    this.rebuildOverlay();
+  }
+
+  /** Re-evaluates per-node colours against the live document. */
+  refreshStatesWith(doc: Readonly<MapDocument>): void {
+    this.lastDoc = doc;
+    this.refreshStates();
   }
 
   /** Writes the definition colour of an entity into the state's GBA bytes. */

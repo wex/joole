@@ -72,6 +72,7 @@ export interface EditorShellProps {
   readonly settings?: {
     readonly gridVisible?: boolean;
     readonly gridMajorEvery?: number;
+    readonly detailTint?: boolean;
     readonly scopeAutoCentre?: boolean;
     readonly scopeHideOutside?: boolean;
     readonly treeSort?: 'document' | 'name' | 'x' | 'y' | 'z';
@@ -306,6 +307,7 @@ export function EditorShell(props: EditorShellProps) {
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [gridVisible, setGridVisible] = createSignal(initialSettings?.gridVisible ?? true);
   const [gridMajorEvery, setGridMajorEvery] = createSignal(initialSettings?.gridMajorEvery ?? 8);
+  const [detailTint, setDetailTint] = createSignal(initialSettings?.detailTint ?? true);
   const [scopeAutoCentre, setScopeAutoCentre] = createSignal(
     initialSettings?.scopeAutoCentre ?? false,
   );
@@ -462,6 +464,10 @@ export function EditorShell(props: EditorShellProps) {
       setActiveLayoutId(
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
+    }
+    if (typeof partial['detailTint'] === 'boolean') {
+      setDetailTint(partial['detailTint']);
+      renderer.setDetailTint(partial['detailTint']);
     }
     if (typeof partial['scopeAutoCentre'] === 'boolean')
       setScopeAutoCentre(partial['scopeAutoCentre']);
@@ -1628,6 +1634,12 @@ export function EditorShell(props: EditorShellProps) {
           return;
         case 'unhide-all':
           app.unhideAll();
+          return;
+        case 'make-detail':
+          app.setDetailOnSelection(true);
+          return;
+        case 'make-structural':
+          app.setDetailOnSelection(false);
           return;
         case 'copy-texture-alignment':
           app.copyTextureAlignment();
@@ -2905,6 +2917,7 @@ export function EditorShell(props: EditorShellProps) {
             rotationSnap: rotationSnap(),
             gridVisible: gridVisible(),
             gridMajorEvery: gridMajorEvery(),
+            detailTint: detailTint(),
             scopeAutoCentre: scopeAutoCentre(),
             scopeHideOutside: scopeHideOutside(),
             snapSize: snapSize(),

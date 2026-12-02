@@ -1231,3 +1231,23 @@ describe('copy/paste texture alignment (T5.34)', () => {
     expect(face.rotation).toBe((app.document.nodes.get(a) as typeof boxA).faces[0]!.tex.rotation);
   });
 });
+
+describe('make detail / structural (T5.35)', () => {
+  it('sets and clears CONTENTS_DETAIL on selected brushes undoably', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    expect(app.setDetailOnSelection(true)).toBe(true);
+    const detail = app.document.nodes.get(id) as typeof box;
+    expect(detail.faces.every((f) => (f.tex.contents & 0x8000000) !== 0)).toBe(true);
+    expect(app.setDetailOnSelection(false)).toBe(true);
+    const structural = app.document.nodes.get(id) as typeof box;
+    expect(structural.faces.every((f) => (f.tex.contents & 0x8000000) === 0)).toBe(true);
+    app.undo();
+    expect(
+      ((app.document.nodes.get(id) as typeof box).faces[0]!.tex.contents & 0x8000000) !== 0,
+    ).toBe(true);
+  });
+});
