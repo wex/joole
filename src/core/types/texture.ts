@@ -70,9 +70,7 @@ export interface TextureDecodedResponse {
 }
 
 export type TextureWorkerRequest =
-  | TextureConvertRequest
-  | TextureImportRequest
-  | TextureDecodeRequest;
+  TextureConvertRequest | TextureImportRequest | TextureDecodeRequest;
 
 export type TextureWorkerResponse =
   | TextureConvertedResponse

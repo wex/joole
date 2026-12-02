@@ -4,7 +4,8 @@ import { RangeAllocator } from './allocator';
 import {
   HANDLE_STRIDE,
   boxEdges,
-  buildBrushMesh, buildModelMesh,
+  buildBrushMesh,
+  buildModelMesh,
   entityBox,
   entityOrigin,
   FACE_OFFSET_INDEX,
@@ -269,9 +270,7 @@ export class GeometryCache {
       node: MapNode,
     ) => { readonly min: Vec3; readonly max: Vec3 } | null = () => null,
     /** Textured model triangles for point entities with an md2 (T6.6i). */
-    private readonly entityModelOf: (
-      node: MapNode,
-    ) => {
+    private readonly entityModelOf: (node: MapNode) => {
       readonly positions: Float32Array;
       readonly uvs: Float32Array;
       readonly numTris: number;
@@ -987,7 +986,11 @@ export class GeometryCache {
         model.skin,
         index,
       );
-      this.batch(part.key, part.cls, part.texture).store.write(node.id, part.data, part.vertexCount);
+      this.batch(part.key, part.cls, part.texture).store.write(
+        node.id,
+        part.data,
+        part.vertexCount,
+      );
       batchKeys.push(part.key);
     }
     this.records.set(node.id, { kind: 'entity', index, aabb: box, batchKeys });
