@@ -1664,9 +1664,20 @@ export function EditorShell(props: EditorShellProps) {
         !event.metaKey &&
         !event.altKey &&
         !pointerLocked &&
-        app.activeTool !== 'texture' &&
-        app.selection.size === 0
+        app.activeTool !== 'texture'
       ) {
+        // T5.18 (D2): with a selection the arrows nudge it by one snap-grid
+        // step in the view under the pointer instead of scrolling.
+        if (app.selection.size > 0) {
+          const view = hovered2dView();
+          const axes = VIEW_AXES[view];
+          const plane = axes === 'xy' ? 'xy' : axes === 'xz' ? 'xz' : 'yz';
+          const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+          const dy = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
+          event.preventDefault();
+          app.nudgeSelection(plane, dx, dy);
+          return;
+        }
         const view = hovered2dView();
         const camera = orthoCamera(view);
         const rect = renderer.viewRects().get(view);

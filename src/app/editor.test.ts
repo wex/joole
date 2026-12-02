@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { convertWalToRgba } from '@core/formats/index';
 import type { ByteSource, ConvertedTexture } from '@core/types/index';
-import { addNodePatch } from '@core/doc/index';
+import { addNodePatch, createId } from '@core/doc/index';
 import { analyzeBrush, validateBrush } from '@core/geom/index';
 import { makeBox } from '@core/geom/__tests__/helpers';
 import type { BrushNode } from '@core/types/index';
@@ -955,5 +955,28 @@ describe('recent files (T5.4)', () => {
     expect(app.canReopenRecentFiles).toBe(true);
     expect(await app.openRecentFile('gone.map')).toBe(false);
     expect(app.recentFileNames).toEqual([]);
+  });
+});
+
+describe('arrow-key nudge (T5.18)', () => {
+  it('moves the selection one snap-grid step in the view plane', async () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    expect(app.nudgeSelection('xy', 1, 0)).toBe(true);
+    const node = app.document.nodes.get(id);
+    expect(node?.kind).toBe('brush');
+    if (node?.kind === 'brush') {
+      const aabb = analyzeBrush(node).aabb!;
+      expect(aabb.min[0]).toBeCloseTo(8, 6);
+      expect(aabb.min[1]).toBeCloseTo(0, 6);
+    }
+  });
+
+  it('does nothing with an empty selection', () => {
+    const { app } = makeApp();
+    expect(app.nudgeSelection('xy', 1, 0)).toBe(false);
   });
 });

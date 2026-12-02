@@ -1776,6 +1776,26 @@ export class EditorApp {
     return true;
   }
 
+  /**
+   * Arrow-key nudge (T5.18): the selection moves one snap-grid step in the
+   * plane of the view under the pointer, with the texture-lock rule of the
+   * move drag.
+   */
+  nudgeSelection(view: 'xy' | 'xz' | 'yz', dx: number, dy: number): boolean {
+    if (this.selection.size === 0) return false;
+    const axes = view === 'xy' ? [0, 1] : view === 'xz' ? [0, 2] : [1, 2];
+    const grid = this.snapGridSize;
+    const delta: [number, number, number] = [0, 0, 0];
+    delta[axes[0]!] = dx * grid;
+    delta[axes[1]!] = dy * grid;
+    this.executeCommand(
+      createTransformCommand('Nudge selection', [...this.selection], mat4Translation(delta), {
+        textureLock: this.textureLock,
+      }),
+    );
+    return true;
+  }
+
   hollowSelection(direction: 'inward' | 'outward', thickness = 8): boolean {
     const result = hollowSelectionPatch(this.document, this.selection, direction, thickness);
     if (!result) {
