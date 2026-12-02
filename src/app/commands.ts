@@ -135,6 +135,9 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'toggle-theme', title: 'Toggle Theme', category: 'view' },
   { id: 'toggle-texture-lock', title: 'Toggle Texture Lock', category: 'view' },
   { id: 'command-palette', title: 'Command Palette', category: 'view', defaultKey: 'ctrl+p' },
+  { id: 'render-wireframe', title: '3D Wireframe', category: 'view' },
+  { id: 'render-flat', title: '3D Flat', category: 'view' },
+  { id: 'render-textured', title: '3D Textured', category: 'view' },
   // Tools
   { id: 'tool-select', title: 'Select Tool', category: 'tool', defaultKey: 's' },
   { id: 'tool-brush', title: 'Brush Tool', category: 'tool', defaultKey: 'b' },

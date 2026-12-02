@@ -68,6 +68,7 @@ export interface EditorShellProps {
   readonly pwa?: PwaUpdateFlow;
   /** The persisted settings, loaded at startup; the shell reports changes back. */
   readonly settings?: {
+    readonly renderStyle?: 'wireframe' | 'flat' | 'textured';
     readonly undoLevels?: number;
     readonly keyOverrides?: Record<string, string>;
     readonly rightWidth: number;
@@ -285,6 +286,9 @@ export function EditorShell(props: EditorShellProps) {
   const [wheelStep, setWheelStep] = createSignal(initialSettings?.wheelStep ?? 64);
   const [hollowThickness, setHollowThickness] = createSignal(initialSettings?.hollowThickness ?? 8);
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
+  const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured'>(
+    initialSettings?.renderStyle ?? 'textured',
+  );
   const [undoLevels, setUndoLevelsSignal] = createSignal(initialSettings?.undoLevels ?? 0);
   const [showEntities, setShowEntities] = createSignal(initialSettings?.showEntities ?? true);
   const [flySpeed, setFlySpeed] = createSignal(initialSettings?.flySpeed ?? 256);
@@ -394,6 +398,14 @@ export function EditorShell(props: EditorShellProps) {
       setActiveLayoutId(
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
+    }
+    if (
+      partial['renderStyle'] === 'wireframe' ||
+      partial['renderStyle'] === 'flat' ||
+      partial['renderStyle'] === 'textured'
+    ) {
+      setRenderStyle(partial['renderStyle']);
+      renderer.setMode3d(partial['renderStyle']);
     }
     if (typeof partial['undoLevels'] === 'number') {
       setUndoLevelsSignal(partial['undoLevels']);
@@ -1321,6 +1333,15 @@ export function EditorShell(props: EditorShellProps) {
         case 'justify-texture-bottom':
           app.justifyTextures('bottom');
           return;
+        case 'render-wireframe':
+          applySettingsChange({ renderStyle: 'wireframe' });
+          return;
+        case 'render-flat':
+          applySettingsChange({ renderStyle: 'flat' });
+          return;
+        case 'render-textured':
+          applySettingsChange({ renderStyle: 'textured' });
+          return;
         case 'toggle-theme':
           toggleTheme();
           return;
@@ -2008,9 +2029,27 @@ export function EditorShell(props: EditorShellProps) {
                         ? `${Math.round(measure()!.max[0]! - measure()!.min[0]!)} × ${Math.round(measure()!.max[1]! - measure()!.min[1]!)} × ${Math.round(measure()!.max[2]! - measure()!.min[2]!)}`
                         : coordinates()[view]}
                     </span>
+                    <Show when={view === '3d'}>
+                      <button
+                        type="button"
+                        data-viewport-overlay
+                        class={styles.renderStyle}
+                        title="3D render style — click to cycle wireframe, flat, textured"
+                        data-testid="render-style"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const order = ['wireframe', 'flat', 'textured'] as const;
+                          const next = order[(order.indexOf(renderStyle()) + 1) % order.length]!;
+                          applySettingsChange({ renderStyle: next });
+                        }}
+                      >
+                        {renderStyle() === 'wireframe' ? 'W' : renderStyle() === 'flat' ? 'F' : 'T'}
+                      </button>
+                    </Show>
                     <span class={styles.titleSpacer} />
                     <button
                       type="button"
+                      data-viewport-overlay
                       aria-label={
                         maximizedView() === view
                           ? `Restore ${viewLabels[view]}`

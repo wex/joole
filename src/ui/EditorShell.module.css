@@ -390,3 +390,16 @@
   justify-content: flex-end;
   margin-top: var(--space-sm);
 }
+
+.renderStyle {
+  background: none;
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  padding: 1px 4px;
+  margin-left: 4px;
+}
