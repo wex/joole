@@ -299,17 +299,7 @@ export function TextureBrowser(props: TextureBrowserProps) {
         ref={(el) => (scrollElement = el)}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       >
-        <div
-          class={styles.spacer}
-          ref={(el) => {
-            createEffect(
-              () => gridHeight(),
-              (height) => {
-                el.style.height = `${height}px`;
-              },
-            );
-          }}
-        >
+        <div class={styles.spacer} style={{ height: `${gridHeight()}px` }}>
           <For each={visible()}>
             {({ entry, index }) => {
               const staticRow = Math.floor(index / columns());
