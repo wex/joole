@@ -870,6 +870,57 @@ export class EditorApp {
     }
   }
 
+  /**
+   * Find and replace texture (T5.29): swaps one texture name for another on
+   * every face in the selection — or the whole map when nothing is selected —
+   * as one undo step. Alignment and surface attributes are untouched.
+   */
+  replaceTexture(find: string, replace: string): number {
+    const from = find.trim().toLowerCase();
+    const to = replace.trim();
+    if (!from || !to || from === to.toLowerCase()) return 0;
+    const scope = this.selection.size > 0 ? this.selection : new Set(this.document.nodes.keys());
+    let count = 0;
+    try {
+      this.executeCommand({
+        label: 'Replace texture',
+        run(doc) {
+          let patch: Patch | null = null;
+          let working = doc;
+          const counted = new Set<string>();
+          const walk = (id: string) => {
+            const node = working.nodes.get(id);
+            if (!node) return;
+            if (node.kind === 'brush') {
+              let changed = false;
+              const faces = node.faces.map((face) => {
+                if (face.tex.name.toLowerCase() !== from) return face;
+                changed = true;
+                counted.add(id);
+                return { ...face, tex: { ...face.tex, name: to } };
+              });
+              if (changed) {
+                const effective = replaceNodePatch(working, id, { ...node, faces });
+                patch = patch ? mergePatches(patch, effective) : effective;
+                working = applyPatch(working, effective);
+              }
+            } else if (node.kind === 'entity' || node.kind === 'group') {
+              for (const child of node.children) walk(child);
+            }
+          };
+          for (const id of scope) walk(id);
+          count = counted.size;
+          if (!patch) throw new Error(`texture ${from} not found`);
+          return patch;
+        },
+      });
+    } catch {
+      return 0;
+    }
+    if (count > 0) this.log('info', `Replaced ${from} with ${to} on ${plural(count, 'brush')}.`);
+    return count;
+  }
+
   /** T5.28: layers — definitions live in the project's editor data. */
   private layerRows: LayerRow[] = [];
 

@@ -1620,6 +1620,14 @@ export function EditorShell(props: EditorShellProps) {
         case 'unhide-all':
           app.unhideAll();
           return;
+        case 'replace-texture': {
+          const find = window.prompt('Replace texture named:');
+          if (!find) return;
+          const replace = window.prompt('Replace with texture:');
+          if (!replace) return;
+          app.replaceTexture(find, replace);
+          return;
+        }
         case 'scope-enter': {
           const group = [...app.selection].find(
             (id) => app.document.nodes.get(id)?.kind === 'group',

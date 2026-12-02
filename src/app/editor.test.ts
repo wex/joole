@@ -1141,3 +1141,25 @@ describe('editor layers (T5.28)', () => {
     expect(text).toContain('Walls');
   });
 });
+
+describe('find and replace texture (T5.29)', () => {
+  it('replaces in the whole map as one undo step, alignment untouched', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    const texBefore =
+      app.document.nodes.get(id)?.kind === 'brush'
+        ? (app.document.nodes.get(id) as typeof box).faces[0]!.tex
+        : null;
+    const name = texBefore?.name ?? '';
+    expect(app.replaceTexture(name, 'newtex')).toBe(1);
+    const after = app.document.nodes.get(id) as typeof box;
+    expect(after.faces.every((f) => f.tex.name === 'newtex')).toBe(true);
+    expect(after.faces[0]!.tex.offset).toEqual(texBefore!.offset);
+    app.undo();
+    const back = app.document.nodes.get(id) as typeof box;
+    expect(back.faces.every((f) => f.tex.name === name)).toBe(true);
+    expect(app.replaceTexture('nonexistent', 'x')).toBe(0);
+  });
+});

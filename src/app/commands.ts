@@ -136,6 +136,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: 'focus-origin', title: 'Focus Origin', category: 'view', defaultKey: 'home' },
   { id: 'scope-enter', title: 'Enter Group Scope', category: 'edit' },
   { id: 'scope-exit', title: 'Exit Group Scope', category: 'edit', defaultKey: 'ctrl+u' },
+  { id: 'replace-texture', title: 'Find and Replace Texture…', category: 'edit' },
   { id: 'select-all', title: 'Select All', category: 'edit', defaultKey: 'ctrl+a' },
   { id: 'select-invert', title: 'Invert Selection', category: 'edit' },
   { id: 'select-by-texture', title: 'Select by Texture', category: 'edit' },
