@@ -27,6 +27,7 @@ import type { IconName } from './icons';
 import { LogPanel } from './LogPanel';
 import { MeasureOverlay, type MeasureBox } from './MeasureOverlay';
 import { COLOR_TOKENS } from '@app/colors';
+import { encodePng } from '@platform/png';
 import { countNewErrors, newestLogId } from '@app/logErrors';
 import { PanelTabs, type BottomTab } from './PanelTabs';
 import { brushFullyFiltered, entityFiltered, faceFiltered } from '../app/displayFilter';
@@ -680,6 +681,19 @@ export function EditorShell(props: EditorShellProps) {
   let pakInput: HTMLInputElement | undefined;
   let dirInput: HTMLInputElement | undefined;
   let mapInput: HTMLInputElement | undefined;
+
+  // T6.11: a screenshot is the GL content of one view at backing-store
+  // resolution, encoded as PNG and saved through the binary save path.
+  const screenshotView = async (view: ViewId) => {
+    const capture = renderer.captureView(view);
+    if (!capture) return;
+    const png = await encodePng(capture.width, capture.height, capture.pixels);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const base = (app.mapName ?? 'untitled').replace(/\.[^.]+$/, '');
+    const name = `${base}-${view}-${stamp}.png`;
+    const saved = app.saveBinaryFile ? await app.saveBinaryFile(name, png) : false;
+    app.log(saved ? 'ok' : 'warning', saved ? `Saved ${name}.` : 'Screenshot was not saved.');
+  };
 
   // T6.10: the shared edit focus. When a lock is on, an ortho camera change
   // moves the focus to that view's centre, and the locked views follow:
@@ -1694,6 +1708,10 @@ export function EditorShell(props: EditorShellProps) {
       'lock-3d-view': () => {
         applySettingsChange({ lock3dView: !lock3dView() });
       },
+      'screenshot-view': () => {
+        // T6.11: capture the view under the pointer, or the active view.
+        void screenshotView(hoveredView ?? activeView());
+      },
       'select-touching': () => {
         app.selectTouching();
       },
@@ -2595,6 +2613,19 @@ export function EditorShell(props: EditorShellProps) {
                         ? ` · depth ${viewDepths()[view]}`
                         : ''}
                     </span>
+                    <button
+                      type="button"
+                      data-viewport-overlay
+                      class={styles.renderStyle}
+                      title="Screenshot view"
+                      data-testid={`screenshot-${view}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void screenshotView(view);
+                      }}
+                    >
+                      📷
+                    </button>
                     <Show when={groupPick()}>
                       <span class={styles.groupChip} data-testid="group-pick-chip">
                         Group

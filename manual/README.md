@@ -881,4 +881,6 @@ Quake texture axes cannot represent every transformed orientation exactly. A war
 - Entities preview as wireframe models in the 3D view; the textured md2 skins are not drawn yet.
 - Qoole's vertex insertion has no equivalent: brushes are plane intersections here, so a vertex can be removed (Ctrl+click in vertex mode) but not added on an edge or face. Use Clip or CSG to add detail instead.
 
-These are implementation limitations, not intentional format restrictions. They do not affect the validity of saved `.joole.json` projects or exported `.map` files.
+These are implementation limitations, not intentional format restrictions. They do not affect the validity of saved `.joole.json` projects or exported `.map` files.### Screenshots
+
+**View → Screenshot View** captures the view under the pointer, and the camera button in each view's title bar captures that view. The PNG is the GL content at the backing-store resolution — DOM overlays like size labels and readouts are not part of it — saved as `<map>-<view>-<timestamp>.png` through the usual save path.

@@ -449,6 +449,31 @@ export class Renderer {
     return this.cameras.get(view)!;
   }
 
+  /**
+   * Captures one view as RGBA pixels (T6.11): draws synchronously and
+   * reads the view's rectangle back in the same task, so
+   * `preserveDrawingBuffer` stays off. The rows are flipped to top-down
+   * image order. Returns null for a view smaller than one pixel.
+   */
+  captureView(view: ViewId): { width: number; height: number; pixels: Uint8Array } | null {
+    const rect = this.viewRects().get(view);
+    if (!rect || rect.width < 1 || rect.height < 1) return null;
+    if (this.frameRequest !== null) {
+      cancelAnimationFrame(this.frameRequest);
+      this.frameRequest = null;
+    }
+    this.draw();
+    const [x, y, w, h] = glRect(rect, this.canvas.height);
+    const raw = new Uint8Array(w * h * 4);
+    this.gl.readPixels(x, y, w, h, this.gl.RGBA, this.gl.UNSIGNED_BYTE, raw);
+    const pixels = new Uint8Array(w * h * 4);
+    const row = w * 4;
+    for (let i = 0; i < h; i++) {
+      pixels.set(raw.subarray((h - 1 - i) * row, (h - i) * row), i * row);
+    }
+    return { width: w, height: h, pixels };
+  }
+
   setMode3d(mode: Mode3d): void {
     this.mode3d = mode;
     this.invalidate();
