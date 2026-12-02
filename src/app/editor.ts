@@ -2613,6 +2613,12 @@ export class EditorApp {
     return [...library, ...entries.map(({ name, savedAt }) => ({ name, savedAt }))];
   }
 
+  /** The stored or library text of a prefab, for the preview (T5.39). */
+  async prefabText(name: string): Promise<string | null> {
+    const libraryText = PREFAB_LIBRARY.find((prefab) => prefab.name === name)?.text ?? null;
+    return libraryText ?? (this.prefabStore ? await this.prefabStore.load(name) : null);
+  }
+
   /** Inserts a prefab at the given world offset, as one undoable command. */
   async insertPrefab(name: string, offset: [number, number, number] = [0, 0, 0]): Promise<boolean> {
     const libraryText = PREFAB_LIBRARY.find((prefab) => prefab.name === name)?.text ?? null;

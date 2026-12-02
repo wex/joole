@@ -1,3 +1,4 @@
+import { PrefabPreview } from './PrefabPreview';
 import { createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import type { EditorApp } from '@app/index';
 import styles from './TreeView.module.css';
@@ -12,6 +13,8 @@ export function PrefabBrowser(props: PrefabBrowserProps) {
   const app = untrack(() => props.app);
   const [entries, setEntries] = createSignal<readonly { name: string; savedAt: number }[]>([]);
   const [name, setName] = createSignal('');
+  const [previewText, setPreviewText] = createSignal<string | null>(null);
+  const [previewTick, setPreviewTick] = createSignal(0);
 
   const refresh = async () => {
     const list = await app.listPrefabs();
@@ -102,6 +105,12 @@ export function PrefabBrowser(props: PrefabBrowserProps) {
                 draggable="true"
                 data-testid={`prefab-${entry.name}`}
                 data-prefab-name={entry.name}
+                onClick={async () => {
+                  // T5.39: clicking a row shows its orbitable preview.
+                  const text = await app.prefabText(entry.name);
+                  setPreviewText(text);
+                  setPreviewTick((v) => v + 1);
+                }}
                 onDragStart={(e) => {
                   e.dataTransfer?.setData('application/x-joole-prefab', entry.name);
                   e.dataTransfer?.setData('text/plain', entry.name);
@@ -136,6 +145,7 @@ export function PrefabBrowser(props: PrefabBrowserProps) {
           );
         }}
       </For>
+      <PrefabPreview text={previewText} version={previewTick} />
     </div>
   );
 }

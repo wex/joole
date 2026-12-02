@@ -1,0 +1,11 @@
+.canvas {
+  border: 1px solid var(--border, #555);
+  border-radius: 4px;
+  background: var(--surface-0, #101214);
+  cursor: grab;
+  margin: 4px 8px;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
