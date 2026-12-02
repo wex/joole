@@ -255,3 +255,12 @@ The `.map` writer turns numbers into text like this: integers without decimals, 
 - The `.map` export writes groups as `func_group` entities (see Data model), so a `.map` can also be imported without losing the groups.
 
 **Sources and layers (rewritten for T4.2).** Game data is an ordered list of sources — at most one game folder, plus pack files and directories — whose list order is the priority order, highest first (owner decision D3, 01.12.2026). Inside a game folder's `baseq2` or any directory-like layer, q2pro's rules hold within the layer: packages sorted so that `.pak` and `.pkz` files whose names start with `pak` come first in numerical order and the rest alphabetically, the lookup running in reverse so the package sorted last is searched first, and loose files after the packages (`ext/q2pro/src/common/files.c`, `pakcmp`; verified 24.11.2026). The composition into one flat list is the editor's own rule, not the engine's. Stock data is everything resolving from a game folder's `baseq2` plus separately added packs named `pak0`–`pak9` (owner decision D9). Mod directories found next to `baseq2` are offered as optional sources (D7); loading mod entity definitions is a Phase X matter. The texture browser shows each texture's source name.
+
+### 08.12.2026 — CONTENTS_MONSTER and CONTENTS_DEADMONSTER stay out of the brush UI (T5.33)
+
+Verified in the sources: `common/qfiles.h` marks `CONTENTS_MONSTER` as
+"should never be on a brush, only in game", and qbsp3 (`map.c`) has no
+handling for either flag on brushes — the game engine sets them at
+runtime on monster entities (`g_ai.c`, `g_weapon.c` trace masks). They
+are therefore not brush contents a mapper can meaningfully paint, and
+the contents checkbox list deliberately does not offer them.
