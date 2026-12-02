@@ -1251,3 +1251,56 @@ describe('make detail / structural (T5.35)', () => {
     ).toBe(true);
   });
 });
+
+describe('command failure feedback (T6.6e)', () => {
+  const logs = (app: ReturnType<typeof makeApp>['app']) =>
+    app.logEntries().map((entry) => entry.text);
+
+  it('unhideAll with nothing hidden logs instead of throwing', () => {
+    const { app } = makeApp();
+    expect(app.unhideAll()).toBe(false);
+    expect(logs(app)).toContain('Nothing hidden.');
+  });
+
+  it('pasteTextureAlignment without a copy says so', () => {
+    const { app } = makeApp();
+    expect(app.pasteTextureAlignment()).toBe(false);
+    expect(logs(app)).toContain('Copy a texture alignment first.');
+  });
+
+  it('alignTextureToAdjacent without a picked face says so', () => {
+    const { app } = makeApp();
+    expect(app.alignTextureToAdjacent()).toBe(false);
+    expect(logs(app)).toContain('Align to adjacent needs a picked face.');
+  });
+
+  it('jumpToTarget without a target key says so', () => {
+    const { app } = makeApp();
+    expect(app.jumpToTarget()).toBeNull();
+    expect(logs(app)).toContain('The selection has no target key.');
+  });
+
+  it('selectInside/Touching without a selection says so', () => {
+    const { app } = makeApp();
+    app.selectInside();
+    app.selectTouching();
+    expect(logs(app)).toContain('Select Inside needs a selection.');
+    expect(logs(app)).toContain('Select Touching needs a selection.');
+  });
+
+  it('pluralises brushes in the CSG Intersect log', async () => {
+    const { app } = makeApp();
+    const { makeBox } = await import('@core/geom/__tests__/helpers');
+    for (const [id, min] of [
+      ['a', [0, 0, 0]],
+      ['b', [16, 0, 0]],
+    ] as const) {
+      const brush = { ...makeBox([...min], [min[0] + 64, 64, 64] as never), id };
+      app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, brush) });
+    }
+    app.setSelection(['a', 'b']);
+    expect(app.csgIntersect()).toBe(true);
+    expect(logs(app).some((line) => line.includes('2 brushes'))).toBe(true);
+    expect(logs(app).some((line) => line.includes('brushs'))).toBe(false);
+  });
+});

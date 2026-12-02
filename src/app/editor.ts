@@ -317,7 +317,9 @@ function copyBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
+  // T6.6e: 'brushs' is not a word.
+  const es = count !== 1 && /(sh|ch|s|x|z)$/.test(word);
+  return `${count} ${word}${count === 1 ? '' : es ? 'es' : 's'}`;
 }
 
 /**
@@ -848,6 +850,11 @@ export class EditorApp {
 
   /** Unhides every hidden node in the map as one undoable command (T5.22). */
   unhideAll(): boolean {
+    if (![...this.document.nodes.values()].some((node) => node.hidden)) {
+      // T6.6e: report instead of throwing an uncaught 'nothing hidden'.
+      this.log('info', 'Nothing hidden.');
+      return false;
+    }
     this.executeCommand({
       label: 'Unhide all',
       run(doc) {
@@ -1001,7 +1008,11 @@ export class EditorApp {
   /** Pastes the copied alignment onto every target face, one undo step. */
   pasteTextureAlignment(): boolean {
     const clip = this.alignmentClipboard;
-    if (!clip) return false;
+    if (!clip) {
+      // T6.6e: say why nothing happened.
+      this.log('info', 'Copy a texture alignment first.');
+      return false;
+    }
     return this.applyAlignmentToTargets((tex) => ({
       ...tex,
       name: clip.name,
@@ -1020,7 +1031,14 @@ export class EditorApp {
   alignTextureToAdjacent(): boolean {
     const clip = this.alignmentClipboard;
     const sourceRef = this.activeFaceRef();
-    if (!clip || !sourceRef) return false;
+    if (!clip || !sourceRef) {
+      // T6.6e: say why nothing happened.
+      this.log(
+        'info',
+        sourceRef ? 'Copy a texture alignment first.' : 'Align to adjacent needs a picked face.',
+      );
+      return false;
+    }
     const sourceNode = this.document.nodes.get(sourceRef.brush);
     if (sourceNode?.kind !== 'brush') return false;
     const sourceAnalysis = analyzeBrush(sourceNode);
@@ -1388,6 +1406,13 @@ export class EditorApp {
         }
       }
     }
+    // T6.6e: say why nothing happened — either no target key or no target.
+    this.log(
+      'info',
+      selected.some((entity) => entity?.props.find(([key]) => key === 'target'))
+        ? 'No entity with that targetname.'
+        : 'The selection has no target key.',
+    );
     return null;
   }
 
@@ -2197,7 +2222,11 @@ export class EditorApp {
    */
   private selectByBounds(mode: 'touching' | 'inside'): number {
     const box = this.selectionBounds();
-    if (!box) return 0;
+    if (!box) {
+      // T6.6e: say why nothing happened.
+      this.log('info', `Select ${mode === 'inside' ? 'Inside' : 'Touching'} needs a selection.`);
+      return 0;
+    }
     const ids = this.selectableIds().filter((id) => {
       if (this.selection.has(id)) return false;
       const node = this.document.nodes.get(id);
@@ -2215,6 +2244,13 @@ export class EditorApp {
       );
     });
     this.setSelection([...this.selection, ...ids]);
+    // T6.6e: zero matches are a result worth reporting.
+    this.log(
+      'info',
+      ids.length === 0
+        ? `No brushes ${mode} the selection.`
+        : `Selected ${plural(ids.length, 'brush')}.`,
+    );
     return ids.length;
   }
 
