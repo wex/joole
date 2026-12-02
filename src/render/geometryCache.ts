@@ -1,4 +1,5 @@
 import type { Id, MapDocument, MapNode, Patch, Vec3 } from '@core/types/index';
+import { CONTENTS_DETAIL } from '@game/q2/index';
 import { RangeAllocator } from './allocator';
 import {
   HANDLE_STRIDE,
@@ -77,6 +78,7 @@ export const STATE_ENTITY = 2;
 export const STATE_INVALID = 4;
 export const STATE_DIMMED = 8;
 export const STATE_LEAK = 16;
+export const STATE_PORTAL = 256;
 export const STATE_HANDLE = 64;
 export const STATE_EDITING = 32;
 export const STATE_FACE = 128;
@@ -231,12 +233,15 @@ export class GeometryCache {
   private invalidSegments: readonly LineSegment[] = [];
   private readonly invalidIndex: number;
   private readonly leakIndex: number;
+  private readonly portalIndex: number;
   private readonly cursorIndex: number;
+  private crosshairIndex = 0;
   private readonly groupIndex: number;
   private readonly groupHoverIndex: number;
   private groupSegments: readonly LineSegment[] = [];
   private groupHoverSegments: readonly LineSegment[] = [];
   private leakSegments: readonly LineSegment[] = [];
+  private portalSegments: readonly LineSegment[] = [];
   private cursorPoint: readonly [number, number, number] | null = null;
   readonly handles: GpuStore;
   private readonly handleCornerBuffer: WebGLBuffer;
@@ -268,8 +273,12 @@ export class GeometryCache {
     this.state[this.invalidIndex * 4] = STATE_SELECTED | STATE_INVALID;
     this.leakIndex = this.takeIndex();
     this.state[this.leakIndex * 4] = STATE_SELECTED | STATE_LEAK;
+    this.portalIndex = this.takeIndex();
+    this.state[this.portalIndex * 4] = STATE_SELECTED | STATE_PORTAL;
     this.cursorIndex = this.takeIndex();
     this.state[this.cursorIndex * 4] = STATE_SELECTED | STATE_HANDLE;
+    this.crosshairIndex = this.takeIndex();
+    this.state[this.crosshairIndex * 4] = STATE_SELECTED | STATE_HANDLE;
     this.groupIndex = this.takeIndex();
     this.state[this.groupIndex * 4] = STATE_HANDLE;
     this.groupHoverIndex = this.takeIndex();
@@ -291,6 +300,7 @@ export class GeometryCache {
 
   /** Replaces everything with the nodes of a new document. */
   setDocument(doc: Readonly<MapDocument>): void {
+    this.lastDoc = doc;
     for (const id of [...this.records.keys()]) {
       this.removeNode(id);
     }
@@ -339,6 +349,34 @@ export class GeometryCache {
    */
   private scopeId: Id | null = null;
   private scopeMembers = new Set<Id>();
+  private scopeHidden = false;
+  // T5.26: display-filter predicates — view state injected from above, never
+  // part of the document.
+  private filterFace: ((tex: { flags: number; contents: number }) => boolean) | null = null;
+  private filterNode: ((node: MapNode) => boolean) | null = null;
+
+  /** Sets the display-filter predicates and resyncs: visibility changes. */
+  setDisplayFilter(
+    doc: Readonly<MapDocument>,
+    face: ((tex: { flags: number; contents: number }) => boolean) | null,
+    node: ((node: MapNode) => boolean) | null,
+  ): void {
+    this.filterFace = face;
+    this.filterNode = node;
+    this.setDocument(doc);
+    this.refreshStates();
+    this.rebuildOverlay();
+  }
+
+  /** T5.25: hide instead of dim everything outside the scope. */
+  setScopeHidden(doc: Readonly<MapDocument>, value: boolean): void {
+    if (this.scopeHidden === value) return;
+    this.scopeHidden = value;
+    // The addNode decision changes for every out-of-scope node, so resync.
+    this.setDocument(doc);
+    this.refreshStates();
+    this.rebuildOverlay();
+  }
 
   /** Sets the entered scope: nodes outside it are dimmed. null shows everything. */
   setScope(doc: Readonly<MapDocument>, scopeId: Id | null): void {
@@ -354,6 +392,10 @@ export class GeometryCache {
       };
       walk(scopeId);
     }
+    if (this.scopeHidden) {
+      // Node visibility depends on membership, so the sync must re-evaluate.
+      this.setDocument(doc);
+    }
     this.refreshStates();
     this.rebuildOverlay();
   }
@@ -363,9 +405,22 @@ export class GeometryCache {
     for (const [id, record] of this.records) {
       const dimmed = this.scopeId !== null && !this.scopeMembers.has(id);
       this.setState(record.index, record.kind, this.selected.has(id), dimmed, this.editing.has(id));
+      // T5.35: the detail tint rides the colour bytes; entities keep theirs.
+      if (this.lastDoc && record.kind !== 'entity') {
+        const node = this.lastDoc.nodes.get(id);
+        if (node?.kind === 'brush') {
+          const allDetail =
+            this.detailTint &&
+            node.faces.length > 0 &&
+            node.faces.every((face) => (face.tex.contents & CONTENTS_DETAIL) !== 0);
+          this.setEntityColor(record.index, allDetail ? [0.25, 0.85, 0.55] : null);
+        }
+      }
     }
     this.stateDirty = true;
   }
+
+  private lastDoc: Readonly<MapDocument> | null = null;
 
   setSelection(doc: Readonly<MapDocument>, ids: Iterable<Id>): void {
     const selected = new Set<Id>();
@@ -553,6 +608,23 @@ export class GeometryCache {
     return true;
   }
 
+  /** The orbit-pivot crosshair (T5.10): same shape as the cursor cross, own slot. */
+  setCrosshair(point: readonly [number, number, number] | null): boolean {
+    const same =
+      (point === null && this.crosshairPoint === null) ||
+      (point !== null &&
+        this.crosshairPoint !== null &&
+        point[0] === this.crosshairPoint[0] &&
+        point[1] === this.crosshairPoint[1] &&
+        point[2] === this.crosshairPoint[2]);
+    if (same) return false;
+    this.crosshairPoint = point;
+    this.rebuildOverlay();
+    return true;
+  }
+
+  private crosshairPoint: readonly [number, number, number] | null = null;
+
   /** Persistent target–targetname link lines, recomputed by the app on document changes. */
   setTargetLinks(segments: readonly LineSegment[]): void {
     this.linkSegments = segments;
@@ -562,6 +634,12 @@ export class GeometryCache {
   /** The leak polyline from a qbsp3 pointfile, drawn in the leak colour. */
   setLeakPath(segments: readonly LineSegment[]): void {
     this.leakSegments = segments;
+    this.rebuildOverlay();
+  }
+
+  /** The portal polygons of the last compile, toggled with the portal viewer (T5.46). */
+  setPortalLines(segments: readonly LineSegment[]): void {
+    this.portalSegments = segments;
     this.rebuildOverlay();
   }
 
@@ -622,6 +700,15 @@ export class GeometryCache {
         this.leakSegments.length,
       );
     }
+    if (this.portalSegments.length === 0) {
+      this.lines.remove('__overlayPortal');
+    } else {
+      this.lines.write(
+        '__overlayPortal',
+        writeLines(this.portalSegments, this.portalIndex),
+        this.portalSegments.length,
+      );
+    }
     if (this.cursorPoint === null) {
       this.lines.remove('__overlayCursor');
     } else {
@@ -642,6 +729,27 @@ export class GeometryCache {
         ],
       ];
       this.lines.write('__overlayCursor', writeLines(cross, this.cursorIndex), cross.length);
+    }
+    if (this.crosshairPoint === null) {
+      this.lines.remove('__overlayCrosshair');
+    } else {
+      const [cx, cy, cz] = this.crosshairPoint;
+      const arm = 8;
+      const cross: LineSegment[] = [
+        [
+          [cx - arm, cy, cz],
+          [cx + arm, cy, cz],
+        ],
+        [
+          [cx, cy - arm, cz],
+          [cx, cy + arm, cz],
+        ],
+        [
+          [cx, cy, cz - arm],
+          [cx, cy, cz + arm],
+        ],
+      ];
+      this.lines.write('__overlayCrosshair', writeLines(cross, this.crosshairIndex), cross.length);
     }
     if (this.groupSegments.length === 0) {
       this.lines.remove('__overlayGroup');
@@ -764,12 +872,14 @@ export class GeometryCache {
     return [stem, barb(1), barb(-1)];
   }
 
-  /** A node inside a hidden group chain is not drawn (Qoole's group hide). */
+  /** A node hidden itself or inside a hidden chain is not drawn (T5.22). */
   private isHidden(doc: Readonly<MapDocument>, id: Id): boolean {
-    let at: Id | undefined = doc.parent.get(id);
+    // T5.25: with hide-outside on, everything outside the scope is undrawn.
+    if (this.scopeHidden && this.scopeId !== null && !this.scopeMembers.has(id)) return true;
+    let at: Id | undefined = id;
     while (at !== undefined) {
       const node = doc.nodes.get(at);
-      if (node?.kind === 'group' && node.hidden) return true;
+      if (node?.hidden) return true;
       at = doc.parent.get(at);
     }
     return false;
@@ -780,9 +890,14 @@ export class GeometryCache {
       this.removeNode(node.id);
       return;
     }
+    // T5.26: entities hidden by the display filter are not drawn at all.
+    if (this.filterNode?.(node)) {
+      this.removeNode(node.id);
+      return;
+    }
     if (node.kind === 'brush') {
       const index = this.takeIndex();
-      const mesh = buildBrushMesh(node, index);
+      const mesh = buildBrushMesh(node, index, this.filterFace ?? undefined);
       for (const part of mesh.parts) {
         this.batch(part.key, part.cls, part.texture).store.write(
           node.id,
@@ -913,6 +1028,22 @@ export class GeometryCache {
       (dimmed ? STATE_DIMMED : 0) |
       (editing ? STATE_EDITING : 0);
     this.stateDirty = true;
+  }
+
+  /** T5.35: optional tint for all-detail brushes in the 2D views. */
+  private detailTint = false;
+
+  setDetailTint(doc: Readonly<MapDocument>, enabled: boolean): void {
+    if (this.detailTint === enabled) return;
+    this.detailTint = enabled;
+    this.refreshStatesWith(doc);
+    this.rebuildOverlay();
+  }
+
+  /** Re-evaluates per-node colours against the live document. */
+  refreshStatesWith(doc: Readonly<MapDocument>): void {
+    this.lastDoc = doc;
+    this.refreshStates();
   }
 
   /** Writes the definition colour of an entity into the state's GBA bytes. */

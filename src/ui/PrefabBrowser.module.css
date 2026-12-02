@@ -1,0 +1,6 @@
+.folderHeader {
+  padding: 4px 8px 2px;
+  font-size: 11px;
+  color: var(--ink-muted, #999);
+  text-transform: none;
+}

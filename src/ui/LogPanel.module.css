@@ -31,3 +31,47 @@
 .error {
   color: var(--error);
 }
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.wrap .log {
+  flex: 1;
+}
+
+.toolbar {
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--border, #444);
+}
+
+.toolButton {
+  background: none;
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 8px;
+}
+
+.help {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 4px;
+  padding: 4px 6px;
+  border-left: 2px solid var(--accent, #48f);
+  background: var(--bg-inset, #222);
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.helpFix {
+  font-style: italic;
+  opacity: 0.8;
+}

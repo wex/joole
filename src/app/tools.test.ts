@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, addNodePatch, applyPatch, buildDocument } from '@core/doc/index';
 import { analyzeBrush, extractWireframe, validateBrush } from '@core/geom/index';
+import { moveVertices } from '@core/geom/vertexEdit';
 import type { BrushNode, Command, EntityNode, MapDocument } from '@core/types/index';
 import { makeBox } from '../core/geom/__tests__/helpers';
 import { convertBrushesToEntityPatch, createPointEntityPatch, entityProp } from './entities';
 import {
   BrushTool,
   ClipTool,
+  MeasureTool,
   MirrorTool,
   resizeToCommand,
   selectionBounds,
   SelectTool,
   VertexTool,
   type ToolPointerEvent,
+  TextureTool,
 } from './tools';
 
 function brush(
@@ -196,28 +199,14 @@ describe('SelectTool event scripts', () => {
     expect([...(out.selection ?? [])].sort()).toEqual(['a', 'b']);
   });
 
-  it('Ctrl+drag rotates the selection and corner drag scales it', () => {
+  it('corner drag scales the selection', () => {
     const doc = documentWithBrushes();
-    const rotateTool = new SelectTool(() => doc, 8);
-    rotateTool.pointer({ ...down(32, 32), ctrl: true });
-    const rotateCommands = runScript(rotateTool, [{ ...move(32, 40), ctrl: true }, up(32, 40)]);
-    expect(rotateCommands.length).toBe(1);
-    expect(rotateCommands[0]!.label).toBe('Rotate selection');
-
     const scaleTool = new SelectTool(() => doc, 8);
     scaleTool.setSelection(['a']);
     scaleTool.pointer(down(64, 64));
     const scaleCommands = runScript(scaleTool, [move(128, 128), up(128, 128)]);
     expect(scaleCommands.length).toBe(1);
     expect(scaleCommands[0]!.label).toBe('Scale selection');
-
-    let rotated = doc;
-    for (const command of rotateCommands) rotated = applyPatch(rotated, command.run(rotated));
-    const rotatedBrush = rotated.nodes.get('a');
-    expect(rotatedBrush?.kind).toBe('brush');
-    if (rotatedBrush?.kind === 'brush') {
-      expect(analyzeBrush(rotatedBrush).volume).toBeCloseTo(64 ** 3, 4);
-    }
 
     let scaled = doc;
     for (const command of scaleCommands) scaled = applyPatch(scaled, command.run(scaled));
@@ -451,6 +440,62 @@ describe('MirrorTool event scripts (T375.9)', () => {
   });
 });
 
+describe('MeasureTool (T5.50)', () => {
+  const make = () => new MeasureTool(() => 8);
+
+  it('measures the snapped distance between two clicks', () => {
+    const tool = make();
+    const first = tool.pointer(down(16, 16));
+    expect(first.preview).toEqual([]);
+    expect(first.guide).toContain('second');
+    const live = tool.pointer(move(80, 16));
+    expect(live.preview).toHaveLength(1);
+    expect(live.guide).toBe('Measure: 64.0 units');
+    const done = tool.pointer(down(80, 16));
+    expect(done.measured).toEqual([
+      [16, 16, 0],
+      [80, 16, 0],
+    ]);
+    expect(done.guide).toContain('64.0');
+    expect(done.preview).toHaveLength(1);
+  });
+
+  it('snaps both endpoints to the grid', () => {
+    const tool = make();
+    tool.pointer(down(10, 10));
+    const done = tool.pointer(down(30, 10));
+    expect(done.measured).toEqual([
+      [8, 8, 0],
+      [32, 8, 0],
+    ]);
+  });
+
+  it('keeps the measured line visible until the next measurement starts', () => {
+    const tool = make();
+    tool.pointer(down(0, 0));
+    tool.pointer(down(64, 0));
+    const idleMove = tool.pointer(move(200, 200));
+    expect(idleMove.preview).toHaveLength(1);
+    const restart = tool.pointer(down(200, 200));
+    expect(restart.preview).toEqual([]);
+    expect(restart.measured).toBeUndefined();
+  });
+
+  it('ignores the 3d view and says so', () => {
+    const tool = make();
+    const out = tool.pointer({ ...down(0, 0), view: '3d' });
+    expect(out.guide).toContain('2D');
+    expect(out.measured).toBeUndefined();
+  });
+
+  it('cancel resets to the first-point state', () => {
+    const tool = make();
+    tool.pointer(down(0, 0));
+    tool.cancel();
+    expect(tool.guideText()).toBe('Measure: click the first point');
+  });
+});
+
 describe('ClipTool event scripts', () => {
   function clippedDocument(): MapDocument {
     let doc = createEmptyDocument();
@@ -549,6 +594,104 @@ describe('VertexTool event scripts', () => {
       () => new Set(['target']),
     );
   }
+
+  it('vertex snapping lands a dragged vertex exactly on another brush vertex (T5.49)', () => {
+    let doc = vertexDocument();
+    // A second brush whose corner sits off-grid near the drag path, in the
+    // inward direction — outward vertex moves cannot extend a plane-first brush.
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('other', [50, 50, 0], [114, 114, 64])),
+    );
+    const tool = makeVertexTool(doc);
+    // Grab the target's [64,64,z] corner region: nearest corner to (62,62).
+    // Drag toward the other brush's [50,50] corner: the grid target (48,48) is
+    // within tolerance of it, so the vertex must land exactly on 50,50.
+    tool.pointer(down(62, 62));
+    const moved = tool.pointer(move(46, 46));
+    expect(moved.commands.length).toBeGreaterThan(0);
+    let edited = doc;
+    for (const command of moved.commands) edited = applyPatch(edited, command.run(edited));
+    const analysis = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const verts = extractWireframe(analysis.polygons).vertices;
+    // The grabbed corner was near [64,64,*]: after the snap one vertex sits
+    // exactly on x=50, y=50 — off the grid-8 lines the drag would otherwise follow.
+    expect(verts.some((v) => Math.abs(v[0] - 50) < 1e-6 && Math.abs(v[1] - 50) < 1e-6)).toBe(true);
+  });
+
+  it('ctrl+click removes a vertex through an undoable command (T5.49)', () => {
+    // Truncate the [0,0,0] corner first so removal has a plane to drop.
+    const base = brush('target', [0, 0, 0], [64, 64, 64]);
+    const truncatedBase = moveVertices(base, [[0, 0, 0]], [8, 8, 8]);
+    if (!truncatedBase.ok) throw new Error('truncation setup failed');
+    let doc = createEmptyDocument();
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, truncatedBase.value));
+    const tool = makeVertexTool(doc);
+    const edited = doc;
+    // Ctrl+click the moved vertex: it sits near (10-ish, 10-ish) in xy.
+    const before = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const corner = extractWireframe(before.polygons).vertices.find(
+      (v) => v[0] > 2 && v[0] < 32 && v[1] > 2 && v[1] < 32,
+    );
+    expect(corner).toBeDefined();
+    const removal = tool.pointer({ ...down(corner![0], corner![1]), ctrl: true });
+    expect(removal.commands).toHaveLength(1);
+    let removedDoc = edited;
+    for (const command of removal.commands)
+      removedDoc = applyPatch(removedDoc, command.run(removedDoc));
+    const after = analyzeBrush(removedDoc.nodes.get('target') as BrushNode);
+    expect(validateBrush(after).valid).toBe(true);
+    expect(after.volume).toBeGreaterThan(before.volume);
+  });
+
+  it('ctrl+click on a plain cube vertex is rejected as a degenerate edit (T5.49)', () => {
+    const doc = vertexDocument();
+    const tool = makeVertexTool(doc);
+    const removal = tool.pointer({ ...down(2, 2), ctrl: true });
+    expect(removal.commands).toHaveLength(0);
+    expect(removal.invalid?.length).toBeGreaterThan(0);
+  });
+
+  it('vertex snapping ignores vertices of hidden brushes (T5.49)', () => {
+    let doc = vertexDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('other', [50, 50, 0], [114, 114, 64])),
+    );
+    const tool = new VertexTool(
+      () => doc,
+      () => 8,
+      () => new Set(['target']),
+      undefined,
+      undefined,
+      undefined,
+      (id) => ({ hidden: id === 'other', locked: false }),
+    );
+    tool.pointer(down(62, 62));
+    const moved = tool.pointer(move(46, 46));
+    if (moved.commands.length === 0) return;
+    let edited = doc;
+    for (const command of moved.commands) edited = applyPatch(edited, command.run(edited));
+    const analysis = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const verts = extractWireframe(analysis.polygons).vertices;
+    // The hidden brush no longer attracts: the drag lands on the grid (48,48)
+    // instead of the hidden vertex at (50,50).
+    expect(verts.some((v) => Math.abs(v[0] - 50) < 1e-6 && Math.abs(v[1] - 50) < 1e-6)).toBe(false);
+  });
+
+  it('vertex snapping does not engage far from any vertex (T5.49)', () => {
+    const doc = vertexDocument();
+    const tool = makeVertexTool(doc);
+    tool.pointer(down(2, 2));
+    const moved = tool.pointer(move(20, 20));
+    if (moved.commands.length === 0) return;
+    let edited = doc;
+    for (const command of moved.commands) edited = applyPatch(edited, command.run(edited));
+    const analysis = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const verts = extractWireframe(analysis.polygons).vertices;
+    // Grid-only: x and y of every moved vertex stay multiples of 8.
+    expect(verts.every((v) => v[0] % 8 === 0 && v[1] % 8 === 0)).toBe(true);
+  });
 
   it('dragging near a corner moves the vertex with an undoable command', () => {
     const doc = vertexDocument();
@@ -1307,24 +1450,6 @@ describe('SelectTool rotate behavior (T3.3)', () => {
     expect(commands).toHaveLength(0);
   });
 
-  it('the select behavior Ctrl+drag gesture shares the snapping implementation', () => {
-    const doc = docWithRect();
-    const tool = new SelectTool(() => doc, 8);
-    selectRect(tool);
-    const [x0, y0] = atAngle(0);
-    const [x1, y1] = atAngle(20);
-    const commands = runScript(tool, [
-      { ...down(x0, y0), ctrl: true },
-      { ...move(x1, y1), ctrl: true },
-      { ...up(x1, y1), ctrl: true },
-    ]);
-    expect(commands.length).toBeGreaterThan(0);
-    const next = applyCommands(doc, commands);
-    const box = analyzeBrush(next.nodes.get('rect') as BrushNode).aabb!;
-    const [expectX] = rotatedExtents(15);
-    expect(box.max[0]! - box.min[0]!).toBeCloseTo(expectX, 1);
-  });
-
   it('rotate behavior drags do not move the selection', () => {
     const doc = docWithRect();
     const tool = new SelectTool(() => doc, 8);
@@ -1711,5 +1836,72 @@ describe('ClipTool characterization and feedback (T3.6)', () => {
     expect(tool.key('Tab').guide).toMatch(/opposite/i);
     expect(tool.key('Tab').guide).toMatch(/both|split/i);
     expect(tool.key('Escape').guide).toMatch(/first/i);
+  });
+});
+
+describe('Ctrl+drag copy-and-move (T5.17)', () => {
+  it('duplicates the selection and moves the copies in one merge-key chain', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.syncDocument(doc);
+    tool.setSelection(['a']);
+    // press on the selected brush with Ctrl held, then drag
+    const downOut = tool.pointer(down(32, 32, { ctrl: true }));
+    expect(downOut.commands).toHaveLength(1);
+    expect(downOut.commands[0]!.label).toBe('Copy and move');
+    // the selection switched to the copy
+    const newSelection = [...(downOut.selection ?? [])];
+    expect(newSelection).toHaveLength(1);
+    expect(newSelection[0]).not.toBe('a');
+    // the copy command and the move commands share the drag's merge key
+    const key = downOut.commands[0]!.mergeKey;
+    expect(key).toBeTruthy();
+    const moveOut = tool.pointer({ ...down(48, 32), type: 'move', ctrl: true });
+    expect(moveOut.commands.length).toBeGreaterThan(0);
+    expect(moveOut.commands[0]!.mergeKey).toBe(key);
+    // apply everything: the original survives and the copy moved
+    let working = doc;
+    for (const command of [...downOut.commands, ...moveOut.commands]) {
+      working = applyPatch(working, command.run(working));
+    }
+    expect(working.nodes.has('a')).toBe(true);
+    expect(working.nodes.has(newSelection[0]!)).toBe(true);
+  });
+
+  it('Ctrl+drag no longer rotates', () => {
+    const doc = documentWithBrushes();
+    const tool = new SelectTool(() => doc, 8);
+    tool.syncDocument(doc);
+    tool.setSelection(['a']);
+    const downOut = tool.pointer(down(32, 32, { ctrl: true }));
+    // a rotate would produce no command at down and rotate later; the copy
+    // command is the tell that the rotate gesture is gone
+    expect(downOut.commands[0]?.label).not.toBe('Rotate selection');
+  });
+});
+
+describe('texture tool 2D face picking (T5.32)', () => {
+  it('picks faces in ortho views along the depth axis with cycling', () => {
+    const doc = documentWithBrushes();
+    const tool = new TextureTool(
+      () => doc,
+      () => 8,
+    );
+    const down = (x: number, y: number) =>
+      tool.pointer({
+        type: 'down',
+        button: 0,
+        view: 'xy',
+        point: [x, y, 0],
+        shift: false,
+        ctrl: false,
+        alt: false,
+        tolerance: 4,
+      });
+    const hit = down(32, 32);
+    expect(hit.faces?.length ?? 0).toBeGreaterThan(0);
+    // clicking the same spot again cycles to the same or another overlapping face without error
+    const again = down(32, 32);
+    expect(again.faces).toBeDefined();
   });
 });

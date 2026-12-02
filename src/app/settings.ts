@@ -36,6 +36,8 @@ export interface EditorSettings {
   readonly rotationSnap: number;
   /** Point-entity wireframes render in the views (T375.7). */
   readonly showEntities: boolean;
+  /** Named user-curated texture lists, shown as browser filters (T5.31). */
+  readonly textureLists: readonly { readonly name: string; readonly textures: readonly string[] }[];
   /** Texture bookmark slots 1–8; an empty string is an empty slot (T375.6). */
   readonly textureBookmarks: readonly string[];
   /** Fly-mode movement speed in units per second (T375.10). */
@@ -71,6 +73,42 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Extra compiler arguments per tool, appended to the built ones (T5.43). */
+  readonly compileArgsQbsp: string;
+  readonly compileArgsVis: string;
+  readonly compileArgsRad: string;
+  /** Tint all-detail brushes in the 2D views (T5.35). */
+  readonly detailTint: boolean;
+  /** Centre the views on a scope when entering it (T5.25). */
+  readonly scopeAutoCentre: boolean;
+  /** Hide instead of dim everything outside the scope (T5.25). */
+  readonly scopeHideOutside: boolean;
+  /** Tree ordering: document order, or sorted by name/position (T5.24). */
+  readonly treeSort: 'document' | 'name' | 'x' | 'y' | 'z';
+  /** Grid lines on/off (T5.15). */
+  readonly gridVisible: boolean;
+  /** A thick grid line every N lines (T5.15). */
+  readonly gridMajorEvery: number;
+  /** Snap step; zero follows the display grid (T5.14). */
+  readonly snapSize: number;
+  /** Grid snapping on/off; Alt suppresses it per drag either way (T5.13). */
+  readonly snapEnabled: boolean;
+  /** Coordinate readout in the view titles (T5.11). */
+  readonly showCoordinates: boolean;
+  /** Brush info — depth slab and measure readout — in the view titles (T5.11). */
+  readonly showBrushInfo: boolean;
+  /** Show coordinates relative to the scope's bounds minimum (T5.11). */
+  readonly scopeRelativeCoords: boolean;
+  /** Invert the mouse Y axis in fly look and orbit drags (T5.10). */
+  readonly invertMouse: boolean;
+  /** Crosshair at the 3D orbit pivot (T5.10). */
+  readonly orbitCrosshair: boolean;
+  /** The 3D render style (T5.7). */
+  readonly renderStyle: 'wireframe' | 'flat' | 'textured';
+  /** Undo+redo entry cap; 0 is unlimited (T5.6). */
+  readonly undoLevels: number;
+  /** Key-binding overrides per command id; an empty string unbinds (T5.1). */
+  readonly keyOverrides: Record<string, string>;
   /** Colour overrides per theme, only the changed tokens (T15.10). */
   readonly colors: {
     readonly dark: Record<string, string>;
@@ -96,6 +134,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   hollowThickness: 8,
   rotationSnap: 15,
   showEntities: true,
+  textureLists: [],
   textureBookmarks: ['', '', '', '', '', '', '', ''],
   flySpeed: 256,
   animatedTextures: true,
@@ -106,6 +145,25 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  compileArgsQbsp: '',
+  compileArgsVis: '',
+  compileArgsRad: '',
+  detailTint: true,
+  scopeAutoCentre: false,
+  scopeHideOutside: false,
+  treeSort: 'document',
+  gridVisible: true,
+  gridMajorEvery: 8,
+  snapSize: 0,
+  snapEnabled: true,
+  showCoordinates: true,
+  showBrushInfo: true,
+  scopeRelativeCoords: false,
+  invertMouse: false,
+  orbitCrosshair: false,
+  renderStyle: 'textured',
+  undoLevels: 0,
+  keyOverrides: {},
   colors: { dark: {}, light: {} },
 };
 
@@ -119,6 +177,38 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  compileArgsQbsp: (value) => typeof value === 'string',
+  compileArgsVis: (value) => typeof value === 'string',
+  compileArgsRad: (value) => typeof value === 'string',
+  detailTint: (value) => typeof value === 'boolean',
+  scopeAutoCentre: (value) => typeof value === 'boolean',
+  scopeHideOutside: (value) => typeof value === 'boolean',
+  treeSort: (value) =>
+    value === 'document' || value === 'name' || value === 'x' || value === 'y' || value === 'z',
+  gridVisible: (value) => typeof value === 'boolean',
+  gridMajorEvery: (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 64,
+  snapSize: (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 256,
+  snapEnabled: (value) => typeof value === 'boolean',
+  showCoordinates: (value) => typeof value === 'boolean',
+  showBrushInfo: (value) => typeof value === 'boolean',
+  scopeRelativeCoords: (value) => typeof value === 'boolean',
+  invertMouse: (value) => typeof value === 'boolean',
+  orbitCrosshair: (value) => typeof value === 'boolean',
+  renderStyle: (value) => value === 'wireframe' || value === 'flat' || value === 'textured',
+  undoLevels: (value) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 10000,
+  keyOverrides: (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value as Record<string, unknown>).every(
+      ([id, chord]) =>
+        typeof id === 'string' &&
+        typeof chord === 'string' &&
+        (chord === '' || /^((ctrl\+)?(shift\+)?|shift\+ctrl\+)?\S+$/.test(chord)),
+    ),
   propertiesCollapsed: (value) => typeof value === 'boolean',
   bottomCollapsed: (value) => typeof value === 'boolean',
   colors: (value) => {
@@ -144,6 +234,16 @@ const checks: Record<string, (value: unknown) => boolean> = {
   hollowThickness: num(1, 64),
   rotationSnap: num(0, 180),
   showEntities: (value) => typeof value === 'boolean',
+  textureLists: (value) =>
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as { name?: unknown }).name === 'string' &&
+        Array.isArray((entry as { textures?: unknown }).textures) &&
+        (entry as { textures: unknown[] }).textures.every((tex) => typeof tex === 'string'),
+    ),
   textureBookmarks: (value) =>
     Array.isArray(value) && value.length <= 8 && value.every((entry) => typeof entry === 'string'),
   flySpeed: num(16, 4096),

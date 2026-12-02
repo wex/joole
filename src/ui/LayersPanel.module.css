@@ -1,0 +1,61 @@
+.panel {
+  padding: 4px;
+  font-size: 12px;
+  overflow-y: auto;
+  height: 100%;
+}
+.actions {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.actionButton {
+  background: none;
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 1px 8px;
+}
+.row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 0;
+}
+.name {
+  flex: 1;
+  background: none;
+  border: 1px solid transparent;
+  color: inherit;
+  font: inherit;
+  padding: 1px 4px;
+}
+.name:focus {
+  border-color: var(--border, #555);
+  outline: none;
+}
+.color {
+  width: 22px;
+  height: 18px;
+  border: none;
+  background: none;
+  padding: 0;
+}
+.flagButton {
+  background: none;
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 5px;
+}
+.flagOn {
+  background: var(--accent, #557);
+}
+.empty {
+  color: var(--muted, #999);
+  margin: 8px 4px;
+}

@@ -1,4 +1,5 @@
 import type {
+  Face,
   BrushNode,
   Command,
   EntityNode,
@@ -24,19 +25,27 @@ import {
   createPrimitiveBrush,
   type PrimitiveKind,
 } from '@core/geom/index';
-import { createId } from '@core/doc/index';
-import { addNodePatch } from '@core/doc/commands';
+import { applyPatch, createId, mergePatches } from '@core/doc/index';
+import { addNodePatch, replaceNodePatch } from '@core/doc/commands';
 import { DEFAULT_TEXTURE } from '@game/q2/index';
 import { createTransformCommand } from './transformCommands';
 import { sizeAxes } from './sizeInput';
 import { clipSelectionPatch } from './csg';
-import { outermostGroupInScope } from './groups';
+import { outermostGroupInScope, effectiveGroupState } from './groups';
+import {
+  brushFullyFiltered,
+  entityFiltered,
+  noDisplayFilter,
+  type DisplayFilter,
+} from './displayFilter';
 import { clipPlaneFromPoints } from '@core/geom/csg';
 import { planeMirrorPatch } from './mirrorCommands';
-import { moveVertices } from '@core/geom/vertexEdit';
+import { moveVertices, removeVertex as removeVertexEdit } from '@core/geom/vertexEdit';
 import { createPointEntityPatch, entityOrigin } from './entities';
 import { extractWireframe } from '@core/geom/brush';
-import { snap, snapAxes, snapDepthExtent } from './snap';
+import { POINT_EPS } from '@core/geom/constants';
+import { distance } from '@core/geom/vec3';
+import { snap, snapAxes, snapDepthExtent, snapGrid, snapWith } from './snap';
 
 export type ToolView = PickAxis | '3d';
 
@@ -82,6 +91,8 @@ export interface ToolOutput {
   readonly hover?: Id | null;
   /** Persistent state guide text for the viewport (T3.6); null clears it. */
   readonly guide?: string | null;
+  /** A finished two-point measurement (T5.50); the editor logs and stores it. */
+  readonly measured?: readonly [Vec3, Vec3];
 }
 
 export function boxSegments(min: Vec3, max: Vec3): PreviewSegment[] {
@@ -448,6 +459,85 @@ type ClipMode =
   | { kind: 'first'; first: Vec3; current: Vec3; view: PickAxis }
   | { kind: 'defined'; first: Vec3; second: Vec3; view: PickAxis; side: 'front' | 'back' | 'both' };
 
+type MeasureMode =
+  | { kind: 'idle' }
+  | { kind: 'first'; first: Vec3; current: Vec3 }
+  | { kind: 'done'; first: Vec3; second: Vec3 };
+
+const EMPTY_OUTPUT: ToolOutput = { commands: [] };
+
+/**
+ * The Measure tool (T5.50): two clicks in a 2D view measure the distance
+ * between the snapped points. The line and the live distance are previewed
+ * while measuring; the second click reports the measurement through the
+ * output's `measured` field so the editor can log and remember it. Clicks
+ * in the 3D view are ignored — the picking ray has no depth there.
+ */
+export class MeasureTool {
+  private mode: MeasureMode = { kind: 'idle' };
+
+  constructor(private readonly gridSize: () => number) {}
+
+  cancel(): void {
+    this.mode = { kind: 'idle' };
+  }
+
+  guideText(): string {
+    if (this.mode.kind === 'first') return 'Measure: click the second point';
+    if (this.mode.kind === 'done') return 'Measure: click to measure again';
+    return 'Measure: click the first point';
+  }
+
+  private snapped(point: Vec3, view: PickAxis): Vec3 {
+    return snapAxes(point, planeAxes(view), this.gridSize());
+  }
+
+  private distanceText(a: Vec3, b: Vec3): string {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    return `Measure: ${d.toFixed(1)} units`;
+  }
+
+  pointer(event: ToolPointerEvent): ToolOutput {
+    if (event.view === '3d') {
+      return { ...EMPTY_OUTPUT, guide: 'Measure: use a 2D view', preview: [] };
+    }
+    if (event.type === 'down' && event.button === 0) {
+      const point = this.snapped(event.point, event.view);
+      if (this.mode.kind === 'first') {
+        const first = this.mode.first;
+        this.mode = { kind: 'done', first, second: point };
+        return {
+          ...EMPTY_OUTPUT,
+          preview: [[first, point]],
+          guide: `${this.distanceText(first, point)} — click to measure again`,
+          measured: [first, point],
+        };
+      }
+      this.mode = { kind: 'first', first: point, current: point };
+      return { ...EMPTY_OUTPUT, preview: [], guide: 'Measure: click the second point' };
+    }
+    if (event.type === 'move' && this.mode.kind === 'first') {
+      const current = this.snapped(event.point, event.view);
+      const first = this.mode.first;
+      this.mode = { kind: 'first', first, current };
+      return {
+        ...EMPTY_OUTPUT,
+        preview: [[first, current]],
+        guide: this.distanceText(first, current),
+        cursor: current,
+      };
+    }
+    if (this.mode.kind === 'done') {
+      return {
+        ...EMPTY_OUTPUT,
+        preview: [[this.mode.first, this.mode.second]],
+        guide: `${this.distanceText(this.mode.first, this.mode.second)} — click to measure again`,
+      };
+    }
+    return { ...EMPTY_OUTPUT, preview: [], guide: 'Measure: click the first point' };
+  }
+}
+
 /** The plane Clip tool: two clicks define the plane, Tab cycles the kept side and Enter applies. */
 export class ClipTool {
   private mode: ClipMode = { kind: 'idle' };
@@ -762,6 +852,8 @@ type VertexDrag = {
   applied: Vec3;
   /** The edited brush's AABB after the last valid step, for the size overlay. */
   measure: { min: Vec3; max: Vec3 } | null;
+  /** Vertices of the other visible brushes captured at drag start, for vertex snapping (T5.49). */
+  snapTargets?: readonly Vec3[];
 };
 
 /** Splits a segment into dash-length pieces for the invalid-edit preview. */
@@ -815,6 +907,13 @@ export class VertexTool {
     private readonly getSelection: () => ReadonlySet<Id>,
     /** The idle dot diameter in CSS px (T15.3); the hit radius is half of it. */
     private readonly handleSize: () => number = () => DEFAULT_HANDLE_SIZE,
+    /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
+    private readonly snapEnabled: () => boolean = () => true,
+    private readonly displayFilterAt: () => DisplayFilter = () => noDisplayFilter,
+    private readonly layerStateAt: (id: Id) => { hidden: boolean; locked: boolean } = () => ({
+      hidden: false,
+      locked: false,
+    }),
   ) {}
 
   toggleVertexEdge(): void {
@@ -912,6 +1011,33 @@ export class VertexTool {
     });
   }
 
+  /**
+   * The vertex-snap candidates for a drag (T5.49): corners of every visible
+   * brush except the positions being moved. Collected once at drag start —
+   * the other brushes do not change during the gesture.
+   */
+  private collectSnapTargets(dragged: Id, moving: readonly Vec3[]): Vec3[] {
+    const targets: Vec3[] = [];
+    const filter = this.displayFilterAt();
+    for (const node of this.getDocument().nodes.values()) {
+      if (node.kind !== 'brush') continue;
+      // The same gates as picking: group-hidden or -locked, layer-hidden or
+      // -locked and fully display-filtered brushes are invisible, and
+      // snapping onto geometry the user cannot see would be a surprise.
+      const group = effectiveGroupState(this.getDocument(), node.id);
+      if (group.hidden || group.locked) continue;
+      const layer = this.layerStateAt(node.id);
+      if (layer.hidden || layer.locked) continue;
+      if (brushFullyFiltered(node, filter)) continue;
+      const analysis = analyzeBrush(node);
+      for (const v of extractWireframe(analysis.polygons).vertices) {
+        if (node.id === dragged && moving.some((p) => distance(p, v) <= POINT_EPS)) continue;
+        targets.push(v);
+      }
+    }
+    return targets;
+  }
+
   private pickHandle(
     event: ToolPointerEvent,
   ): { brush: Id; positions: Vec3[]; kind: VertexSubmode } | null {
@@ -943,6 +1069,30 @@ export class VertexTool {
     if (event.type === 'down') {
       const handle = this.pickHandle(event);
       if (!handle) return { commands: [], handles: this.handleDots() };
+      // Ctrl+click removes the vertex (T5.49): the plane-first meaning is
+      // dropping the faces that degenerate without it, validated convex.
+      if (event.ctrl && handle.kind === 'vertex') {
+        const target = this.brushAt(handle.brush);
+        if (!target) return { commands: [] };
+        const removed = removeVertexEdit(target, handle.positions[0]!);
+        if (!removed.ok) {
+          const point = handlePoint(handle);
+          return {
+            commands: [],
+            invalid: dashedSegment(point, [point[0] + 1, point[1] + 1, point[2]]),
+            handles: this.handleDots(),
+          };
+        }
+        return {
+          commands: [
+            {
+              label: 'Remove vertex',
+              run: (doc) => replaceNodePatch(doc, handle.brush, removed.value),
+            },
+          ],
+          handles: this.handleDots(null, removed.value),
+        };
+      }
       // The reference point (T1.11): the vertex itself in vertex mode, the
       // edge endpoint or face vertex nearest the cursor otherwise. It is the
       // point that lands on grid lines.
@@ -970,6 +1120,7 @@ export class VertexTool {
         down: [...event.point] as Vec3,
         applied: [0, 0, 0],
         measure: null,
+        snapTargets: this.collectSnapTargets(handle.brush, handle.positions),
       };
       return { commands: [], editing: new Set([handle.brush]), handles: this.handleDots() };
     }
@@ -983,8 +1134,9 @@ export class VertexTool {
           preview.push([hover.positions[0]!, hover.positions[1]!]);
         }
         const cursor: Vec3 = [...event.point] as Vec3;
+        const policy = snapGrid(this.gridSize(), event.alt ?? false, this.snapEnabled());
         for (const axis of planeAxes(event.view) as readonly [number, number]) {
-          cursor[axis] = snap(cursor[axis]!, this.gridSize());
+          cursor[axis] = snapWith(cursor[axis]!, policy);
         }
         return { commands: [], handles: this.handleDots(hover), preview, cursor };
       }
@@ -995,9 +1147,32 @@ export class VertexTool {
       // onto a grid line, so an off-grid element joins the grid with its
       // first step instead of keeping its offset forever.
       const total: Vec3 = [0, 0, 0];
+      const policy = snapGrid(grid, event.alt ?? false, this.snapEnabled());
       for (const axis of axes) {
         const raw = this.drag.reference[axis]! + (event.point[axis]! - this.drag.down[axis]!);
-        total[axis] = snap(raw, grid) - this.drag.reference[axis]!;
+        total[axis] = snapWith(raw, policy) - this.drag.reference[axis]!;
+      }
+      // Vertex snapping (T5.49): when the snapped target lands within the hit
+      // tolerance of an existing vertex, it lands on the vertex exactly. The
+      // vertex snap wins over the grid; Alt suppresses both through the policy.
+      if (policy > 0 && this.drag.snapTargets?.length) {
+        let nearest: Vec3 | null = null;
+        let nearestD = Infinity;
+        for (const target of this.drag.snapTargets) {
+          const d = Math.hypot(
+            target[axes[0]]! - (this.drag.reference[axes[0]]! + total[axes[0]]!),
+            target[axes[1]]! - (this.drag.reference[axes[1]]! + total[axes[1]]!),
+          );
+          if (d < nearestD) {
+            nearestD = d;
+            nearest = target;
+          }
+        }
+        if (nearest && nearestD <= event.tolerance) {
+          for (const axis of axes) {
+            total[axis] = nearest[axis]! - this.drag.reference[axis]!;
+          }
+        }
       }
       const cursor: Vec3 = [...event.point] as Vec3;
       for (const axis of axes) {
@@ -1162,6 +1337,13 @@ export class SelectTool {
     private readonly scope: () => Id | null = () => null,
     private readonly entityLocalBounds: EntityLocalBoundsProvider = defaultEntityLocalBounds,
     private readonly rotationSnap: () => number = () => 15,
+    /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
+    private readonly snapEnabled: () => boolean = () => true,
+    private readonly displayFilterAt: () => DisplayFilter = () => noDisplayFilter,
+    private readonly layerStateAt: (id: Id) => { hidden: boolean; locked: boolean } = () => ({
+      hidden: false,
+      locked: false,
+    }),
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -1174,6 +1356,19 @@ export class SelectTool {
    * several brushes of one group resolve to the same id.
    */
   private resolveHit(id: Id): Id | null {
+    // T5.22: hidden or locked nodes — own flag or inherited — are unpickable
+    // in every mode.
+    const state = effectiveGroupState(this.doc, id);
+    if (state.hidden || state.locked) return null;
+    // T5.28: layer-hidden or layer-locked nodes are unpickable too.
+    const layer = this.layerStateAt(id);
+    if (layer.hidden || layer.locked) return null;
+    // T5.26: nodes hidden by the display filters are unpickable — a brush
+    // when every face is filtered, an entity by its class category.
+    const filter = this.displayFilterAt();
+    const node = this.doc.nodes.get(id);
+    if (node?.kind === 'brush' && brushFullyFiltered(node, filter)) return null;
+    if (node && entityFiltered(node, filter)) return null;
     if (!this.groupPick()) return id;
     const resolved = outermostGroupInScope(this.doc, id, this.scope());
     if (resolved === 'locked') return null;
@@ -1355,7 +1550,7 @@ export class SelectTool {
     }
     this.pendingCycle = null;
     const key = event.point.map((x) => Math.round(x / Math.max(1, this.gridSize()))).join(':');
-    return this.cycler.choose(resolved, `${event.view}:${key}`);
+    return this.cycler.choose(resolved, `${event.view}:${key}`, event.alt ?? false);
   }
 
   private pointerDown(event: ToolPointerEvent): ToolOutput {
@@ -1449,8 +1644,65 @@ export class SelectTool {
         // The Scale tool manipulates bounding-box handles instead of moving
         // (T3.4); plain drags on the object do nothing.
       } else if (event.ctrl) {
-        // The hidden Select-tool gesture shares the rotate implementation.
-        if (event.view !== '3d') rotateBox();
+        // Ctrl+drag copies and moves (T5.17, D1): the copy command goes out
+        // with the drag's merge key, so copy and move merge into one undo
+        // step, and the copies become the selection the drag operates on.
+        // Brushes copy today; entities and groups arrive with T5.37 — a
+        // selection without brushes falls back to a plain move. The retired
+        // Ctrl+drag rotate lives on in the Rotate tool (R).
+        const copies: { source: Id; id: Id }[] = [];
+        if (event.view !== '3d') {
+          for (const id of this.selected) {
+            if (this.doc.nodes.get(id)?.kind === 'brush')
+              copies.push({ source: id, id: createId() });
+          }
+        }
+        if (copies.length > 0) {
+          this.mode = {
+            kind: 'move',
+            last: event.point,
+            start: event.point,
+            view: event.view,
+            key,
+          };
+          this.selected = new Set(copies.map((copy) => copy.id));
+          selectionChanged = true;
+          const copyCommand: Command = {
+            label: 'Copy and move',
+            mergeKey: key,
+            run(doc) {
+              let patch: Patch | null = null;
+              let working = doc;
+              for (const copy of copies) {
+                const source = working.nodes.get(copy.source);
+                if (source?.kind !== 'brush') continue;
+                const brush: BrushNode = {
+                  ...source,
+                  id: copy.id,
+                  faces: source.faces.map((face) => ({
+                    ...face,
+                    points: face.points.map((point) => [...point] as Vec3) as Face['points'],
+                  })),
+                };
+                const effective = addNodePatch(
+                  working,
+                  working.parent.get(copy.source) ?? working.worldspawn,
+                  brush,
+                );
+                patch = patch ? mergePatches(patch, effective) : effective;
+                working = applyPatch(working, effective);
+              }
+              if (!patch) throw new Error('nothing copied');
+              return patch;
+            },
+          };
+          return {
+            commands: [copyCommand],
+            selection: this.selected,
+            editing: new Set(this.selected),
+          };
+        }
+        this.mode = { kind: 'move', last: event.point, start: event.point, view: event.view, key };
       } else {
         this.mode = { kind: 'move', last: event.point, start: event.point, view: event.view, key };
       }
@@ -1624,9 +1876,13 @@ export class SelectTool {
       }
       const delta: Vec3 = [0, 0, 0];
       let nonzero = false;
+      const policy = snapGrid(grid, event.alt ?? false, this.snapEnabled());
       for (const axis of axes) {
         if (constrained !== null && axis !== constrained) continue;
-        const amount = snap(event.point[axis]! - this.mode.last[axis]!, grid);
+        const amount =
+          policy > 0
+            ? snap(event.point[axis]! - this.mode.last[axis]!, policy)
+            : event.point[axis]! - this.mode.last[axis]!;
         delta[axis] = amount;
         nonzero ||= amount !== 0;
       }
@@ -1704,10 +1960,14 @@ export class SelectTool {
       const grid = this.gridSize();
       const anchor = this.mode.anchor;
       const target: Vec3 = [...this.mode.start] as Vec3;
+      // T5.13: the snapping policy — with snapping off the corner follows
+      // the raw pointer and only the degenerate-range guard stays.
+      const policy = snapGrid(grid, event.alt ?? false, this.snapEnabled());
+      const minimumStep = policy > 0 ? policy : 1;
       for (const axis of this.mode.axes) {
-        const snapped = snap(event.point[axis]!, grid);
+        const snapped = snapWith(event.point[axis]!, policy);
         const sign = this.mode.start[axis]! >= anchor[axis]! ? 1 : -1;
-        const minimum = anchor[axis]! + sign * grid;
+        const minimum = anchor[axis]! + sign * minimumStep;
         target[axis] = sign > 0 ? Math.max(snapped, minimum) : Math.min(snapped, minimum);
       }
       const factors: Vec3 = [1, 1, 1];
@@ -1910,12 +2170,20 @@ export class TextureTool {
     if (event.type !== 'down' || event.button !== 0) {
       return { commands: [] };
     }
-    if (event.view !== '3d') {
-      // Faces are picked in 3D only (spec: texture tool section).
-      return { commands: [] };
-    }
     this.doc = this.getDocument();
-    const hit = this.hitFace(event);
+    // T5.32: faces are picked in the 2D views too — the ray runs along the
+    // view's depth axis, and the same overlap cycling as in 3D applies.
+    let pickEvent = event;
+    if (event.view !== '3d') {
+      const axes = planeAxes(event.view);
+      const depthAxis = ([0, 1, 2] as const).find((axis) => !axes.includes(axis)) ?? 2;
+      const direction: Vec3 = [0, 0, 0];
+      direction[depthAxis] = 1;
+      const origin = [...event.point] as Vec3;
+      origin[depthAxis] = -65536;
+      pickEvent = { ...event, point: origin, direction };
+    }
+    const hit = this.hitFace(pickEvent);
     if (!hit) {
       if (!event.shift && !event.ctrl) {
         this.faces = [];

@@ -1,6 +1,14 @@
 import { createSignal, For, Show, untrack } from 'solid-js';
 import { COLOR_TOKENS, defaultColor } from '@app/colors';
 import {
+  bindingConflicts,
+  COMMANDS,
+  effectiveBindings,
+  formatChord,
+  parseChord,
+  chordOf,
+} from '@app/commands';
+import {
   arrangementOfSnapshot,
   deleteNamedLayout,
   moveLayoutPanel,
@@ -23,6 +31,22 @@ export interface SettingsDialogValues {
   readonly wheelStep: number;
   readonly hollowThickness: number;
   readonly rotationSnap: number;
+  readonly gridVisible: boolean;
+  readonly gridMajorEvery: number;
+  readonly compileArgsQbsp: string;
+  readonly compileArgsVis: string;
+  readonly compileArgsRad: string;
+  readonly detailTint: boolean;
+  readonly scopeAutoCentre: boolean;
+  readonly scopeHideOutside: boolean;
+  readonly snapSize: number;
+  readonly snapEnabled: boolean;
+  readonly showCoordinates: boolean;
+  readonly showBrushInfo: boolean;
+  readonly scopeRelativeCoords: boolean;
+  readonly invertMouse: boolean;
+  readonly orbitCrosshair: boolean;
+  readonly undoLevels: number;
   readonly showEntities: boolean;
   readonly flySpeed: number;
   readonly animatedTextures: boolean;
@@ -57,6 +81,8 @@ export interface SettingsDialogProps {
   readonly activeLayoutId: string | null;
   readonly currentLayoutSnapshot: () => WorkspaceLayoutSnapshot;
   readonly defaultLayoutSnapshot: WorkspaceLayoutSnapshot;
+  /** Key-binding overrides per command id (T5.1). */
+  readonly keyOverrides: Record<string, string>;
   readonly onChange: (partial: Record<string, unknown>) => void;
   readonly onReset: () => void;
   readonly onResetColors: () => void;
@@ -78,7 +104,52 @@ function displayKey(key: string): string {
 }
 
 export function SettingsDialog(props: SettingsDialogProps) {
-  const [tab, setTab] = createSignal<'general' | 'layout' | 'colors'>('general');
+  const [tab, setTab] = createSignal<'general' | 'layout' | 'colors' | 'keys'>('general');
+  // The Keys tab state (T5.1): the command waiting for a keypress, or null.
+  const [capturing, setCapturing] = createSignal<string | null>(null);
+  const bindings = () => effectiveBindings(props.keyOverrides);
+  const conflicts = () => bindingConflicts(props.keyOverrides);
+  const captureKey = (event: KeyboardEvent) => {
+    const id = capturing();
+    if (!id) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setCapturing(null);
+      return;
+    }
+    // Modifier-only presses are not bindings yet.
+    if (
+      event.key === 'Control' ||
+      event.key === 'Shift' ||
+      event.key === 'Alt' ||
+      event.key === 'Meta'
+    ) {
+      return;
+    }
+    const chord = chordOf({
+      key: event.key,
+      ctrl: event.ctrlKey || event.metaKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+    });
+    if (!chord || !parseChord(chord)) {
+      return;
+    }
+    props.onChange({ keyOverrides: { ...props.keyOverrides, [id]: chord } });
+    setCapturing(null);
+  };
+  const resetBinding = (id: string) => {
+    const next = { ...props.keyOverrides };
+    delete next[id];
+    props.onChange({ keyOverrides: next });
+  };
+  const unbind = (id: string) => {
+    props.onChange({ keyOverrides: { ...props.keyOverrides, [id]: '' } });
+  };
+  const commandCategories = ['file', 'edit', 'view', 'tool', 'texture', 'compile'] as const;
   const [selectedLayout, setSelectedLayout] = createSignal(
     untrack(() => props.activeLayoutId) ?? '',
   );
@@ -88,6 +159,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     { id: 'general' as const, label: 'General' },
     { id: 'layout' as const, label: 'Layout' },
     { id: 'colors' as const, label: 'Colors' },
+    { id: 'keys' as const, label: 'Keys' },
   ];
   const moveTab = (event: KeyboardEvent) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
@@ -269,6 +341,68 @@ export function SettingsDialog(props: SettingsDialogProps) {
               Reset colours
             </button>
           </footer>
+        </div>
+      </Show>
+      <Show when={tab() === 'keys'}>
+        <div class={styles.keys} onKeyDown={captureKey} data-testid="settings-keys">
+          <p class={styles.hint}>
+            Click a binding and press the new key combination. Ctrl covers Cmd on macOS. Conflicting
+            combinations are marked.
+          </p>
+          <Show when={conflicts().length > 0}>
+            <p class={styles.conflict} data-testid="key-conflicts" role="alert">
+              Conflicting bindings: {conflicts().join('; ')}
+            </p>
+          </Show>
+          <For each={commandCategories}>
+            {(category) => (
+              <section>
+                <h3 class={styles.keysHeading}>{category}</h3>
+                <For each={COMMANDS.filter((command) => command.category === category)}>
+                  {(command) => {
+                    const bound = () => bindings().get(command.id) ?? '';
+                    const overridden = () => command.id in props.keyOverrides;
+                    return (
+                      <div class={styles.keyRow}>
+                        <span class={styles.keyTitle}>{command.title}</span>
+                        <button
+                          type="button"
+                          class={styles.keyBinding}
+                          data-testid={`keybind-${command.id}`}
+                          title="Click to rebind; Backspace while capturing unbinds"
+                          onClick={() => setCapturing(command.id)}
+                        >
+                          {capturing() === command.id
+                            ? 'Press keys…'
+                            : bound()
+                              ? formatChord(bound())
+                              : '—'}
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.keyAction}
+                          data-testid={`keyunbind-${command.id}`}
+                          disabled={!bound()}
+                          onClick={() => unbind(command.id)}
+                        >
+                          Unbind
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.keyAction}
+                          data-testid={`keyreset-${command.id}`}
+                          disabled={!overridden()}
+                          onClick={() => resetBinding(command.id)}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    );
+                  }}
+                </For>
+              </section>
+            )}
+          </For>
         </div>
       </Show>
       <Show when={tab() === 'layout'}>
@@ -561,6 +695,174 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 onChange={(event) => {
                   const value = Number(event.currentTarget.value);
                   if (value >= 0 && value <= 180) props.onChange({ rotationSnap: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Grid lines</span>
+              <input
+                type="checkbox"
+                data-testid="settings-grid-visible"
+                checked={props.values.gridVisible}
+                onChange={(event) => props.onChange({ gridVisible: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Thick line every</span>
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={props.values.gridMajorEvery}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (Number.isInteger(value) && value >= 1 && value <= 64)
+                    props.onChange({ gridMajorEvery: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Extra qbsp3 args</span>
+              <input
+                type="text"
+                data-testid="settings-compile-args-qbsp"
+                value={props.values.compileArgsQbsp}
+                onChange={(event) => props.onChange({ compileArgsQbsp: event.currentTarget.value })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Extra qvis3 args</span>
+              <input
+                type="text"
+                data-testid="settings-compile-args-vis"
+                value={props.values.compileArgsVis}
+                onChange={(event) => props.onChange({ compileArgsVis: event.currentTarget.value })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Extra qrad3 args</span>
+              <input
+                type="text"
+                data-testid="settings-compile-args-rad"
+                value={props.values.compileArgsRad}
+                onChange={(event) => props.onChange({ compileArgsRad: event.currentTarget.value })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Tint detail brushes</span>
+              <input
+                type="checkbox"
+                checked={props.values.detailTint}
+                onChange={(event) => props.onChange({ detailTint: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Centre on scope entry</span>
+              <input
+                type="checkbox"
+                checked={props.values.scopeAutoCentre}
+                onChange={(event) =>
+                  props.onChange({ scopeAutoCentre: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Hide outside the scope</span>
+              <input
+                type="checkbox"
+                checked={props.values.scopeHideOutside}
+                onChange={(event) =>
+                  props.onChange({ scopeHideOutside: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Snap size (0 = grid)</span>
+              <input
+                type="number"
+                min="0"
+                max="256"
+                step="1"
+                data-testid="settings-snap-size"
+                value={props.values.snapSize}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (Number.isInteger(value) && value >= 0 && value <= 256)
+                    props.onChange({ snapSize: value });
+                }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Grid snapping</span>
+              <input
+                type="checkbox"
+                data-testid="settings-snap-enabled"
+                checked={props.values.snapEnabled}
+                onChange={(event) => props.onChange({ snapEnabled: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>View coordinates</span>
+              <input
+                type="checkbox"
+                checked={props.values.showCoordinates}
+                onChange={(event) =>
+                  props.onChange({ showCoordinates: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Brush info in titles</span>
+              <input
+                type="checkbox"
+                checked={props.values.showBrushInfo}
+                onChange={(event) => props.onChange({ showBrushInfo: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Scope-relative coordinates</span>
+              <input
+                type="checkbox"
+                checked={props.values.scopeRelativeCoords}
+                onChange={(event) =>
+                  props.onChange({ scopeRelativeCoords: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Invert mouse Y</span>
+              <input
+                type="checkbox"
+                data-testid="settings-invert-mouse"
+                checked={props.values.invertMouse}
+                onChange={(event) => props.onChange({ invertMouse: event.currentTarget.checked })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Orbit crosshair</span>
+              <input
+                type="checkbox"
+                data-testid="settings-orbit-crosshair"
+                checked={props.values.orbitCrosshair}
+                onChange={(event) =>
+                  props.onChange({ orbitCrosshair: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Undo levels (0 = unlimited)</span>
+              <input
+                type="number"
+                min="0"
+                max="10000"
+                step="1"
+                data-testid="settings-undo-levels"
+                value={props.values.undoLevels}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  if (Number.isInteger(value) && value >= 0 && value <= 10000)
+                    props.onChange({ undoLevels: value });
                 }}
               />
             </label>

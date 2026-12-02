@@ -6,6 +6,7 @@ import {
   removeNodePatch,
 } from '@core/doc/index';
 import { parseMap, writeMap } from '@core/formats/index';
+import { analyzeBrush } from '@core/geom/index';
 import type { BrushNode, Face, Id, MapDocument, Patch, Vec3 } from '@core/types/index';
 import { createId } from '@core/doc/index';
 
@@ -85,4 +86,26 @@ export function mapTextToPastePatch(
     ids.push(brush.id);
   }
   return { patch, ids };
+}
+
+/** The bounds centre of a .map snippet's brushes (T5.16), or null when empty. */
+export function snippetCentre(text: string): Vec3 | null {
+  const parsed = parseMap(text);
+  let min: Vec3 | null = null;
+  let max: Vec3 | null = null;
+  for (const brush of brushesIn(parsed)) {
+    const aabb = analyzeBrush(brush).aabb;
+    if (!aabb) continue;
+    if (!min) {
+      min = [...aabb.min] as Vec3;
+      max = [...aabb.max] as Vec3;
+    } else {
+      for (let axis = 0; axis < 3; axis++) {
+        min[axis] = Math.min(min[axis]!, aabb.min[axis]!);
+        max![axis] = Math.max(max![axis]!, aabb.max[axis]!);
+      }
+    }
+  }
+  if (!min || !max) return null;
+  return [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
 }

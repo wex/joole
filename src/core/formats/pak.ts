@@ -70,3 +70,47 @@ export async function readPakDirectory(source: ByteSource): Promise<PakEntry[]> 
 export async function readPakFile(source: ByteSource, entry: PakEntry): Promise<Uint8Array> {
   return source.read(entry.offset, entry.length);
 }
+
+/**
+ * Writes a `.pak` archive (T5.36): the PACK header, the file bytes back to
+ * back, and the 64-byte directory entries at the end. No compression — the
+ * format has none. Names are lowercase game paths with forward slashes.
+ */
+export function writePak(files: readonly { name: string; bytes: Uint8Array }[]): Uint8Array {
+  // Pak entry names are ASCII game paths; encode by hand because the core
+  // layer cannot use TextEncoder.
+  const encode = (text: string): Uint8Array => {
+    const out = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0x7f;
+    return out;
+  };
+  let dataSize = 12;
+  const entries: { name: string; pos: number; len: number }[] = [];
+  for (const file of files) {
+    const normalized = file.name.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+    const nameBytes = encode(normalized);
+    if (nameBytes.length > 55) throw new Error(`pak entry name too long: ${normalized}`);
+    entries.push({ name: normalized, pos: dataSize, len: file.bytes.length });
+    dataSize += file.bytes.length;
+  }
+  const dirOffset = dataSize;
+  const dirLength = entries.length * 64;
+  const out = new ArrayBuffer(dataSize + dirLength);
+  const bytes = new Uint8Array(out);
+  const view = new DataView(out);
+  bytes.set([0x50, 0x41, 0x43, 0x4b], 0); // "PACK"
+  view.setInt32(4, dirOffset, true);
+  view.setInt32(8, dirLength, true);
+  let at = 12;
+  for (let i = 0; i < files.length; i++) {
+    bytes.set(files[i]!.bytes, at);
+    at += files[i]!.bytes.length;
+  }
+  entries.forEach((entry, i) => {
+    const base = dirOffset + i * 64;
+    bytes.set(encode(entry.name), base);
+    view.setInt32(base + 56, entry.pos, true);
+    view.setInt32(base + 60, entry.len, true);
+  });
+  return bytes;
+}

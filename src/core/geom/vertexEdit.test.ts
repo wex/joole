@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import { analyzeBrush, extractWireframe, validateBrush } from './brush';
-import { moveVertices } from './vertexEdit';
+import { moveVertices, removeVertex } from './vertexEdit';
 import { makeBox } from './__tests__/helpers';
 import type { Vec3 } from '@core/types/index';
 
@@ -108,6 +108,72 @@ describe('moveVertices', () => {
         }
       }),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe('removeVertex (T5.49)', () => {
+  function truncated(): ReturnType<typeof makeBox> {
+    // A cube whose [0,0,0] corner has been cut by moving it inwards: the cut
+    // introduces a small triangle whose vertices are removal candidates.
+    const box = makeBox([0, 0, 0], [64, 64, 64]);
+    const moved = moveVertices(box, [[0, 0, 0]], [8, 8, 8]);
+    if (!moved.ok) throw new Error('setup move failed');
+    return moved.value;
+  }
+
+  it('un-bevels a truncated corner by dropping the small face planes', () => {
+    const brush = truncated();
+    const before = analyzeBrush(brush).volume;
+    // The moved corner position: on the diagonal inside the original cube.
+    const result = removeVertex(brush, [8, 8, 8]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(validateBrush(analyzeBrush(result.value)).valid).toBe(true);
+    expect(result.value.faces.length).toBeLessThan(brush.faces.length);
+    expect(analyzeBrush(result.value).volume).toBeGreaterThan(before);
+  });
+
+  it('reports a degenerate edit when no plane would drop', () => {
+    const box = makeBox([0, 0, 0], [64, 64, 64]);
+    const result = removeVertex(box, [0, 0, 0]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toBe('degenerate-edit');
+  });
+
+  it('rejects a position that is not a vertex', () => {
+    const box = makeBox([0, 0, 0], [64, 64, 64]);
+    const result = removeVertex(box, [10, 10, 10]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toBe('invalid-target');
+  });
+});
+
+describe('removeVertex properties (T5.49)', () => {
+  it('removal on any valid box truncation either rejects or yields a valid convex brush', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: 20 }),
+        fc.integer({ min: 2, max: 20 }),
+        fc.integer({ min: 2, max: 20 }),
+        (dx, dy, dz) => {
+          const box = makeBox([0, 0, 0], [64, 64, 64]);
+          const moved = moveVertices(box, [[0, 0, 0]], [dx, dy, dz]);
+          if (!moved.ok) return true;
+          const wire = extractWireframe(analyzeBrush(moved.value).polygons).vertices;
+          const inner = wire.find((v) => v[0] > 0 && v[1] > 0 && v[2] > 0);
+          if (!inner) return true;
+          const removed = removeVertex(moved.value, inner);
+          if (!removed.ok) return true;
+          const analysis = analyzeBrush(removed.value);
+          expect(validateBrush(analysis).valid).toBe(true);
+          expect(analysis.volume).toBeGreaterThan(0);
+          return true;
+        },
+      ),
+      { numRuns: 30 },
     );
   });
 });

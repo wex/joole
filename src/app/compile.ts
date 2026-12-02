@@ -8,6 +8,17 @@ export type CompileLightingMode = 'off' | 'normal' | 'final';
 export interface CompileOptions {
   readonly vis: CompileVisMode;
   readonly lighting: CompileLightingMode;
+  /** T5.43: extra arguments appended per tool, split on whitespace. */
+  readonly extraArgs?: {
+    readonly qbsp3?: string;
+    readonly qvis3?: string;
+    readonly qrad3?: string;
+  };
+}
+
+/** Splits an extra-arguments field on whitespace, dropping empties. */
+function extra(text: string | undefined): string[] {
+  return (text ?? '').split(/\s+/).filter((part) => part.length > 0);
 }
 
 export interface CompileStepIO {
@@ -88,7 +99,7 @@ export async function runCompilePipeline(
   onStage?.('qbsp3');
   const qbsp = await run({
     tool: 'qbsp3',
-    args: [mapPath],
+    args: [...extra(options.extraArgs?.qbsp3), mapPath],
     files: [{ path: mapPath, data: new TextEncoder().encode(mapText) }, ...walFiles],
     outputs: [bspPath, prtPath, ptsPath],
   });
@@ -109,7 +120,11 @@ export async function runCompilePipeline(
   if (options.vis !== 'off') {
     // qvis3: reads the bsp and prt, rewrites the bsp in place.
     onStage?.('qvis3');
-    const visArgs = options.vis === 'fast' ? ['-fast', bspPath] : [bspPath];
+    const visArgs = [
+      ...(options.vis === 'fast' ? ['-fast'] : []),
+      ...extra(options.extraArgs?.qvis3),
+      bspPath,
+    ];
     const vis = await run({
       tool: 'qvis3',
       args: visArgs,
@@ -134,7 +149,11 @@ export async function runCompilePipeline(
   if (colormap) {
     radFiles.push({ path: `${Q2PREFIX}/pics/colormap.pcx`, data: colormap });
   }
-  const radArgs = options.lighting === 'final' ? ['-extra', bspPath] : [bspPath];
+  const radArgs = [
+    ...(options.lighting === 'final' ? ['-extra'] : []),
+    ...extra(options.extraArgs?.qrad3),
+    bspPath,
+  ];
   onStage?.('qrad3');
   const rad = await run({
     tool: 'qrad3',

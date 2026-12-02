@@ -1,3 +1,4 @@
+import { mergeBrushesConvex } from '@core/geom/merge';
 import { applyPatch, createId, mergePatches } from '@core/doc/index';
 import {
   analyzeBrush,
@@ -45,13 +46,16 @@ function emptyPatch(): Patch {
 export function subtractSelectionPatch(
   doc: Readonly<MapDocument>,
   selection: ReadonlySet<Id>,
+  /** T5.19: inside a scope only its brushes are targets; unset means the whole map. */
+  targetFilter?: (id: Id) => boolean,
 ): CsgSubtractResult | null {
   const cutters = [...selection]
     .map((id) => doc.nodes.get(id))
     .filter((node): node is BrushNode => node?.kind === 'brush');
   if (cutters.length === 0) return null;
   const targets = [...doc.nodes.values()].filter(
-    (node): node is BrushNode => node.kind === 'brush' && !selection.has(node.id),
+    (node): node is BrushNode =>
+      node.kind === 'brush' && !selection.has(node.id) && (targetFilter?.(node.id) ?? true),
   );
 
   let patch: Patch | null = null;
@@ -127,6 +131,45 @@ export function intersectSelectionPatch(
 
   const keepId = brushes[0]!.id;
   const replacement: BrushNode = { ...intersection.value, id: keepId };
+  const effective = emptyPatch();
+  record(effective, keepId, brushes[0]!, replacement);
+  effective.parentBefore.set(keepId, parentId);
+  effective.parentAfter.set(keepId, parentId);
+  for (const brush of brushes.slice(1)) {
+    record(effective, brush.id, brush, null);
+    effective.parentBefore.set(brush.id, parentId);
+    effective.parentAfter.set(brush.id, null);
+  }
+  const removed = new Set(brushes.slice(1).map((brush) => brush.id));
+  record(effective, parentId, parent, {
+    ...parent,
+    children: parent.children.filter((child) => !removed.has(child)),
+  });
+  return { patch: effective, ids: [keepId], targets: brushes.length, fragments: [] };
+}
+
+/**
+ * Merges the selected brushes into one when their union is convex (T5.48).
+ * Same-parent brushes only, mirroring intersect; the first selected brush
+ * keeps its id so group membership and entity links survive.
+ */
+export function mergeSelectionPatch(
+  doc: Readonly<MapDocument>,
+  selection: ReadonlySet<Id>,
+): CsgSubtractResult | null {
+  const brushes = [...selection]
+    .map((id) => doc.nodes.get(id))
+    .filter((node): node is BrushNode => node?.kind === 'brush');
+  if (brushes.length < 2) return null;
+  const parentId = doc.parent.get(brushes[0]!.id);
+  if (!parentId || brushes.some((brush) => doc.parent.get(brush.id) !== parentId)) return null;
+  const parent = doc.nodes.get(parentId);
+  if (!parent || parent.kind === 'brush') return null;
+  const merged = mergeBrushesConvex(brushes);
+  if (!merged.ok) return null;
+
+  const keepId = brushes[0]!.id;
+  const replacement: BrushNode = { ...merged.value, id: keepId };
   const effective = emptyPatch();
   record(effective, keepId, brushes[0]!, replacement);
   effective.parentBefore.set(keepId, parentId);

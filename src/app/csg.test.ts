@@ -83,6 +83,32 @@ describe('intersectSelectionPatch', () => {
   });
 });
 
+describe('mergeSelectionPatch (T5.48)', () => {
+  it('replaces selected brushes with their convex merge as one undoable patch', async () => {
+    const { mergeSelectionPatch } = await import('./csg');
+    const a = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'a' };
+    const b = { ...makeBox([64, 0, 0], [128, 64, 64]), id: 'b' };
+    const doc = documentWith([a, b]);
+    const result = mergeSelectionPatch(doc, new Set(['a', 'b']))!;
+    expect(result).not.toBeNull();
+    const edited = applyPatch(doc, result.patch);
+    expect(edited.nodes.has('b')).toBe(false);
+    const merged = edited.nodes.get('a') as BrushNode;
+    expect(analyzeBrush(merged).volume).toBeCloseTo(128 * 64 * 64, 3);
+    const undone = applyPatch(edited, invertPatch(result.patch));
+    expect(undone.nodes.get('a')).toEqual(a);
+    expect(undone.nodes.get('b')).toEqual(b);
+  });
+
+  it('returns null for a non-convex union so the editor can report why', async () => {
+    const { mergeSelectionPatch } = await import('./csg');
+    const a = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'a' };
+    const b = { ...makeBox([64, 64, 0], [128, 128, 64]), id: 'b' };
+    const doc = documentWith([a, b]);
+    expect(mergeSelectionPatch(doc, new Set(['a', 'b']))).toBeNull();
+  });
+});
+
 describe('hollowSelectionPatch', () => {
   it('replaces one selected brush with shell fragments and undo restores it', async () => {
     const { hollowSelectionPatch } = await import('./csg');
@@ -127,5 +153,25 @@ describe('clipSelectionPatch', () => {
       0,
     );
     expect(volume).toBeCloseTo(64 ** 3, 4);
+  });
+});
+
+describe('CSG Subtract scoping (T5.19)', () => {
+  it('a target filter leaves out-of-scope brushes alone', () => {
+    let doc = createEmptyDocument();
+    const cutter = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'cutter' };
+    // fully contained in the cutter — subtracting removes it outright
+    const inside = { ...makeBox([8, 8, 8], [56, 56, 56]), id: 'inside' };
+    // overlaps the cutter but the filter leaves it out — it must survive
+    const outside = { ...makeBox([32, 32, 32], [96, 96, 96]), id: 'outside' };
+    for (const b of [cutter, inside, outside]) {
+      doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, b));
+    }
+    const result = subtractSelectionPatch(doc, new Set(['cutter']), (id) => id === 'inside');
+    expect(result).not.toBeNull();
+    expect(result!.targets).toBe(1);
+    const working = applyPatch(doc, result!.patch);
+    expect(working.nodes.has('inside')).toBe(false);
+    expect(working.nodes.get('outside')).toBe(outside);
   });
 });

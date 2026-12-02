@@ -188,3 +188,52 @@ test('the dragged dot stays on the vertex during the drag and after undo (T15.3)
   await expect.poll(async () => near(0, 0)(await dots())).toBe(true);
   expect(near(16, 16)(await dots())).toBe(false);
 });
+
+test('ctrl+click removes a truncated vertex and undo restores it (T5.49)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+  await page.getByRole('button', { name: 'Brush (B)' }).click();
+  const a = await worldScreen(page, [0, 0, 0]);
+  const b = await worldScreen(page, [64, 64, 0]);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+  expect(await faceCount(page)).toBe(6);
+
+  // Truncate the near corner so removal has a plane to drop.
+  await page.keyboard.press('v');
+  const corner = await worldScreen(page, [0, 0, 0]);
+  const inward = await worldScreen(page, [16, 16, 0]);
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(inward.x, inward.y);
+  await page.mouse.up();
+  const truncatedFaces = await faceCount(page);
+  expect(truncatedFaces).toBeGreaterThan(6);
+
+  // The exact derived vertices come from the editor's own handle dots: the
+  // truncation vertex sits inside the original cube outline.
+  const inner = await page.evaluate(() => {
+    const handles = (
+      window as unknown as { joole: { handles(): { point: number[] }[] } }
+    ).joole.handles();
+    return handles.find(
+      (h) => h.point[0]! > 2 && h.point[0]! < 32 && h.point[1]! > 2 && h.point[1]! < 32,
+    );
+  });
+  expect(inner).toBeDefined();
+  const target = await worldScreen(page, [inner!.point[0]!, inner!.point[1]!, inner!.point[2]!]);
+  await page.keyboard.down('Control');
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+
+  // The small truncation face is dropped: the neighbours extend into the
+  // corner and the face count falls back to the cube's six.
+  expect(await faceCount(page)).toBeLessThan(truncatedFaces);
+
+  await page.keyboard.press('Control+z');
+  expect(await faceCount(page)).toBe(truncatedFaces);
+});

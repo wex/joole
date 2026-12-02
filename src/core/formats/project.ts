@@ -12,7 +12,7 @@ export interface JooleProject {
   readonly editor?: Record<string, unknown>;
 }
 
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 
 /** Serialises the document without rounding: JSON numbers carry float64 exactly enough for a round trip. */
 export function writeProject(
@@ -31,8 +31,12 @@ export function writeProject(
 
 type Migration = (value: Record<string, unknown>) => Record<string, unknown>;
 const migrations = new Map<number, Migration>();
+// Version 2 (T5.5) adds optional name/hidden/locked editor metadata on
+// brush and entity nodes. The fields are absent in v1 documents, so the
+// migration is the version number alone.
+migrations.set(1, (value) => ({ ...value, version: 2 }));
 
-/** Applies the version-upgrade chain. Version 1 is current, so the chain is initially empty but versioned. */
+/** Applies the version-upgrade chain. */
 export function migrateProject(value: Record<string, unknown>): Record<string, unknown> {
   if (value.format !== 'joole-project') throw new Error('not a Joole project');
   let version = value.version;

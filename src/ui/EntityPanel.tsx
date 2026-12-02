@@ -156,6 +156,15 @@ export function EntityPanel(props: EntityPanelProps) {
               </For>
             </select>
           </label>
+          <button
+            type="button"
+            class={styles.jumpButton}
+            title="Select the entity this target points at (Ctrl+J)"
+            data-testid="entity-jump-target"
+            onClick={() => props.app.jumpToTarget()}
+          >
+            → target
+          </button>
           <label class={styles.row}>
             <span class={styles.rowLabel}>Class</span>
             <select

@@ -22,6 +22,7 @@ uniform vec4 uInvalidColor;
 uniform vec4 uHandleColor;
 uniform vec4 uFaceColor;
 uniform vec4 uLeakColor;
+uniform vec4 uPortalColor;
 
 out vec4 vColor;
 
@@ -40,17 +41,23 @@ void main() {
   bool invalid = (state & 4u) != 0u;
   bool dimmed = (state & 8u) != 0u;
   bool leak = (state & 16u) != 0u;
+  bool portal = (state & 256u) != 0u;
   bool handle = (state & 64u) != 0u;
   vec4 a = uViewProjection * vec4(aA, 1.0);
   vec4 b = uViewProjection * vec4(aB, 1.0);
   vec4 classColor = vec4(vec3(texel.gba) / 255.0, 1.0);
-  bool hasClassColor = entity && (texel.g + texel.b + texel.a) > 0u;
-  vColor = face ? uFaceColor : handle ? uHandleColor : invalid ? uInvalidColor : selected ? uSelectColor : entity ? (hasClassColor ? classColor : uEntityColor) : uBrushColor;
+  // T5.35: brush colour bytes carry the detail tint, entity bytes the
+  // definition colour — either way a nonzero colour wins over the default.
+  bool hasClassColor = (texel.g + texel.b + texel.a) > 0u;
+  vColor = face ? uFaceColor : handle ? uHandleColor : invalid ? uInvalidColor : selected ? uSelectColor : entity ? (hasClassColor ? classColor : uEntityColor) : (hasClassColor ? classColor : uBrushColor);
   if (dimmed) {
     vColor = vec4(vColor.rgb * 0.35, vColor.a);
   }
   if (leak) {
     vColor = uLeakColor;
+  }
+  if (portal) {
+    vColor = uPortalColor;
   }
   // Freed instances are zeroed, so a == b; they and filtered lines collapse.
   if (aA == aB || selected != (uPass == 1) || (uEntitiesOnly && !entity) ||

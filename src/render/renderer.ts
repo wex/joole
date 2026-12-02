@@ -101,6 +101,7 @@ const LINE_UNIFORMS = [
   'uSelectColor',
   'uInvalidColor',
   'uLeakColor',
+  'uPortalColor',
   'uHandleColor',
   'uFaceColor',
 ] as const;
@@ -176,6 +177,8 @@ export class Renderer {
   private toolFaces: ToolFaceMode = 'dim';
   private maximized: ViewId | null = null;
   private gridSize = 8;
+  private gridVisible = true;
+  private gridMajorEvery = 8;
   private frameRequest: number | null = null;
   private frames = 0;
   private idleWaiters: (() => void)[] = [];
@@ -318,6 +321,11 @@ export class Renderer {
     this.cache.setLeakPath(segments);
   }
 
+  /** The compile portals overlay (T5.46): empty hides it. */
+  setPortalLines(segments: readonly (readonly [Vec3, Vec3])[]): void {
+    this.cache.setPortalLines(segments);
+  }
+
   /** Rebuilds one node's geometry, e.g. when its model finished loading. */
   refreshNode(id: string): void {
     if (!this.doc) return;
@@ -325,6 +333,30 @@ export class Renderer {
   }
 
   /** Dims everything outside the entered scope (null clears the scope). */
+  /** T5.35: optional tint for all-detail brushes in the 2D views. */
+  setDetailTint(enabled: boolean): void {
+    if (!this.doc) return;
+    this.cache.setDetailTint(this.doc, enabled);
+    this.invalidate();
+  }
+
+  /** T5.26: display-filter predicates; null clears a category. */
+  setDisplayFilter(
+    face: ((tex: { flags: number; contents: number }) => boolean) | null,
+    node: ((node: MapNode) => boolean) | null,
+  ): void {
+    if (!this.doc) return;
+    this.cache.setDisplayFilter(this.doc, face, node);
+    this.invalidate();
+  }
+
+  /** T5.25: hide instead of dim everything outside the scope. */
+  setScopeHidden(value: boolean): void {
+    if (!this.doc) return;
+    this.cache.setScopeHidden(this.doc, value);
+    this.invalidate();
+  }
+
   setScope(scopeId: string | null): void {
     if (!this.doc) return;
     this.cache.setScope(this.doc, scopeId);
@@ -336,6 +368,13 @@ export class Renderer {
     invalid: readonly (readonly [Vec3, Vec3])[] = [],
   ): void {
     if (this.cache.setToolPreview(segments, invalid)) {
+      this.invalidate();
+    }
+  }
+
+  /** The orbit-pivot crosshair (T5.10), null hides it. */
+  setCrosshair(point: Vec3 | null): void {
+    if (this.cache.setCrosshair(point)) {
       this.invalidate();
     }
   }
@@ -420,6 +459,14 @@ export class Renderer {
   }
 
   /** The grid size of the 2D views in units: a power of two from 1 to 256. */
+  /** Grid display options (T5.15): lines on/off and a thick line every N lines. */
+  setGridOptions(visible: boolean, majorEvery: number): void {
+    if (this.gridVisible === visible && this.gridMajorEvery === majorEvery) return;
+    this.gridVisible = visible;
+    this.gridMajorEvery = Math.max(1, majorEvery);
+    this.invalidate();
+  }
+
   setGridSize(size: number): void {
     this.gridSize = size;
     this.invalidate();
@@ -551,7 +598,7 @@ export class Renderer {
       const camera = this.cameras.get(view)!;
       const vp = viewProjection(camera, w, h);
       if (camera.kind === 'ortho') {
-        this.drawGrid(camera, x, y, w, h);
+        if (this.gridVisible) this.drawGrid(camera, x, y, w, h);
         this.drawLines(vp, w, h, false);
         this.drawFaceLines(vp, w, h);
         this.drawHandles(vp, w, h);
@@ -579,7 +626,7 @@ export class Renderer {
     );
     gl.uniform1f(u.uUnitsPerPixel, unitsPerPixel);
     gl.uniform1f(u.uGridSize, grid);
-    gl.uniform1f(u.uMajorA, grid * 8);
+    gl.uniform1f(u.uMajorA, grid * this.gridMajorEvery);
     gl.uniform1f(u.uMajorB, grid < 64 ? 64 : grid * 8);
     gl.uniform4fv(u.uBackground, this.colors['vp-bg']);
     gl.uniform4fv(u.uMinorColor, this.colors['vp-grid-minor']);
@@ -636,6 +683,7 @@ export class Renderer {
     gl.uniform4fv(u.uInvalidColor, this.colors['vp-invalid']);
     gl.uniform4fv(u.uHandleColor, this.colors['vp-handle']);
     gl.uniform4fv(u.uLeakColor, this.colors['vp-leak']);
+    gl.uniform4fv(u.uPortalColor, this.colors['vp-portal']);
     gl.uniform4fv(u.uFaceColor, this.colors['vp-face']);
     gl.bindVertexArray(lines.vao);
     for (const pass of passes) {
@@ -747,7 +795,21 @@ export class Renderer {
     const gl = this.gl;
     const u = this.face.uniforms;
     const opacity = FACE_OPACITY[batch.cls];
-    if (batch.cls === 'sky' || batch.cls === 'tool') {
+    const skyTexture =
+      batch.cls === 'sky' && this.mode3d === 'textured'
+        ? this.textures.get(this.resolveAnimated(batch.texture))
+        : null;
+    if (batch.cls === 'sky' && skyTexture?.loaded) {
+      // T5.42: sky faces show their texture in the textured view — the world
+      // sky preview — instead of the flat sky colour.
+      const texture = skyTexture;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+      gl.uniform2f(u.uTextureSize, texture.width, texture.height);
+      gl.uniform1i(u.uTextured, 1);
+      gl.uniform1i(u.uShaded, 1);
+      gl.uniform4f(u.uColor, 1, 1, 1, opacity);
+    } else if (batch.cls === 'sky' || batch.cls === 'tool') {
       const color = this.colors[batch.cls === 'sky' ? 'vp-sky' : 'vp-toolface'];
       gl.uniform1i(u.uTextured, 0);
       gl.uniform1i(u.uShaded, batch.cls === 'tool' ? 1 : 0);

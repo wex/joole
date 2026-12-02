@@ -208,3 +208,14 @@
   color: var(--text-dim, #888);
   align-self: flex-start;
 }
+
+.stepperButton {
+  background: none;
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 5px;
+  line-height: 1.2;
+}

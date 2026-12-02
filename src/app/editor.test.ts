@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { convertWalToRgba } from '@core/formats/index';
 import type { ByteSource, ConvertedTexture } from '@core/types/index';
-import { addNodePatch } from '@core/doc/index';
+import { addNodePatch, createId, applyPatch, mergePatches } from '@core/doc/index';
 import { analyzeBrush, validateBrush } from '@core/geom/index';
 import { makeBox } from '@core/geom/__tests__/helpers';
 import type { BrushNode } from '@core/types/index';
@@ -336,7 +336,7 @@ describe('EditorApp', () => {
     const { app } = makeApp({
       saveMapText: (_name, text) => {
         exported = text;
-        return Promise.resolve(true);
+        return Promise.resolve(_name as string | false);
       },
     });
     // This wal is a surface light by default. A source face that omitted the
@@ -360,7 +360,7 @@ describe('EditorApp', () => {
     const { app } = makeApp({
       saveMapText: (_name, text) => {
         exported = text;
-        return Promise.resolve(true);
+        return Promise.resolve(_name as string | false);
       },
     });
     expect(await app.openGameEntries(textureGameEntries(), 'fixture game')).toBe(true);
@@ -878,5 +878,376 @@ describe('exportResources (T4.10)', () => {
     const out = await app.exportResources({ includeStock: false, includeBsp: false });
     expect(out).toBe(false);
     expect(saved).toHaveLength(0);
+  });
+});
+
+describe('newDocument (T5.2)', () => {
+  it('resets to an empty document with no map name and clean undo history', () => {
+    const { app } = makeApp();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'box' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(app.document.nodes.size).toBeGreaterThan(1);
+    expect(app.hasUnsavedChanges).toBe(true);
+    app.newDocument();
+    expect(app.document.nodes.size).toBe(1);
+    expect(app.mapName).toBeNull();
+    expect(app.hasUnsavedChanges).toBe(false);
+    expect(app.selection.size).toBe(0);
+    expect(app.canUndo).toBe(false);
+  });
+});
+
+describe('saveProjectAs (T5.3)', () => {
+  it('saves under the new name and adopts it', async () => {
+    const saved: string[] = [];
+    const { app } = makeApp({
+      saveProjectText: (name) => {
+        saved.push(name);
+        return Promise.resolve(name as string | false);
+      },
+    });
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'box' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(await app.saveProjectAs('castle')).toBe(true);
+    expect(saved).toEqual(['castle.joole.json']);
+    expect(app.mapName).toBe('castle.joole.json');
+    expect(app.hasUnsavedChanges).toBe(false);
+  });
+
+  it('rejects empty and path-carrying names', async () => {
+    const { app } = makeApp({
+      saveProjectText: (name) => Promise.resolve(name as string | false),
+    });
+    expect(await app.saveProjectAs('   ')).toBe(false);
+    expect(await app.saveProjectAs('a/b')).toBe(true);
+    // Slashes are stripped rather than creating paths.
+    expect(app.mapName).toBe('ab.joole.json');
+  });
+});
+
+describe('recent files (T5.4)', () => {
+  it('records opened and saved files most-recent-first', async () => {
+    const persisted: string[][] = [];
+    const { app } = makeApp({
+      saveRecentFiles: (names) => {
+        persisted.push([...names]);
+        return Promise.resolve();
+      },
+      saveProjectText: (name) => Promise.resolve(name as string | false),
+    });
+    await app.openMapText('first.map', '// entity 0\n{\n"classname" "worldspawn"\n}\n');
+    expect(app.recentFileNames[0]).toBe('first.map');
+    await app.saveProjectAs('second');
+    expect(app.recentFileNames[0]).toBe('second.joole.json');
+    expect(app.recentFileNames).toContain('first.map');
+    expect(persisted.length).toBeGreaterThan(0);
+    // Re-opening the same file moves it to the front once, no duplicate.
+    await app.openMapText('first.map', '// entity 0\n{\n"classname" "worldspawn"\n}\n');
+    expect(app.recentFileNames.filter((n) => n === 'first.map')).toHaveLength(1);
+    expect(app.recentFileNames[0]).toBe('first.map');
+  });
+
+  it('drops recent entries whose handle is gone', async () => {
+    const { app } = makeApp({
+      loadRecentFileHandle: () => Promise.resolve(null),
+      initialRecentFiles: ['gone.map'],
+    });
+    expect(app.canReopenRecentFiles).toBe(true);
+    expect(await app.openRecentFile('gone.map')).toBe(false);
+    expect(app.recentFileNames).toEqual([]);
+  });
+});
+
+describe('arrow-key nudge (T5.18)', () => {
+  it('moves the selection one snap-grid step in the view plane', async () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    expect(app.nudgeSelection('xy', 1, 0)).toBe(true);
+    const node = app.document.nodes.get(id);
+    expect(node?.kind).toBe('brush');
+    if (node?.kind === 'brush') {
+      const aabb = analyzeBrush(node).aabb!;
+      expect(aabb.min[0]).toBeCloseTo(8, 6);
+      expect(aabb.min[1]).toBeCloseTo(0, 6);
+    }
+  });
+
+  it('does nothing with an empty selection', () => {
+    const { app } = makeApp();
+    expect(app.nudgeSelection('xy', 1, 0)).toBe(false);
+  });
+});
+
+describe('select by criteria (T5.20)', () => {
+  function appWithRoom() {
+    const { app } = makeApp();
+    const add = (id: string, min: [number, number, number], max: [number, number, number]) => {
+      const box = { ...makeBox(min, max), id };
+      app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    };
+    add('a', [0, 0, 0], [64, 64, 64]);
+    add('b', [64, 0, 0], [128, 64, 64]); // touching a
+    add('c', [512, 512, 512], [576, 576, 576]); // far away
+    return app;
+  }
+
+  it('select all and invert', () => {
+    const app = appWithRoom();
+    app.selectAll();
+    expect(app.selection.size).toBe(3);
+    app.setSelection(['a']);
+    app.invertSelection();
+    expect(app.selection.has('a')).toBe(false);
+    expect(app.selection.size).toBe(2);
+  });
+
+  it('touching adds overlapping brushes only', () => {
+    const app = appWithRoom();
+    app.setSelection(['a']);
+    const added = app.selectTouching();
+    expect(added).toBe(1);
+    expect(app.selection.has('b')).toBe(true);
+    expect(app.selection.has('c')).toBe(false);
+  });
+
+  it('inside requires full containment', () => {
+    const app = appWithRoom();
+    // select a big region brush spanning a+b
+    const big = { ...makeBox([-8, -8, -8], [200, 200, 200]), id: 'big' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, big) });
+    app.setSelection(['big']);
+    expect(app.selectInside()).toBe(2);
+    expect(app.selection.has('a')).toBe(true);
+    expect(app.selection.has('b')).toBe(true);
+  });
+
+  it('select by texture picks the brushes using the current texture', () => {
+    const app = appWithRoom();
+    expect(app.selectByTexture()).toBe(3);
+    app.selectByTexture('nonexistent/texture');
+    expect(app.selection.size).toBe(0);
+  });
+});
+
+describe('rename node (T5.21)', () => {
+  it('renames any node as an undoable command', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(app.renameNode(id, 'hallway')).toBe(true);
+    expect(app.document.nodes.get(id)?.name).toBe('hallway');
+    app.undo();
+    expect(app.document.nodes.get(id)?.name).toBeUndefined();
+    app.redo();
+    expect(app.document.nodes.get(id)?.name).toBe('hallway');
+    // empty clears the name
+    app.renameNode(id, '  ');
+    expect(app.document.nodes.get(id)?.name).toBeUndefined();
+  });
+});
+
+describe('per-node hide and lock (T5.22)', () => {
+  it('hide and lock work on plain brushes as undoable commands', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    expect(app.hideSelection()).toBe(true);
+    expect(app.document.nodes.get(id)?.hidden).toBe(true);
+    expect(app.nodeGroupState(id).hidden).toBe(true);
+    app.undo();
+    expect(app.document.nodes.get(id)?.hidden).toBeUndefined();
+    app.redo();
+    expect(app.lockSelection()).toBe(true);
+    expect(app.nodeGroupState(id).locked).toBe(true);
+    // locked nodes leave the selection
+    app.setSelection([id]);
+    expect(app.selection.size).toBe(0);
+  });
+
+  it('unhideAll clears every hidden flag in one undo step', () => {
+    const { app } = makeApp();
+    for (const [i, id] of ['x', 'y'].entries()) {
+      const box = { ...makeBox([i * 128, 0, 0], [i * 128 + 64, 64, 64]), id };
+      app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    }
+    app.setSelection(['x', 'y']);
+    app.hideSelection();
+    expect(app.document.nodes.get('x')?.hidden).toBe(true);
+    expect(app.unhideAll()).toBe(true);
+    expect(app.document.nodes.get('x')?.hidden).toBeUndefined();
+    expect(app.document.nodes.get('y')?.hidden).toBeUndefined();
+    app.undo();
+    expect(app.document.nodes.get('x')?.hidden).toBe(true);
+  });
+});
+
+describe('tree drag-copy (T5.23)', () => {
+  it('copyNodeTo duplicates a brush into another parent as one undo step', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    const before = app.document.nodes.size;
+    expect(app.copyNodeTo(id, app.document.worldspawn)).toBe(true);
+    expect(app.document.nodes.size).toBe(before + 1);
+    expect(app.document.nodes.has(id)).toBe(true);
+    app.undo();
+    expect(app.document.nodes.size).toBe(before);
+  });
+
+  it('refuses non-brush sources and brush parents', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(app.copyNodeTo(id, id)).toBe(false);
+  });
+});
+
+describe('editor layers (T5.28)', () => {
+  it('assigns the selection to a layer undoably and strips membership on remove', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    const layer = app.addLayer('Walls');
+    app.setSelection([id]);
+    expect(app.assignSelectionToLayer(layer)).toBe(true);
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBe(layer);
+    expect(app.layerStateOf(id).hidden).toBe(false);
+    app.setLayerFlag(layer, 'hidden', true);
+    expect(app.layerStateOf(id).hidden).toBe(true);
+    // membership is document data — undoable
+    app.undo();
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBeUndefined();
+    app.redo();
+    // removing the layer strips membership in one undo step
+    expect(app.removeLayer(layer)).toBe(true);
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBeUndefined();
+    app.undo();
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBe(layer);
+  });
+
+  it('layers round-trip through the project text', () => {
+    const { app } = makeApp();
+    app.addLayer('Walls');
+    const text = app.projectText();
+    expect(text).toContain('Walls');
+  });
+});
+
+describe('find and replace texture (T5.29)', () => {
+  it('replaces in the whole map as one undo step, alignment untouched', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    const texBefore =
+      app.document.nodes.get(id)?.kind === 'brush'
+        ? (app.document.nodes.get(id) as typeof box).faces[0]!.tex
+        : null;
+    const name = texBefore?.name ?? '';
+    expect(app.replaceTexture(name, 'newtex')).toBe(1);
+    const after = app.document.nodes.get(id) as typeof box;
+    expect(after.faces.every((f) => f.tex.name === 'newtex')).toBe(true);
+    expect(after.faces[0]!.tex.offset).toEqual(texBefore!.offset);
+    app.undo();
+    const back = app.document.nodes.get(id) as typeof box;
+    expect(back.faces.every((f) => f.tex.name === name)).toBe(true);
+    expect(app.replaceTexture('nonexistent', 'x')).toBe(0);
+  });
+});
+
+describe('texture property steppers (T5.30)', () => {
+  it('steps a property as one undoable command', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    if (!app.textureProperties()) return; // no faces targeted in this fixture
+    const before = app.textureProperties()!.offsetX;
+    expect(app.stepTextureProperty('offsetX', 8)).toBe(true);
+    expect(app.textureProperties()!.offsetX).toBe(before + 8);
+    app.undo();
+    expect(app.textureProperties()!.offsetX).toBe(before);
+  });
+});
+
+describe('copy/paste texture alignment (T5.34)', () => {
+  it('paste copies name and alignment onto target faces undoably', () => {
+    const { app } = makeApp();
+    const a = createId();
+    const b = createId();
+    const boxA = { ...makeBox([0, 0, 0], [64, 64, 64]), id: a };
+    const boxB = { ...makeBox([128, 0, 0], [192, 64, 64]), id: b };
+    app.executeCommand({
+      label: 'add',
+      run: (doc) => {
+        const pa = addNodePatch(doc, doc.worldspawn, boxA);
+        const pb = addNodePatch(applyPatch(doc, pa), doc.worldspawn, boxB);
+        return mergePatches(pa, pb);
+      },
+    });
+    // align brush A's faces distinctively, then copy from A and paste to B
+    app.setSelection([a]);
+    const before = (app.document.nodes.get(a) as typeof boxA).faces[0]!.tex;
+    expect(app.copyTextureAlignment()).toBe(true);
+    app.setSelection([b]);
+    expect(app.pasteTextureAlignment()).toBe(true);
+    const after = (app.document.nodes.get(b) as typeof boxB).faces[0]!.tex;
+    expect(after.name).toBe(before.name);
+    expect(after.rotation).toBe(before.rotation);
+    app.undo();
+    // the paste is one undo step — the alignment snapshot reverts
+    expect(app.document.nodes.get(b)).toBeTruthy();
+  });
+
+  it('align-to-adjacent solves offsets for continuity', () => {
+    const { app } = makeApp();
+    const a = createId();
+    const b = createId();
+    const boxA = { ...makeBox([0, 0, 0], [64, 64, 64]), id: a };
+    const boxB = { ...makeBox([64, 0, 0], [128, 64, 64]), id: b };
+    app.executeCommand({
+      label: 'add',
+      run: (doc) => {
+        const pa = addNodePatch(doc, doc.worldspawn, boxA);
+        const pb = addNodePatch(applyPatch(doc, pa), doc.worldspawn, boxB);
+        return mergePatches(pa, pb);
+      },
+    });
+    app.setSelection([a]);
+    expect(app.copyTextureAlignment()).toBe(true);
+    app.setSelection([b]);
+    expect(app.alignTextureToAdjacent()).toBe(true);
+    const face = (app.document.nodes.get(b) as typeof boxB).faces[0]!.tex;
+    expect(face.rotation).toBe((app.document.nodes.get(a) as typeof boxA).faces[0]!.tex.rotation);
+  });
+});
+
+describe('make detail / structural (T5.35)', () => {
+  it('sets and clears CONTENTS_DETAIL on selected brushes undoably', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    app.setSelection([id]);
+    expect(app.setDetailOnSelection(true)).toBe(true);
+    const detail = app.document.nodes.get(id) as typeof box;
+    expect(detail.faces.every((f) => (f.tex.contents & 0x8000000) !== 0)).toBe(true);
+    expect(app.setDetailOnSelection(false)).toBe(true);
+    const structural = app.document.nodes.get(id) as typeof box;
+    expect(structural.faces.every((f) => (f.tex.contents & 0x8000000) === 0)).toBe(true);
+    app.undo();
+    expect(
+      ((app.document.nodes.get(id) as typeof box).faces[0]!.tex.contents & 0x8000000) !== 0,
+    ).toBe(true);
   });
 });

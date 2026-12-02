@@ -116,7 +116,11 @@ interface PartBuilder {
  * fan-triangulated into per-batch vertex data, counter-clockwise seen from
  * outside the brush, and its wireframe edges as line instances.
  */
-export function buildBrushMesh(brush: BrushNode, index: number): BrushMesh {
+export function buildBrushMesh(
+  brush: BrushNode,
+  index: number,
+  faceFilter?: (tex: Pick<FaceTexture, 'flags' | 'contents'>) => boolean,
+): BrushMesh {
   const analysis = analyzeBrush(brush);
   const builders = new Map<string, PartBuilder>();
   brush.faces.forEach((face, i) => {
@@ -125,6 +129,8 @@ export function buildBrushMesh(brush: BrushNode, index: number): BrushMesh {
     if (!polygon || !plane || polygon.length < 3) {
       return;
     }
+    // T5.26: display filters drop whole face categories before batching.
+    if (faceFilter?.(face.tex)) return;
     const n = newellNormal(polygon);
     const oriented =
       n[0] * plane.n[0] + n[1] * plane.n[1] + n[2] * plane.n[2] < 0

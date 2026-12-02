@@ -18,6 +18,7 @@ export const VIEWPORT_COLOR_TOKENS = [
   'vp-face',
   'vp-invalid',
   'vp-leak',
+  'vp-portal',
   'vp-sky',
   'vp-toolface',
   'vp-scope-dim',

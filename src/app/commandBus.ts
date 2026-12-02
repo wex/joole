@@ -5,6 +5,8 @@ import { estimatePatchBytes } from './historyMemory';
 export interface CommandBusOptions {
   /** Structural-estimate cap, 256 MB by default. */
   readonly memoryLimitBytes?: number;
+  /** Undo+redo entry cap; undefined or 0 is unlimited (T5.6). */
+  readonly entryLimit?: number;
 }
 
 export interface CommandHistoryEntry {
@@ -34,6 +36,7 @@ const DEFAULT_MEMORY_LIMIT = 256 * 1024 * 1024;
 export class CommandBus {
   private readonly listeners = new Set<CommandBusListener>();
   private readonly memoryLimitBytes: number;
+  private entryLimit: number;
   private undoStack: CommandHistoryEntry[] = [];
   private redoStack: CommandHistoryEntry[] = [];
   private doc: MapDocument;
@@ -42,6 +45,7 @@ export class CommandBus {
   constructor(document: MapDocument, options: CommandBusOptions = {}) {
     this.doc = document;
     this.memoryLimitBytes = options.memoryLimitBytes ?? DEFAULT_MEMORY_LIMIT;
+    this.entryLimit = options.entryLimit ?? 0;
   }
 
   get document(): MapDocument {
@@ -66,6 +70,12 @@ export class CommandBus {
 
   get memoryBytes(): number {
     return this.memory;
+  }
+
+  /** Updates the entry cap live; excess entries drop oldest-first. */
+  setEntryLimit(limit: number): void {
+    this.entryLimit = Math.max(0, Math.floor(limit));
+    this.enforceMemoryLimit();
   }
 
   subscribe(listener: CommandBusListener): () => void {
@@ -147,7 +157,10 @@ export class CommandBus {
     let total = this.recalculateMemory();
     const count = () => this.undoStack.length + this.redoStack.length;
     let dropped = false;
-    while (total > this.memoryLimitBytes && count() > 1) {
+    while (
+      (total > this.memoryLimitBytes || (this.entryLimit > 0 && count() > this.entryLimit)) &&
+      count() > 1
+    ) {
       if (this.undoStack.length > 1) {
         this.undoStack.shift();
       } else if (this.redoStack.length > 1) {

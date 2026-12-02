@@ -17,6 +17,13 @@ export interface TextureBrowserProps {
   readonly bookmarks?: () => readonly string[];
   /** Assigns or clears a bookmark slot: name or '' (T375.6). */
   readonly onBookmarkAssign?: (slot: number, name: string) => void;
+  /** T5.31: named texture lists and the active filter. */
+  readonly lists?: () => readonly { readonly name: string; readonly textures: readonly string[] }[];
+  readonly activeList?: () => string;
+  readonly onListFilter?: (name: string) => void;
+  readonly onAddToList?: (listName: string, texture: string) => void;
+  readonly onExportLists?: () => void;
+  readonly onImportLists?: () => void;
   /** Loads and converts a texture, returning its rgba bitmap and size. */
   readonly load: (
     name: string,
@@ -58,6 +65,9 @@ export function TextureBrowser(props: TextureBrowserProps) {
   const [folder, setFolder] = createSignal<string | null>(null);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewport, setViewport] = createSignal({ width: 600, height: 200 });
+  // T5.30: right-click menu on a thumbnail.
+  const [menu, setMenu] = createSignal<{ x: number; y: number; entry: TextureEntry } | null>(null);
+  const [details, setDetails] = createSignal<string | null>(null);
   const requested = new Set<string>();
   let scrollElement: HTMLDivElement | undefined;
 
@@ -89,7 +99,18 @@ export function TextureBrowser(props: TextureBrowserProps) {
   const cellWidth = () => thumbPixels() + cellPaddingX;
   const cellHeight = () => thumbPixels() + cellLabelHeight;
   const columns = () => Math.max(1, Math.floor(viewport().width / cellWidth()));
-  const rows = () => Math.ceil(filtered().length / columns());
+  // T5.31: the active list filter narrows the search-filtered entries.
+  const listFiltered = () => {
+    const active = props.activeList?.() ?? '';
+    const items = filtered();
+    if (!active) return items;
+    const list = props.lists?.().find((row) => row.name === active);
+    if (!list) return items;
+    const members = new Set(list.textures);
+    return items.filter((entry) => members.has(entry.name));
+  };
+
+  const rows = () => Math.ceil(listFiltered().length / columns());
   const gridHeight = () => rows() * cellHeight();
   const firstRow = () => Math.max(0, Math.floor(scrollTop() / cellHeight()) - overscanRows);
   const lastRow = () =>
@@ -97,7 +118,7 @@ export function TextureBrowser(props: TextureBrowserProps) {
 
   const visible = () => {
     const out: { entry: TextureEntry; index: number }[] = [];
-    const items = filtered();
+    const items = listFiltered();
     for (let row = firstRow(); row < lastRow(); row++) {
       for (let col = 0; col < columns(); col++) {
         const index = row * columns() + col;
@@ -191,6 +212,36 @@ export function TextureBrowser(props: TextureBrowserProps) {
             )}
           </For>
         </select>
+        <select
+          class={styles.listFilter}
+          aria-label="Texture list filter"
+          data-testid="texture-list-filter"
+          value={props.activeList?.() ?? ''}
+          onChange={(event) => props.onListFilter?.(event.currentTarget.value)}
+        >
+          <option value="">All lists</option>
+          <For each={props.lists?.() ?? []}>
+            {(list) => <option value={list.name}>{list.name}</option>}
+          </For>
+        </select>
+        <button
+          type="button"
+          class={styles.headerButton}
+          title="Export bookmarks and lists to a JSON file"
+          data-testid="texture-lists-export"
+          onClick={() => props.onExportLists?.()}
+        >
+          Export
+        </button>
+        <button
+          type="button"
+          class={styles.headerButton}
+          title="Import bookmarks and lists from a JSON file"
+          data-testid="texture-lists-import"
+          onClick={() => props.onImportLists?.()}
+        >
+          Import
+        </button>
         <input
           type="search"
           aria-label="Search textures"
@@ -248,17 +299,7 @@ export function TextureBrowser(props: TextureBrowserProps) {
         ref={(el) => (scrollElement = el)}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       >
-        <div
-          class={styles.spacer}
-          ref={(el) => {
-            createEffect(
-              () => gridHeight(),
-              (height) => {
-                el.style.height = `${height}px`;
-              },
-            );
-          }}
-        >
+        <div class={styles.spacer} style={{ height: `${gridHeight()}px` }}>
           <For each={visible()}>
             {({ entry, index }) => {
               const staticRow = Math.floor(index / columns());
@@ -279,7 +320,14 @@ export function TextureBrowser(props: TextureBrowserProps) {
                     el.style.height = `${cellHeight()}px`;
                   }}
                   title={entry.name}
-                  onClick={() => props.onSelect(entry.name)}
+                  onClick={() => {
+                    setMenu(null);
+                    props.onSelect(entry.name);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ x: event.clientX, y: event.clientY, entry });
+                  }}
                 >
                   <ThumbCanvas
                     name={entry.name}
@@ -294,6 +342,86 @@ export function TextureBrowser(props: TextureBrowserProps) {
           </For>
         </div>
       </div>
+      <Show when={menu()}>
+        {(m) => (
+          <div
+            class={styles.menu}
+            data-testid="texture-menu"
+            style={{ left: `${m().x}px`, top: `${m().y}px` }}
+          >
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-apply"
+              onClick={() => {
+                props.onSelect(m().entry.name);
+                setMenu(null);
+              }}
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-add-to-list"
+              onClick={() => {
+                const listName = window.prompt('Add to list (new or existing):');
+                if (listName) props.onAddToList?.(listName, m().entry.name);
+                setMenu(null);
+              }}
+            >
+              Add to list…
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-bookmark"
+              onClick={() => {
+                // First empty slot wins; otherwise the menu item is a no-op.
+                const slots = props.bookmarks?.() ?? [];
+                const free = slots.findIndex((name) => name === '');
+                if (free >= 0) props.onBookmarkAssign?.(free, m().entry.name);
+                setMenu(null);
+              }}
+            >
+              Bookmark
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-details"
+              onClick={() => {
+                const entry = m().entry;
+                setMenu(null);
+                void props.load(entry.name).then((loaded) => {
+                  setDetails(
+                    loaded
+                      ? `${entry.name}
+${loaded.width}×${loaded.height}
+Source: ${entry.source}`
+                      : `${entry.name}
+Source: ${entry.source}
+(could not be loaded)`,
+                  );
+                });
+              }}
+            >
+              Details
+            </button>
+          </div>
+        )}
+      </Show>
+      <Show when={details()}>
+        {(text) => (
+          <div
+            class={styles.details}
+            data-testid="texture-details"
+            onClick={() => setDetails(null)}
+          >
+            <pre>{text()}</pre>
+          </div>
+        )}
+      </Show>
       <div class={styles.footer} data-testid="texture-browser-footer">
         <Show when={selectedEntry()} fallback={<span>No texture selected.</span>}>
           {(entry) => {

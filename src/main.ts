@@ -80,7 +80,14 @@ async function pickMapFile(): Promise<File | null> {
         },
       ],
     });
-    return handles[0] ? handles[0].getFile() : null;
+    if (!handles[0]) {
+      return null;
+    }
+    const file = await handles[0].getFile();
+    // Retain the handle so the Recent Files menu can reopen the file
+    // without a picker (T5.4).
+    void saveSourceHandle(`recent-file:${file.name}`, handles[0]);
+    return file;
   } catch {
     return null;
   }
@@ -96,7 +103,7 @@ function downloadText(name: string, text: string): boolean {
   return true;
 }
 
-async function saveTextFile(name: string, text: string): Promise<boolean> {
+async function saveTextFile(name: string, text: string): Promise<string | false> {
   const picker = (
     window as unknown as {
       showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
@@ -108,12 +115,12 @@ async function saveTextFile(name: string, text: string): Promise<boolean> {
       const writable = await handle.createWritable();
       await writable.write(text);
       await writable.close();
-      return true;
+      return handle.name;
     } catch {
       return false;
     }
   }
-  return downloadText(name, text);
+  return (await downloadText(name, text)) ? name : false;
 }
 
 async function saveBinaryFile(name: string, data: Uint8Array): Promise<boolean> {
@@ -164,6 +171,11 @@ const app = new EditorApp({
   pickMapFile: 'showOpenFilePicker' in window ? pickMapFile : undefined,
   clipboard: navigator.clipboard,
   saveProjectText: saveTextFile,
+  saveRecentFiles: (names) =>
+    projectStore ? projectStore.saveRecentFiles(names) : Promise.resolve(),
+  loadRecentFileHandle: (name) => loadSourceHandle(`recent-file:${name}`),
+  deleteRecentFileHandle: (name) => deleteSourceHandle(`recent-file:${name}`),
+  initialRecentFiles: projectStore ? await projectStore.loadRecentFiles() : [],
   saveMapText: saveTextFile,
   autosaveStore: projectStore ?? undefined,
   saveSourceHandle,
@@ -583,6 +595,14 @@ document.documentElement.dataset.theme = settings.theme;
 app.setCsgGrouping(settings.groupCsgResults);
 app.setHandleSize(settings.handleSize);
 if (typeof settings.rotationSnap === 'number') app.rotationSnapDegrees = settings.rotationSnap;
+if (typeof settings.undoLevels === 'number') app.setUndoLevels(settings.undoLevels);
+app.snapEnabled = settings.snapEnabled;
+app.setSnapSize(settings.snapSize);
+renderer.setGridOptions(settings.gridVisible, settings.gridMajorEvery);
+if (settings.scopeHideOutside) renderer.setScopeHidden(true);
+renderer.setDetailTint(settings.detailTint);
+if (typeof settings.renderStyle === 'string')
+  renderer.setMode3d(settings.renderStyle as 'wireframe' | 'flat' | 'textured');
 renderer.setHandleSize(settings.handleSize);
 if (typeof settings?.gridSize === 'number') app.setGridSize(settings.gridSize);
 renderer.setGridSize(app.gridSize);
@@ -608,6 +628,86 @@ function updateTargetLinks(): void {
       [pa[0]!, pa[1]!, pa[2]!],
       [pb[0]!, pb[1]!, pb[2]!],
     ]);
+    // T5.40: arrowhead barbs at the target end, sized against the link.
+    const dx = pb[0]! - pa[0]!;
+    const dy = pb[1]! - pa[1]!;
+    const dz = pb[2]! - pa[2]!;
+    const len = Math.hypot(dx, dy, dz);
+    if (len > 1) {
+      const ux = dx / len;
+      const uy = dy / len;
+      const uz = dz / len;
+      const barbLen = Math.min(12, len / 4);
+      // Two barbs spread in the plane perpendicular-ish to the link: pick
+      // the axis least aligned with the direction for the spread.
+      const ax = Math.abs(ux) < 0.9 ? 0 : 1;
+      for (const sign of [1, -1]) {
+        const tip: [number, number, number] = [pb[0]!, pb[1]!, pb[2]!];
+        const end: [number, number, number] = [
+          pb[0]! - ux * barbLen,
+          pb[1]! - uy * barbLen,
+          pb[2]! - uz * barbLen,
+        ];
+        end[ax]! += sign * barbLen * 0.5;
+        segments.push([tip, end]);
+      }
+    }
+  }
+  // T5.41: radius circles and spotlight cones for the selected lights.
+  const circle = (cx: number, cy: number, cz: number, radius: number, axis: 0 | 1 | 2): void => {
+    const steps = 24;
+    for (let i = 0; i < steps; i++) {
+      const a0 = (i / steps) * Math.PI * 2;
+      const a1 = ((i + 1) / steps) * Math.PI * 2;
+      const p0: [number, number, number] = [cx, cy, cz];
+      const p1: [number, number, number] = [cx, cy, cz];
+      const u = axis === 0 ? 1 : 0;
+      const v = axis === 2 ? 1 : 2;
+      p0[u]! += Math.cos(a0) * radius;
+      p0[v]! += Math.sin(a0) * radius;
+      p1[u]! += Math.cos(a1) * radius;
+      p1[v]! += Math.sin(a1) * radius;
+      segments.push([p0, p1]);
+    }
+  };
+  for (const id of app.selection) {
+    const node = app.document.nodes.get(id);
+    if (node?.kind !== 'entity') continue;
+    const classname = node.props.find(([k]) => k === 'classname')?.[1] ?? '';
+    if (!classname.startsWith('light')) continue;
+    const origin = node.props
+      .find(([k]) => k === 'origin')?.[1]
+      ?.split(/\s+/)
+      .map(Number);
+    if (!origin || origin.length !== 3) continue;
+    const radius = Number(node.props.find(([k]) => k === 'light')?.[1] ?? '300') || 300;
+    for (const axis of [0, 1, 2] as const) {
+      circle(origin[0]!, origin[1]!, origin[2]!, radius, axis);
+    }
+    // Spotlights: a cone toward the target, half-angle from the _cone key.
+    const target = node.props.find(([k]) => k === 'target')?.[1];
+    if (target) {
+      for (const candidate of app.document.nodes.values()) {
+        if (candidate.kind !== 'entity') continue;
+        if (candidate.props.find(([k]) => k === 'targetname')?.[1] !== target) continue;
+        const to = candidate.props
+          .find(([k]) => k === 'origin')?.[1]
+          ?.split(/\s+/)
+          .map(Number);
+        if (!to || to.length !== 3) continue;
+        segments.push([
+          [origin[0]!, origin[1]!, origin[2]!],
+          [to[0]!, to[1]!, to[2]!],
+        ]);
+        const cone = Number(node.props.find(([k]) => k === '_cone')?.[1] ?? '10') || 10;
+        const len = Math.hypot(to[0]! - origin[0]!, to[1]! - origin[1]!, to[2]! - origin[2]!);
+        if (len > 1) {
+          const spread = Math.tan((cone / 180) * Math.PI) * len;
+          circle(to[0]!, to[1]!, to[2]!, spread, 2);
+        }
+        break;
+      }
+    }
   }
   renderer.setTargetLinks(segments);
 }
@@ -618,6 +718,9 @@ app.subscribe((event) => {
   if (event.type === 'game') {
     persistRegistry();
   }
+  if (event.type === 'selection') {
+    updateTargetLinks();
+  }
   if (event.type === 'document') {
     if (event.patch) {
       renderer.applyPatch(app.document, event.patch);
@@ -625,7 +728,6 @@ app.subscribe((event) => {
     } else {
       renderer.setDocument(app.document);
     }
-    if (app.mapName) void projectStore?.saveRecentFiles([app.mapName]);
     renderer.setScope(app.scope);
     const overlay = app.groupOverlay();
     renderer.setGroupOverlay(overlay.segments, overlay.hover);
@@ -642,6 +744,15 @@ app.subscribe((event) => {
     } else {
       renderer.setLeakPath([]);
     }
+    const portalSegments: [Vec3, Vec3][] = [];
+    if (app.portalsVisible) {
+      for (const polygon of app.portalPolygons) {
+        for (let i = 0; i < polygon.length; i++) {
+          portalSegments.push([polygon[i]!, polygon[(i + 1) % polygon.length]!]);
+        }
+      }
+    }
+    renderer.setPortalLines(portalSegments);
     renderer.setFaceHighlight(app.faceHighlightPolygons());
   } else if (event.type === 'selection') {
     renderer.setSelection(app.selection);
@@ -728,6 +839,7 @@ mountEditorShell(
       hollowThickness: settings.hollowThickness,
       rotationSnap: settings.rotationSnap,
       showEntities: settings.showEntities,
+      textureLists: settings.textureLists,
       textureBookmarks: settings.textureBookmarks,
       flySpeed: settings.flySpeed,
       animatedTextures: settings.animatedTextures,
@@ -743,6 +855,25 @@ mountEditorShell(
       layouts: settings.layouts,
       activeLayoutId: settings.activeLayoutId,
       colors: settings.colors,
+      gridVisible: settings.gridVisible,
+      gridMajorEvery: settings.gridMajorEvery,
+      compileArgsQbsp: settings.compileArgsQbsp,
+      compileArgsVis: settings.compileArgsVis,
+      compileArgsRad: settings.compileArgsRad,
+      detailTint: settings.detailTint,
+      scopeAutoCentre: settings.scopeAutoCentre,
+      scopeHideOutside: settings.scopeHideOutside,
+      treeSort: settings.treeSort,
+      snapSize: settings.snapSize,
+      snapEnabled: settings.snapEnabled,
+      showCoordinates: settings.showCoordinates,
+      showBrushInfo: settings.showBrushInfo,
+      scopeRelativeCoords: settings.scopeRelativeCoords,
+      invertMouse: settings.invertMouse,
+      orbitCrosshair: settings.orbitCrosshair,
+      renderStyle: settings.renderStyle,
+      undoLevels: settings.undoLevels,
+      keyOverrides: settings.keyOverrides,
     },
     onSettingsChange: queueSettingsSave,
   },

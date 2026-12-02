@@ -26,6 +26,10 @@ export interface BrushNode {
   kind: 'brush';
   id: Id;
   faces: Face[];
+  /** Editor metadata (T5.5): project-only, never exported to .map. */
+  name?: string;
+  hidden?: boolean;
+  locked?: boolean;
 }
 
 export interface EntityNode {
@@ -33,6 +37,10 @@ export interface EntityNode {
   id: Id;
   props: [string, string][];
   children: Id[];
+  /** Editor metadata (T5.5): project-only, never exported to .map. */
+  name?: string;
+  hidden?: boolean;
+  locked?: boolean;
 }
 
 export interface GroupNode {

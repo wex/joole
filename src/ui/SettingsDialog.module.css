@@ -184,3 +184,45 @@
   width: 52px;
   text-align: center;
 }
+
+.keys {
+  overflow-y: auto;
+  max-height: 420px;
+}
+
+.hint {
+  color: var(--ink-muted);
+  font-size: 0.9em;
+  margin: var(--space-xs) 0;
+}
+
+.conflict {
+  color: var(--error, #e06060);
+  font-size: 0.9em;
+}
+
+.keysHeading {
+  margin: var(--space-sm) 0 var(--space-2xs);
+  text-transform: capitalize;
+  font-size: 0.95em;
+}
+
+.keyRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) 0;
+}
+
+.keyTitle {
+  flex: 1;
+}
+
+.keyBinding {
+  min-width: 110px;
+  text-align: center;
+}
+
+.keyAction {
+  font-size: 0.85em;
+}

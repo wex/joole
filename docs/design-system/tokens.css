@@ -31,6 +31,7 @@
   --vp-face: #ffd60a; /* The texture tool's focused face: outline in every view and translucent fill in 3D. The one exception to the rule that selection is only red. */
   --vp-invalid: #ff9f0a; /* Rejected move (non-convex result), drawn dashed. Not red, because red is reserved for selection. */
   --vp-leak: #e040fb; /* qbsp3 leak path (.pts) in every view. */
+  --vp-portal: #33d6d6b3; /* compile portal polygons (.prt) overlay (T5.46). */
   --vp-sky: #5f7898; /* SURF_SKY faces in the 3D view. */
   --vp-toolface: #7a52c7; /* SURF_NODRAW, clip and hint faces in the 3D view, dimmed (drawn at 35% opacity). */
   --vp-scope-dim: #5a5a5a; /* The rest of the map while inside a group (scope): wireframe in this color. */
@@ -68,6 +69,7 @@
   --vp-face: #ffd60a;
   --vp-invalid: #ff9f0a;
   --vp-leak: #e040fb;
+  --vp-portal: #33d6d6b3;
   --vp-sky: #5f7898;
   --vp-toolface: #7a52c7;
   --vp-scope-dim: #5a5a5a;

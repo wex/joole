@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import type { BrushNode, Command, EntityNode, Id, MapDocument } from '@core/types/index';
 import { createEmptyDocument } from '@core/doc/index';
+import { makeBox } from '@core/geom/__tests__/helpers';
 import {
   addNodePatch,
   removeNodePatch,
@@ -169,5 +170,32 @@ describe('CommandBus fast-check history property', () => {
       }),
       { numRuns: 30 },
     );
+  });
+});
+
+describe('entry limit (T5.6)', () => {
+  it('drops the oldest entries beyond the cap', () => {
+    const bus = new CommandBus(createEmptyDocument(), { entryLimit: 3 });
+    const add = (id: string): Command => ({
+      label: `add ${id}`,
+      run: (doc) => addNodePatch(doc, doc.worldspawn, { ...makeBox([0, 0, 0], [8, 8, 8]), id }),
+    });
+    for (let i = 0; i < 5; i++) bus.execute(add(`b${i}`));
+    expect(bus.undoDepth).toBe(3);
+    expect(bus.canUndo).toBe(true);
+  });
+
+  it('a live limit change drops the excess immediately', () => {
+    const bus = new CommandBus(createEmptyDocument());
+    const add = (id: string): Command => ({
+      label: `add ${id}`,
+      run: (doc) => addNodePatch(doc, doc.worldspawn, { ...makeBox([0, 0, 0], [8, 8, 8]), id }),
+    });
+    for (let i = 0; i < 4; i++) bus.execute(add(`b${i}`));
+    expect(bus.undoDepth).toBe(4);
+    bus.setEntryLimit(2);
+    expect(bus.undoDepth).toBe(2);
+    bus.setEntryLimit(0);
+    expect(bus.undoDepth).toBe(2);
   });
 });

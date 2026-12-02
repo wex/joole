@@ -1,4 +1,4 @@
-import { analyzeBrush, mat4Translation, SPHERE_SIDE_PRESETS } from '@core/geom/index';
+import { analyzeBrush, mat4Translation, SPHERE_SIDE_PRESETS, texAxes } from '@core/geom/index';
 import { stepTextureFocus as stepFocus, textureFocus as resolveFocus } from './textureFocus';
 import {
   reparentNodePatch,
@@ -7,25 +7,46 @@ import {
   createId,
   applyPatch,
   mergePatches,
+  replaceNodePatch,
+  checkMapProblems,
+  type MapProblem,
 } from '@core/doc/index';
 import {
   mergeEntityDefs,
   parseQuakedBlocks,
   parseMap,
+  parseMd2Mesh,
+  type Md2Mesh,
   parseQle,
   qleToDocument,
   importBsp,
   readPcxPalette,
   readProject,
   readWalHeader,
+  writePak,
   writeZip,
   writeMap,
   writeProject,
 } from '@core/formats/index';
 import q2defText from '../game/q2/q2.def?raw';
-import { convertBrushesToEntityPatch } from './entities';
+import { addRecentFile, removeRecentFile } from './recentFiles';
+import { noDisplayFilter, type DisplayFilter } from './displayFilter';
+import {
+  isSnippetText,
+  offsetSnippetText,
+  selectionToSnippetText,
+  snippetToPastePatch,
+} from './snippet';
+import { layerState, parseLayers, type LayerRow } from './layers';
+import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
+import {
+  brushesToMapText,
+  generateBrushes,
+  type GeneratorKind,
+  type GeneratorParams,
+} from './generators';
 import {
   entityPanelState,
   renameEntityPropPatch,
@@ -38,6 +59,7 @@ import {
   effectiveGroupState,
   groupNodesPatch,
   setGroupFlagPatch,
+  setNodeFlagPatch,
   subtreeIds,
   ungroupNodesPatch,
 } from './groups';
@@ -57,6 +79,7 @@ import type {
 } from '@core/types/index';
 import {
   CONTENT_FLAG_BITS,
+  CONTENTS_DETAIL,
   DEFAULT_TEXTURE,
   PALETTE_PATH,
   SURFACE_FLAG_BITS,
@@ -67,12 +90,18 @@ import type { GameFileEntry } from '@platform/index';
 import { CommandBus } from './commandBus';
 import { SelectionManager } from './selection';
 import type { PrefabStore } from '@platform/index';
-import { parseMd2, parsePts, type Md2Wireframe } from '@core/formats/index';
+import { parseMd2, parsePrt, parsePts, type Md2Wireframe } from '@core/formats/index';
 import { CLASS_MODELS } from '@game/q2/models';
-import { mapTextToPastePatch, removeSelectionPatch, selectionToMapText } from './clipboard';
+import {
+  mapTextToPastePatch,
+  removeSelectionPatch,
+  selectionToMapText,
+  snippetCentre,
+} from './clipboard';
 import {
   hollowSelectionPatch,
   intersectSelectionPatch,
+  mergeSelectionPatch,
   subtractSelectionPatch,
   withCsgGrouping,
 } from './csg';
@@ -101,6 +130,7 @@ import { createFlipCommand, createRotate90Command, mirrorSelectionPatch } from '
 import {
   BrushTool,
   ClipTool,
+  MeasureTool,
   MirrorTool,
   SelectTool,
   TextureTool,
@@ -221,19 +251,29 @@ export interface EditorAppOptions {
   readonly pickMapFile?: () => Promise<File | null>;
   readonly clipboard?: ClipboardLike;
   /** Saves project text; main.ts uses a file handle or a download. */
-  readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
-  readonly saveMapText?: (name: string, text: string) => Promise<boolean>;
+  readonly saveProjectText?: (name: string, text: string) => Promise<string | false>;
+  /** Persists the recent-files list (T5.4). */
+  readonly saveRecentFiles?: (names: readonly string[]) => Promise<void>;
+  /** Loads a stored file handle for a recent file, or null (T5.4). */
+  readonly loadRecentFileHandle?: (name: string) => Promise<FileSystemHandle | null>;
+  /** Drops the stored handle of an unreadable recent file (T5.4). */
+  readonly deleteRecentFileHandle?: (name: string) => Promise<void>;
+  /** The startup recent-files list (T5.4). */
+  readonly initialRecentFiles?: readonly string[];
+  readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   readonly autosaveStore?: AutosaveStoreLike;
 }
 
 export type EditorEvent =
   | { readonly type: 'document'; readonly patch?: Patch }
   | { readonly type: 'game' }
+  | { readonly type: 'layers' }
   | { readonly type: 'log' }
   | { readonly type: 'grid' }
   | { readonly type: 'selection' }
   | { readonly type: 'tool'; readonly source?: 'user' | 'internal' }
-  | { readonly type: 'recovery' };
+  | { readonly type: 'recovery' }
+  | { readonly type: 'recent' };
 
 export type EditorListener = (event: EditorEvent) => void;
 export type EditorToolMode =
@@ -246,7 +286,8 @@ export type EditorToolMode =
   | 'texture'
   | 'entity'
   | 'rotate'
-  | 'scale';
+  | 'scale'
+  | 'measure';
 
 const MAX_LOG_ENTRIES = 500;
 
@@ -290,10 +331,17 @@ export class EditorApp {
   private refreshSourceCb?: (id: string) => Promise<void>;
   private readonly pickMapFile?: () => Promise<File | null>;
   private readonly clipboard?: ClipboardLike;
-  private readonly saveProjectText?: (name: string, text: string) => Promise<boolean>;
-  private readonly saveMapText?: (name: string, text: string) => Promise<boolean>;
+  private readonly saveProjectText?: (name: string, text: string) => Promise<string | false>;
+  private saveRecentFilesCb?: (names: readonly string[]) => Promise<void>;
+  private loadRecentFileHandleCb?: (name: string) => Promise<FileSystemHandle | null>;
+  private deleteRecentFileHandleCb?: (name: string) => Promise<void>;
+  private readonly saveMapText?: (name: string, text: string) => Promise<string | false>;
   private readonly autosaveStore?: AutosaveStoreLike;
   private dirty = false;
+
+  /** Persistent grid snapping on/off (T5.13). */
+  snapEnabled = true;
+  private recentFiles: readonly string[] = [];
   private recovery: string | null = null;
   private entries: LogEntry[] = [];
   private nextLogId = 1;
@@ -302,6 +350,7 @@ export class EditorApp {
   private readonly selectTool: SelectTool;
   private readonly brushTool: BrushTool;
   private readonly clipTool: ClipTool;
+  private readonly measureTool: MeasureTool;
   private readonly mirrorTool: MirrorTool;
   private readonly vertexTool: VertexTool;
   private readonly textureTool: TextureTool;
@@ -340,13 +389,17 @@ export class EditorApp {
     this.pickMapFile = options.pickMapFile;
     this.clipboard = options.clipboard;
     this.saveProjectText = options.saveProjectText;
+    this.saveRecentFilesCb = options.saveRecentFiles;
+    this.loadRecentFileHandleCb = options.loadRecentFileHandle;
+    this.deleteRecentFileHandleCb = options.deleteRecentFileHandle;
+    this.recentFiles = options.initialRecentFiles ?? [];
     this.saveMapText = options.saveMapText;
     this.autosaveStore = options.autosaveStore;
     this.bus = new CommandBus(createInitialDocument());
     this.selectionManager = new SelectionManager(this.bus);
     this.selectTool = new SelectTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
       () => this.textureLock,
       (errorTexels) =>
         this.log(
@@ -357,30 +410,37 @@ export class EditorApp {
       () => this.scopeId,
       (node) => this.entityVisualBounds(node),
       () => this.rotationSnapDegrees,
+      () => this.snapEnabled,
+      () => this.displayFilterValue,
+      (id) => this.layerStateOf(id),
     );
     this.brushTool = new BrushTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
       undefined,
       () => this.insertionParent,
     );
     this.clipTool = new ClipTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
     );
+    this.measureTool = new MeasureTool(() => this.gridSize);
     this.mirrorTool = new MirrorTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
     );
     this.vertexTool = new VertexTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
       () => this.selection,
       () => this.handleSizePx,
+      () => this.snapEnabled,
+      () => this.displayFilterValue,
+      (id) => this.layerStateOf(id),
     );
     this.textureTool = new TextureTool(
       () => this.document,
-      () => this.gridSize,
+      () => this.snapGridSize,
     );
     this.entityTool = new EntityTool(
       () => this.document,
@@ -449,12 +509,30 @@ export class EditorApp {
     return this.grid;
   }
 
+  /** The snap step (T5.14): the explicit snap size, or the display grid while tied. */
+  get snapGridSize(): number {
+    return this.snapSizeValue > 0 ? this.snapSizeValue : this.grid;
+  }
+
+  /** The explicit snap step; zero keeps it tied to the display grid. */
+  snapSizeValue = 0;
+
+  setSnapSize(value: number): void {
+    this.snapSizeValue = value;
+  }
+
   get canPickGameFolder(): boolean {
     return this.pickGameEntries !== undefined;
   }
 
   get canPickMapFile(): boolean {
     return this.pickMapFile !== undefined;
+  }
+
+  /** Clears the log (T5.44). */
+  clearLog(): void {
+    this.entries = [];
+    this.emit({ type: 'log' });
   }
 
   logEntries(): readonly LogEntry[] {
@@ -665,10 +743,10 @@ export class EditorApp {
   }
 
   /** Groups the selected nodes under a new group (one undo step). */
-  groupSelection(): boolean {
+  groupSelection(name?: string): boolean {
     const ids = [...this.selection].filter((id) => id !== this.document.worldspawn);
     try {
-      const { patch, id } = groupNodesPatch(this.document, ids, createId);
+      const { patch, id } = groupNodesPatch(this.document, ids, createId, name);
       this.executeCommand({ label: 'Group', run: () => patch });
       this.setSelection([id]);
       this.log('ok', `Grouped ${plural(ids.length, 'node')}.`);
@@ -717,6 +795,60 @@ export class EditorApp {
     }
   }
 
+  /** Toggles a flag on every selected node as one undoable command (T5.22). */
+  private setSelectionFlag(flag: 'hidden' | 'locked', value: boolean): boolean {
+    const ids = [...this.selection];
+    if (ids.length === 0) return false;
+    this.executeCommand({
+      label: value ? `${flag} selection` : `un${flag} selection`,
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const id of ids) {
+          if (!working.nodes.has(id) || id === working.worldspawn) continue;
+          const effective = setNodeFlagPatch(working, id, flag, value);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('nothing to change');
+        return patch;
+      },
+    });
+    return true;
+  }
+
+  hideSelection(): boolean {
+    return this.setSelectionFlag('hidden', true);
+  }
+
+  lockSelection(): boolean {
+    return this.setSelectionFlag('locked', true);
+  }
+
+  unlockSelection(): boolean {
+    return this.setSelectionFlag('locked', false);
+  }
+
+  /** Unhides every hidden node in the map as one undoable command (T5.22). */
+  unhideAll(): boolean {
+    this.executeCommand({
+      label: 'Unhide all',
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const node of doc.nodes.values()) {
+          if (!node.hidden) continue;
+          const effective = setNodeFlagPatch(working, node.id, 'hidden', false);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('nothing hidden');
+        return patch;
+      },
+    });
+    return true;
+  }
+
   /** Sets or clears the hidden or locked flag of a group. */
   setGroupFlag(groupId: string, flag: 'hidden' | 'locked', value: boolean): boolean {
     try {
@@ -729,6 +861,22 @@ export class EditorApp {
     }
   }
 
+  /**
+   * Copies a brush node into another parent as one undoable command (T5.23
+   * drag-copy). Brushes copy today; entities and groups arrive with T5.37.
+   */
+  copyNodeTo(id: string, parentId: string): boolean {
+    // T5.37: any node kind copies through the subtree snippet machinery.
+    const parent = this.document.nodes.get(parentId);
+    if (!parent || parent.kind === 'brush') return false;
+    const text = selectionToSnippetText(this.document, new Set([id]));
+    if (!text) return false;
+    const pasted = snippetToPastePatch(this.document, text, parentId);
+    if (!pasted.patch) return false;
+    this.executeCommand({ label: 'Copy node', run: () => pasted.patch! });
+    return true;
+  }
+
   /** Reparents a node in the tree, as one undoable command. */
   reparentNode(id: string, newParentId: string): boolean {
     try {
@@ -739,6 +887,424 @@ export class EditorApp {
       this.log('warning', `Reparent failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /**
+   * Make detail / make structural (T5.35): sets or clears CONTENTS_DETAIL on
+   * every face of the selected brushes as one undo step.
+   */
+  setDetailOnSelection(detail: boolean): boolean {
+    const ids = [...this.selection];
+    if (ids.length === 0) return false;
+    let changed = 0;
+    try {
+      this.executeCommand({
+        label: detail ? 'Make detail' : 'Make structural',
+        run(doc) {
+          let patch: Patch | null = null;
+          let working = doc;
+          const walk = (id: string) => {
+            const node = working.nodes.get(id);
+            if (!node) return;
+            if (node.kind === 'brush') {
+              const faces = node.faces.map((face) => {
+                const has = (face.tex.contents & CONTENTS_DETAIL) !== 0;
+                if (has === detail) return face;
+                changed++;
+                return {
+                  ...face,
+                  tex: {
+                    ...face.tex,
+                    contents: detail
+                      ? face.tex.contents | CONTENTS_DETAIL
+                      : face.tex.contents & ~CONTENTS_DETAIL,
+                  },
+                };
+              });
+              const effective = replaceNodePatch(working, id, { ...node, faces });
+              patch = patch ? mergePatches(patch, effective) : effective;
+              working = applyPatch(working, effective);
+            } else if (node.kind === 'entity' || node.kind === 'group') {
+              for (const child of node.children) walk(child);
+            }
+          };
+          for (const id of ids) walk(id);
+          if (!patch) throw new Error('nothing to change');
+          return patch;
+        },
+      });
+    } catch {
+      return false;
+    }
+    this.log(
+      'info',
+      detail
+        ? `Made ${plural(changed, 'face')} detail.`
+        : `Made ${plural(changed, 'face')} structural.`,
+    );
+    return true;
+  }
+
+  /** T5.34: the copied texture alignment, kept outside the document. */
+  private alignmentClipboard: {
+    name: string;
+    offset: [number, number];
+    rotation: number;
+    scale: [number, number];
+  } | null = null;
+
+  /** The active face reference: the texture focus face or the first target. */
+  private activeFaceRef(): { brush: string; face: number } | null {
+    const focus = this.textureFocus();
+    if (focus?.brush && focus.position > 0) {
+      return { brush: focus.brush, face: focus.faces[focus.position - 1]! };
+    }
+    const targets = this.textureTargets();
+    return targets.length > 0 ? targets[0]! : null;
+  }
+
+  /** Copies the active face's texture and alignment (T5.34). */
+  copyTextureAlignment(): boolean {
+    const ref = this.activeFaceRef();
+    if (!ref) return false;
+    const node = this.document.nodes.get(ref.brush);
+    if (node?.kind !== 'brush') return false;
+    const tex = node.faces[ref.face]?.tex;
+    if (!tex) return false;
+    this.alignmentClipboard = {
+      name: tex.name,
+      offset: [...tex.offset],
+      rotation: tex.rotation,
+      scale: [...tex.scale],
+    };
+    this.log('info', `Copied the alignment of ${tex.name}.`);
+    return true;
+  }
+
+  /** Pastes the copied alignment onto every target face, one undo step. */
+  pasteTextureAlignment(): boolean {
+    const clip = this.alignmentClipboard;
+    if (!clip) return false;
+    return this.applyAlignmentToTargets((tex) => ({
+      ...tex,
+      name: clip.name,
+      offset: [...clip.offset] as [number, number],
+      rotation: clip.rotation,
+      scale: [...clip.scale] as [number, number],
+    }));
+  }
+
+  /**
+   * Align to adjacent face (T5.34): copies the copied face's texture,
+   * rotation and scale, and solves each target face's offset so the texture
+   * is continuous with the source at the target face's centroid — exact
+   * along a shared edge when the orientations are compatible.
+   */
+  alignTextureToAdjacent(): boolean {
+    const clip = this.alignmentClipboard;
+    const sourceRef = this.activeFaceRef();
+    if (!clip || !sourceRef) return false;
+    const sourceNode = this.document.nodes.get(sourceRef.brush);
+    if (sourceNode?.kind !== 'brush') return false;
+    const sourceAnalysis = analyzeBrush(sourceNode);
+    const sourcePlane = sourceAnalysis.planes[sourceRef.face];
+    if (!sourcePlane) return false;
+    const sourceAxes = texAxes(sourcePlane, {
+      offset: clip.offset,
+      rotation: clip.rotation,
+      scale: clip.scale,
+    });
+    return this.applyAlignmentToTargets((tex, facePlane, centroid) => {
+      // Solve the target offset so uv matches the source at the centroid.
+      // Width/height cancel because both faces share the copied texture.
+      const targetAxes = texAxes(facePlane, {
+        offset: [0, 0],
+        rotation: clip.rotation,
+        scale: clip.scale,
+      });
+      const dotSrc =
+        centroid[0] * sourceAxes.s[0] +
+        centroid[1] * sourceAxes.s[1] +
+        centroid[2] * sourceAxes.s[2];
+      const dotTgt =
+        centroid[0] * targetAxes.s[0] +
+        centroid[1] * targetAxes.s[1] +
+        centroid[2] * targetAxes.s[2];
+      const dotSrcT =
+        centroid[0] * sourceAxes.t[0] +
+        centroid[1] * sourceAxes.t[1] +
+        centroid[2] * sourceAxes.t[2];
+      const dotTgtT =
+        centroid[0] * targetAxes.t[0] +
+        centroid[1] * targetAxes.t[1] +
+        centroid[2] * targetAxes.t[2];
+      return {
+        ...tex,
+        name: clip.name,
+        rotation: clip.rotation,
+        scale: [...clip.scale] as [number, number],
+        offset: [
+          Math.round(dotSrc + sourceAxes.shiftS - dotTgt),
+          Math.round(dotSrcT + sourceAxes.shiftT - dotTgtT),
+        ],
+      };
+    });
+  }
+
+  /** Applies a per-face texture transform to every target face in one undo step. */
+  private applyAlignmentToTargets(
+    transform: (tex: FaceTexture, plane: { n: Vec3; d: number }, centroid: Vec3) => FaceTexture,
+  ): boolean {
+    const targets = this.textureTargets();
+    if (targets.length === 0) {
+      this.log('warning', 'No faces targeted.');
+      return false;
+    }
+    this.executeCommand({
+      label: 'Paste texture alignment',
+      run: (doc) => {
+        let patch: Patch | null = null;
+        let working = doc;
+        const byBrush = new Map<string, Set<number>>();
+        for (const ref of targets) {
+          if (!byBrush.has(ref.brush)) byBrush.set(ref.brush, new Set());
+          byBrush.get(ref.brush)!.add(ref.face);
+        }
+        for (const [brushId, faceSet] of byBrush) {
+          const node = working.nodes.get(brushId);
+          if (node?.kind !== 'brush') continue;
+          const analysis = analyzeBrush(node);
+          const faces = node.faces.map((face, index) => {
+            if (!faceSet.has(index)) return face;
+            const plane = analysis.planes[index];
+            const polygon = analysis.polygons[index];
+            if (!plane || !polygon || polygon.length === 0) return face;
+            const centroid: Vec3 = [0, 0, 0];
+            for (const point of polygon) {
+              centroid[0] += point[0] / polygon.length;
+              centroid[1] += point[1] / polygon.length;
+              centroid[2] += point[2] / polygon.length;
+            }
+            return { ...face, tex: transform(face.tex, plane, centroid) };
+          });
+          const effective = replaceNodePatch(working, brushId, { ...node, faces });
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('no faces to align');
+        return patch;
+      },
+    });
+    return true;
+  }
+
+  /**
+   * Find and replace texture (T5.29): swaps one texture name for another on
+   * every face in the selection — or the whole map when nothing is selected —
+   * as one undo step. Alignment and surface attributes are untouched.
+   */
+  replaceTexture(find: string, replace: string): number {
+    const from = find.trim().toLowerCase();
+    const to = replace.trim();
+    if (!from || !to || from === to.toLowerCase()) return 0;
+    const scope = this.selection.size > 0 ? this.selection : new Set(this.document.nodes.keys());
+    let count = 0;
+    try {
+      this.executeCommand({
+        label: 'Replace texture',
+        run(doc) {
+          let patch: Patch | null = null;
+          let working = doc;
+          const counted = new Set<string>();
+          const walk = (id: string) => {
+            const node = working.nodes.get(id);
+            if (!node) return;
+            if (node.kind === 'brush') {
+              let changed = false;
+              const faces = node.faces.map((face) => {
+                if (face.tex.name.toLowerCase() !== from) return face;
+                changed = true;
+                counted.add(id);
+                return { ...face, tex: { ...face.tex, name: to } };
+              });
+              if (changed) {
+                const effective = replaceNodePatch(working, id, { ...node, faces });
+                patch = patch ? mergePatches(patch, effective) : effective;
+                working = applyPatch(working, effective);
+              }
+            } else if (node.kind === 'entity' || node.kind === 'group') {
+              for (const child of node.children) walk(child);
+            }
+          };
+          for (const id of scope) walk(id);
+          count = counted.size;
+          if (!patch) throw new Error(`texture ${from} not found`);
+          return patch;
+        },
+      });
+    } catch {
+      return 0;
+    }
+    if (count > 0) this.log('info', `Replaced ${from} with ${to} on ${plural(count, 'brush')}.`);
+    return count;
+  }
+
+  /** T5.28: layers — definitions live in the project's editor data. */
+  private layerRows: LayerRow[] = [];
+
+  get layers(): readonly LayerRow[] {
+    return this.layerRows;
+  }
+
+  layerStateOf(id: string): { hidden: boolean; locked: boolean } {
+    const node = this.document.nodes.get(id);
+    if (!node) return { hidden: false, locked: false };
+    return layerState(node, this.layerRows);
+  }
+
+  /** Whether a node is hidden or locked by its layer (T5.28). */
+  nodeLayerState(id: string): { hidden: boolean; locked: boolean } {
+    return this.layerStateOf(id);
+  }
+
+  addLayer(name: string, color?: string): string {
+    const id = createId();
+    this.layerRows = [
+      ...this.layerRows,
+      { id, name: name || `Layer ${this.layerRows.length + 1}`, ...(color ? { color } : {}) },
+    ];
+    this.emit({ type: 'layers' });
+    return id;
+  }
+
+  removeLayer(id: string): boolean {
+    const before = this.layerRows.length;
+    this.layerRows = this.layerRows.filter((row) => row.id !== id);
+    if (this.layerRows.length === before) return false;
+    // Membership strips with the layer, as one undoable patch series.
+    this.executeCommand({
+      label: 'Remove layer',
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const node of doc.nodes.values()) {
+          if ((node as { layer?: string }).layer !== id) continue;
+          const next = { ...node } as typeof node;
+          delete (next as { layer?: string }).layer;
+          const effective = replaceNodePatch(working, node.id, next);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('layer has no members');
+        return patch;
+      },
+    });
+    this.emit({ type: 'layers' });
+    return true;
+  }
+
+  setLayerFlag(id: string, flag: 'hidden' | 'locked', value: boolean): void {
+    this.layerRows = this.layerRows.map((row) => {
+      if (row.id !== id) return row;
+      const next = { ...row };
+      if (value) next[flag] = true;
+      else delete next[flag];
+      return next;
+    });
+    this.emit({ type: 'layers' });
+  }
+
+  renameLayerColor(id: string, color: string): void {
+    this.layerRows = this.layerRows.map((row) => (row.id === id ? { ...row, color } : row));
+    this.emit({ type: 'layers' });
+  }
+
+  renameLayer(id: string, name: string): void {
+    this.layerRows = this.layerRows.map((row) => (row.id === id ? { ...row, name } : row));
+    this.emit({ type: 'layers' });
+  }
+
+  /** Assigns the selection to a layer — or clears membership with null. */
+  assignSelectionToLayer(layerId: string | null): boolean {
+    const ids = [...this.selection].filter((id) => id !== this.document.worldspawn);
+    if (ids.length === 0) return false;
+    this.executeCommand({
+      label: layerId ? 'Assign to layer' : 'Clear layer',
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const id of ids) {
+          const node = working.nodes.get(id);
+          if (!node) continue;
+          const next = { ...node } as typeof node;
+          if (layerId) (next as { layer?: string }).layer = layerId;
+          else delete (next as { layer?: string }).layer;
+          const effective = replaceNodePatch(working, id, next);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('nothing to assign');
+        return patch;
+      },
+    });
+    return true;
+  }
+
+  /** T5.27: selection counts and bounds for the status bar. */
+  selectionInfo(): {
+    count: number;
+    brushes: number;
+    entities: number;
+    bounds: { min: Vec3; max: Vec3 } | null;
+  } {
+    let brushes = 0;
+    let entities = 0;
+    for (const id of this.selection) {
+      const node = this.document.nodes.get(id);
+      if (node?.kind === 'brush') brushes++;
+      else if (node?.kind === 'entity') entities++;
+    }
+    const box = selectionBounds(this.document, this.selection, (node) =>
+      this.entityVisualBounds(node),
+    );
+    return {
+      count: this.selection.size,
+      brushes,
+      entities,
+      bounds: box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null,
+    };
+  }
+
+  /** T5.27: file name and last-saved time for the file status section. */
+  private lastSavedAtValue: number | null = null;
+
+  get lastSavedAt(): number | null {
+    return this.lastSavedAtValue;
+  }
+
+  fileInfo(): { name: string; savedAt: number | null; dirty: boolean } {
+    return {
+      name: this.map ?? 'untitled',
+      savedAt: this.lastSavedAtValue,
+      dirty: this.hasUnsavedChanges,
+    };
+  }
+
+  /** T5.26: display filters — view state, never in the document. */
+  private displayFilterValue = { ...noDisplayFilter };
+
+  get displayFilter(): DisplayFilter {
+    return this.displayFilterValue;
+  }
+
+  /** Toggles one display-filter category; the shell resyncs the renderer. */
+  toggleDisplayFilter(key: keyof DisplayFilter): boolean {
+    this.displayFilterValue = {
+      ...this.displayFilterValue,
+      [key]: !this.displayFilterValue[key],
+    };
+    this.emit({ type: 'document' });
+    return this.displayFilterValue[key];
   }
 
   /** Hidden/locked inherited state of a node. */
@@ -778,6 +1344,28 @@ export class EditorApp {
   }
 
   /** Target–targetname link pairs for the 2D link lines. */
+  /**
+   * Jump to target (T5.40): selects the entity named by the selection's
+   * `target` key. Returns the target id, or null when there is none.
+   */
+  jumpToTarget(): string | null {
+    const selected = [...this.selection]
+      .map((id) => this.document.nodes.get(id))
+      .filter((node) => node?.kind === 'entity');
+    for (const entity of selected) {
+      const target = entity?.props.find(([key]) => key === 'target')?.[1];
+      if (!target) continue;
+      for (const node of this.document.nodes.values()) {
+        if (node.kind !== 'entity') continue;
+        if (node.props.find(([key]) => key === 'targetname')?.[1] === target) {
+          this.setSelection([node.id]);
+          return node.id;
+        }
+      }
+    }
+    return null;
+  }
+
   targetLinks() {
     return targetLinks(this.document);
   }
@@ -1222,6 +1810,94 @@ export class EditorApp {
   }
 
   /** The native open-file-picker path. Returns false when the user cancels. */
+  /** The recent-files list, most recent first (T5.4). */
+  get recentFileNames(): readonly string[] {
+    return this.recentFiles;
+  }
+
+  /** Records a successfully opened or saved file at the front of the list. */
+  private recordRecent(name: string): void {
+    const next = addRecentFile(this.recentFiles, name);
+    if (
+      next.length === this.recentFiles.length &&
+      next.every((n, i) => n === this.recentFiles[i])
+    ) {
+      return;
+    }
+    this.recentFiles = next;
+    void this.saveRecentFilesCb?.(next);
+    this.emit({ type: 'recent' });
+  }
+
+  /** Drops a recent entry whose file can no longer be opened. */
+  private dropRecent(name: string): void {
+    this.recentFiles = removeRecentFile(this.recentFiles, name);
+    void this.saveRecentFilesCb?.(this.recentFiles);
+    void this.deleteRecentFileHandleCb?.(name);
+    this.emit({ type: 'recent' });
+  }
+
+  /** True when stored handles let recent files reopen without a picker. */
+  get canReopenRecentFiles(): boolean {
+    return this.loadRecentFileHandleCb !== undefined;
+  }
+
+  /**
+   * Reopens a recent file through its stored handle (T5.4). The click
+   * that calls this is the user gesture the permission request needs.
+   * Entries that cannot be read any more are dropped with a log line.
+   */
+  async openRecentFile(name: string): Promise<boolean> {
+    if (!this.loadRecentFileHandleCb) {
+      return false;
+    }
+    try {
+      const handle = await this.loadRecentFileHandleCb(name);
+      if (!handle) {
+        this.dropRecent(name);
+        this.log('warning', `Recent file ${name} is no longer available and was removed.`);
+        return false;
+      }
+      const permissionApi = handle as FileSystemHandle & {
+        queryPermission?: (desc: { mode: string }) => Promise<string>;
+        requestPermission?: (desc: { mode: string }) => Promise<string>;
+      };
+      if (permissionApi.queryPermission && permissionApi.requestPermission) {
+        let permission = await permissionApi.queryPermission({ mode: 'read' });
+        if (permission === 'prompt') {
+          permission = await permissionApi.requestPermission({ mode: 'read' });
+        }
+        if (permission !== 'granted') {
+          this.log('warning', `Permission to read ${name} was not granted.`);
+          return false;
+        }
+      }
+      const file = await (handle as FileSystemFileHandle).getFile();
+      return await this.openMapFile(file);
+    } catch {
+      this.dropRecent(name);
+      this.log('warning', `Recent file ${name} is no longer available and was removed.`);
+      return false;
+    }
+  }
+
+  /**
+   * Returns to an empty document (T5.2): File → New and Close both end
+   * here, because the editor always holds exactly one document.
+   */
+  newDocument(): void {
+    this.layerRows = [];
+    const doc = createInitialDocument();
+    this.bus.reset(doc);
+    this.selectionManager.clear();
+    this.selectTool.syncDocument(doc);
+    this.textureTool.syncDocument(doc);
+    this.map = null;
+    this.dirty = false;
+    this.emit({ type: 'document' });
+    this.log('ok', 'New empty document.');
+  }
+
   async openMapPicker(): Promise<boolean> {
     if (!this.pickMapFile) {
       return false;
@@ -1247,11 +1923,16 @@ export class EditorApp {
   async openMapText(name: string, text: string): Promise<boolean> {
     try {
       const doc = parseMap(text);
+      // A plain .map has no layer data — membership attributes would be
+      // stripped on export anyway, so reset the definitions.
+      this.layerRows = [];
       this.bus.reset(doc);
       this.selectionManager.clear();
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log('ok', `Opened map ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -1279,6 +1960,8 @@ export class EditorApp {
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log('ok', `Opened qoole scene ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -1302,6 +1985,8 @@ export class EditorApp {
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log(
         'ok',
@@ -1325,6 +2010,12 @@ export class EditorApp {
     return this.selectionManager.execute(command);
   }
 
+  /** Updates the undo entry cap live (T5.6); 0 is unlimited. */
+  setUndoLevels(levels: number): void {
+    this.bus.setEntryLimit(levels);
+    this.emit({ type: 'document' });
+  }
+
   get canUndo(): boolean {
     return this.bus.canUndo;
   }
@@ -1341,12 +2032,107 @@ export class EditorApp {
     return this.selectionManager.redo();
   }
 
+  /** The selectable nodes (T5.20): in scope, not hidden or locked. */
+  private selectableIds(): string[] {
+    return [...this.document.nodes.keys()].filter((id) => {
+      if (id === this.document.worldspawn || !this.inScope(id)) return false;
+      const state = effectiveGroupState(this.document, id);
+      const layer = this.layerStateOf(id);
+      return !state.hidden && !state.locked && !layer.hidden && !layer.locked;
+    });
+  }
+
+  /** Selects every selectable node (T5.20). */
+  selectAll(): void {
+    this.setSelection(this.selectableIds());
+  }
+
+  /** Inverts the selection inside the selectable set (T5.20). */
+  invertSelection(): void {
+    this.setSelection(this.selectableIds().filter((id) => !this.selection.has(id)));
+  }
+
+  /** Selects the brushes using the given — or the current — texture (T5.20). */
+  selectByTexture(name?: string): number {
+    const texture = name ?? this.currentTextureName;
+    const ids = this.selectableIds().filter((id) => {
+      const node = this.document.nodes.get(id);
+      return node?.kind === 'brush' && node.faces.some((face) => face.tex.name === texture);
+    });
+    this.setSelection(ids);
+    return ids.length;
+  }
+
+  /** Selects the entities of the given classname, or the brushes inside them (T5.20). */
+  selectByClassname(classname: string): number {
+    const ids = this.selectableIds().filter((id) => {
+      const node = this.document.nodes.get(id);
+      if (!node) return false;
+      if (node.kind === 'entity' && entityProp(node, 'classname') === classname) return true;
+      const parent = this.document.parent.get(id);
+      const owner = parent ? this.document.nodes.get(parent) : undefined;
+      return owner?.kind === 'entity' && entityProp(owner, 'classname') === classname;
+    });
+    this.setSelection(ids);
+    return ids.length;
+  }
+
+  /**
+   * Selects the brushes touching the current selection's bounds (T5.20) —
+   * any overlap counts — or fully inside them for the inside variant.
+   */
+  private selectByBounds(mode: 'touching' | 'inside'): number {
+    const box = this.selectionBounds();
+    if (!box) return 0;
+    const ids = this.selectableIds().filter((id) => {
+      if (this.selection.has(id)) return false;
+      const node = this.document.nodes.get(id);
+      if (node?.kind !== 'brush') return false;
+      const aabb = analyzeBrush(node).aabb;
+      if (!aabb) return false;
+      if (mode === 'inside') {
+        return [0, 1, 2].every(
+          (axis) => aabb.min[axis]! >= box.min[axis]! && aabb.max[axis]! <= box.max[axis]!,
+        );
+      }
+      // Face contact counts as touching, hence the inclusive comparison.
+      return [0, 1, 2].every(
+        (axis) => aabb.min[axis]! <= box.max[axis]! && aabb.max[axis]! >= box.min[axis]!,
+      );
+    });
+    this.setSelection([...this.selection, ...ids]);
+    return ids.length;
+  }
+
+  selectTouching(): number {
+    return this.selectByBounds('touching');
+  }
+
+  selectInside(): number {
+    return this.selectByBounds('inside');
+  }
+
   setSelection(ids: Iterable<string>): void {
     // Locked groups lock their whole subtree out of the selection.
     const filtered = [...ids].filter(
       (id) => !effectiveGroupState(this.document, id).locked && this.inScope(id),
     );
     this.selectionManager.setSelection(filtered);
+  }
+
+  /** Renames any node as an undoable command (T5.21); empty clears the name. */
+  renameNode(id: string, name: string): boolean {
+    const node = this.document.nodes.get(id);
+    if (!node) return false;
+    const trimmed = name.trim();
+    const next = { ...node } as typeof node;
+    if (trimmed) {
+      next.name = trimmed;
+    } else {
+      delete next.name;
+    }
+    this.executeCommand({ label: 'Rename', run: (doc) => replaceNodePatch(doc, id, next) });
+    return true;
   }
 
   /** Minimal entity placement for Gate 2; the full class-aware entity tool is P4.4. */
@@ -1466,6 +2252,23 @@ export class EditorApp {
     return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
   }
 
+  /** The bounding box of one node, descending into containers (T5.24). */
+  nodeBounds(id: string): { min: Vec3; max: Vec3 } | null {
+    const box = selectionBounds(this.document, new Set(subtreeIds(this.document, id)), (node) =>
+      this.entityVisualBounds(node),
+    );
+    return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
+  }
+
+  /** The bounding box of everything inside the current scope (T5.8). */
+  scopeBounds(): { min: Vec3; max: Vec3 } | null {
+    if (!this.scopeId) return null;
+    const ids = new Set([...this.document.nodes.keys()].filter((id) => this.inScope(id)));
+    if (ids.size === 0) return null;
+    const box = selectionBounds(this.document, ids, (node) => this.entityVisualBounds(node));
+    return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
+  }
+
   /** The idle handle dot diameter in CSS px; the hit radius follows it (T15.3). */
   setHandleSize(value: number): void {
     this.handleSizePx = value;
@@ -1488,7 +2291,13 @@ export class EditorApp {
   }
 
   csgSubtract(): boolean {
-    const result = subtractSelectionPatch(this.document, this.selection);
+    // T5.19: inside a scope the subtraction touches only the scope's brushes;
+    // outside a scope the behaviour is unchanged.
+    const result = subtractSelectionPatch(
+      this.document,
+      this.selection,
+      this.scopeId ? (id) => this.inScope(id) : undefined,
+    );
     if (!result) {
       this.log('warning', 'CSG Subtract needs a selected cutter overlapping another brush.');
       return false;
@@ -1582,6 +2391,28 @@ export class EditorApp {
   }
 
   /**
+   * Merges the selected brushes when their union is convex (T5.48). One
+   * undo step, the merged brush keeps the first selection's id; the log
+   * says why not otherwise.
+   */
+  csgMerge(): boolean {
+    const result = mergeSelectionPatch(this.document, this.selection);
+    if (!result) {
+      this.log('warning', 'CSG Merge needs same-parent selected brushes whose union is convex.');
+      return false;
+    }
+    try {
+      this.executeCommand({ label: 'CSG Merge', run: () => result.patch });
+      this.setSelection(result.ids);
+      this.log('ok', `CSG Merge combined ${plural(result.targets, 'brush')}.`);
+      return true;
+    } catch (error) {
+      this.log('warning', `CSG Merge failed: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /**
    * Snaps the selection bounding box onto the nearest grid line (T375.5):
    * `center` aligns the bbox centre in both of the view's axes, the edge
    * modes align just that edge in its axis. The 3D view uses the top-view
@@ -1628,6 +2459,26 @@ export class EditorApp {
     return true;
   }
 
+  /**
+   * Arrow-key nudge (T5.18): the selection moves one snap-grid step in the
+   * plane of the view under the pointer, with the texture-lock rule of the
+   * move drag.
+   */
+  nudgeSelection(view: 'xy' | 'xz' | 'yz', dx: number, dy: number): boolean {
+    if (this.selection.size === 0) return false;
+    const axes = view === 'xy' ? [0, 1] : view === 'xz' ? [0, 2] : [1, 2];
+    const grid = this.snapGridSize;
+    const delta: [number, number, number] = [0, 0, 0];
+    delta[axes[0]!] = dx * grid;
+    delta[axes[1]!] = dy * grid;
+    this.executeCommand(
+      createTransformCommand('Nudge selection', [...this.selection], mat4Translation(delta), {
+        textureLock: this.textureLock,
+      }),
+    );
+    return true;
+  }
+
   hollowSelection(direction: 'inward' | 'outward', thickness = 8): boolean {
     const result = hollowSelectionPatch(this.document, this.selection, direction, thickness);
     if (!result) {
@@ -1653,6 +2504,13 @@ export class EditorApp {
   }
 
   copySelectionText(): string | null {
+    // T5.37/D3: entities and groups copy as JSON subtrees with all their
+    // attributes; pure brush selections keep the interoperable .map text.
+    const hasContainers = [...this.selection].some((id) => {
+      const node = this.document.nodes.get(id);
+      return node?.kind === 'entity' || node?.kind === 'group';
+    });
+    if (hasContainers) return selectionToSnippetText(this.document, this.selection);
     return selectionToMapText(this.document, this.selection);
   }
 
@@ -1698,7 +2556,9 @@ export class EditorApp {
 
   pasteMapText(text: string, offset: [number, number, number] = [0, 0, 0]): boolean {
     try {
-      const pasted = mapTextToPastePatch(this.document, text, offset);
+      const pasted = isSnippetText(text)
+        ? snippetToPastePatch(this.document, offsetSnippetText(text, offset))
+        : mapTextToPastePatch(this.document, text, offset);
       if (!pasted.patch) return false;
       this.executeCommand({ label: 'Paste selection', run: () => pasted.patch! });
       this.setSelection(pasted.ids);
@@ -1709,12 +2569,31 @@ export class EditorApp {
     }
   }
 
-  async pasteClipboard(): Promise<boolean> {
+  /**
+   * Pastes the clipboard (T5.16): the snippet's bounds centre lands at the
+   * given view centre — the centre of the view under the pointer — snapped
+   * to the snap grid. Without a centre the paste is in place.
+   */
+  async pasteClipboard(centre?: readonly [number, number, number]): Promise<boolean> {
+    const paste = (text: string): boolean => {
+      let offset: [number, number, number] = [0, 0, 0];
+      if (centre) {
+        const snippet = snippetCentre(text);
+        if (snippet) {
+          const grid = this.snapGridSize;
+          offset = [0, 1, 2].map((axis) => {
+            const target = grid > 0 ? Math.round(centre[axis]! / grid) * grid : centre[axis]!;
+            return target - snippet[axis]!;
+          }) as [number, number, number];
+        }
+      }
+      return this.pasteMapText(text, offset);
+    };
     if (this.clipboard) {
       const text = await this.clipboard.readText().catch(() => null);
-      if (text !== null) return this.pasteMapText(text);
+      if (text !== null) return paste(text);
     }
-    return this.clipboardMirror !== null ? this.pasteMapText(this.clipboardMirror) : false;
+    return this.clipboardMirror !== null ? paste(this.clipboardMirror) : false;
   }
 
   /** Saves the current selection as a named prefab snippet in OPFS. */
@@ -1734,12 +2613,53 @@ export class EditorApp {
     return true;
   }
 
+  /**
+   * Imports an external `.map` or `.qle` file into the prefab library
+   * (T5.38): the content round-trips through the existing parsers, so a qle
+   * becomes plain map text in the store.
+   */
+  async importPrefab(fileName: string, text: string): Promise<boolean> {
+    if (!this.prefabStore) {
+      this.log('warning', 'Prefab storage is unavailable.');
+      return false;
+    }
+    const base = fileName.replace(/\.(map|qle)$/i, '').replace(/[^a-zA-Z0-9_\/-]/g, '_');
+    if (!base) return false;
+    try {
+      let mapText: string;
+      if (/\.qle$/i.test(fileName)) {
+        const parsed = parseQle(text);
+        if (!parsed.ok) {
+          this.log('warning', `Prefab import failed: not a readable .qle file.`);
+          return false;
+        }
+        mapText = writeMap(qleToDocument(parsed.file), { mode: 'clipboard' }).text;
+      } else {
+        parseMap(text);
+        mapText = text;
+      }
+      await this.prefabStore.save(base, mapText);
+      this.emit({ type: 'game' });
+      this.log('ok', `Prefab ${base} imported.`);
+      return true;
+    } catch (error) {
+      this.log('warning', `Prefab import failed: ${errorText(error)}`);
+      return false;
+    }
+  }
+
   /** Lists the stored prefabs, newest first, after the built-in library (T375.13). */
   async listPrefabs(): Promise<readonly { name: string; savedAt: number }[]> {
     const library = PREFAB_LIBRARY.map(({ name }) => ({ name, savedAt: 0 }));
     if (!this.prefabStore) return library;
     const entries = await this.prefabStore.list();
     return [...library, ...entries.map(({ name, savedAt }) => ({ name, savedAt }))];
+  }
+
+  /** The stored or library text of a prefab, for the preview (T5.39). */
+  async prefabText(name: string): Promise<string | null> {
+    const libraryText = PREFAB_LIBRARY.find((prefab) => prefab.name === name)?.text ?? null;
+    return libraryText ?? (this.prefabStore ? await this.prefabStore.load(name) : null);
   }
 
   /** Inserts a prefab at the given world offset, as one undoable command. */
@@ -1751,7 +2671,9 @@ export class EditorApp {
       return false;
     }
     try {
-      const pasted = mapTextToPastePatch(this.document, text, offset, this.insertionParent);
+      const pasted = isSnippetText(text)
+        ? snippetToPastePatch(this.document, offsetSnippetText(text, offset), this.insertionParent)
+        : mapTextToPastePatch(this.document, text, offset, this.insertionParent);
       if (!pasted.patch) return false;
       this.executeCommand({ label: `Insert prefab ${name}`, run: () => pasted.patch! });
       this.setSelection(pasted.ids);
@@ -1759,6 +2681,33 @@ export class EditorApp {
       return true;
     } catch (error) {
       this.log('warning', `Prefab insert failed: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  /** Inserts a parametrically generated shape (T5.50) through the prefab paste pipeline. */
+  insertGenerated(
+    kind: GeneratorKind,
+    params: GeneratorParams,
+    offset: [number, number, number] = [0, 0, 0],
+  ): boolean {
+    let brushes;
+    try {
+      brushes = generateBrushes(kind, params, this.currentTexture);
+    } catch (error) {
+      this.log('warning', error instanceof Error ? error.message : String(error));
+      return false;
+    }
+    try {
+      const text = brushesToMapText(brushes);
+      const pasted = mapTextToPastePatch(this.document, text, offset, this.insertionParent);
+      if (!pasted.patch) return false;
+      this.executeCommand({ label: `Generate ${kind}`, run: () => pasted.patch! });
+      this.setSelection(pasted.ids);
+      this.log('ok', `Generated ${kind} (${brushes.length} brushes).`);
+      return true;
+    } catch (error) {
+      this.log('warning', `Generate failed: ${errorText(error)}`);
       return false;
     }
   }
@@ -1800,6 +2749,7 @@ export class EditorApp {
     this.selectTool.behavior = mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'select';
     this.brushTool.cancel();
     this.clipTool.cancel();
+    this.measureTool.cancel();
     this.mirrorTool.cancel();
     this.vertexTool.cancel();
     this.textureTool.cancel();
@@ -1845,11 +2795,13 @@ export class EditorApp {
             ? this.mirrorTool
             : this.toolMode === 'vertex' || this.toolMode === 'face'
               ? this.vertexTool
-              : this.toolMode === 'texture'
-                ? this.textureTool
-                : this.toolMode === 'entity'
-                  ? this.entityTool
-                  : this.selectTool;
+              : this.toolMode === 'measure'
+                ? this.measureTool
+                : this.toolMode === 'texture'
+                  ? this.textureTool
+                  : this.toolMode === 'entity'
+                    ? this.entityTool
+                    : this.selectTool;
     const output = tool.pointer(event);
     for (const command of output.commands) {
       try {
@@ -1869,6 +2821,9 @@ export class EditorApp {
       this.currentTexture = output.pickedTexture;
       this.log('info', `Picked texture ${output.pickedTexture}.`);
       this.emit({ type: 'tool' });
+    }
+    if (output.measured) {
+      this.measure(output.measured[0], output.measured[1]);
     }
     return output;
   }
@@ -1959,7 +2914,87 @@ export class EditorApp {
     return writeProject(this.document, {
       gridSize: this.gridSize,
       ...(this.modEntityDefTexts.length > 0 ? { modEntityDefs: this.modEntityDefTexts } : {}),
+      ...(this.layerRows.length > 0 ? { layers: this.layerRows.map((row) => ({ ...row })) } : {}),
+      ...(this.cameraBookmarkList.length > 0
+        ? {
+            cameraBookmarks: this.cameraBookmarkList.map((b) => ({
+              ...b,
+              position: [...b.position],
+            })),
+          }
+        : {}),
     });
+  }
+
+  /** Named 3D camera positions (T5.12), stored in the project file only. */
+  get cameraBookmarks(): readonly {
+    name: string;
+    position: readonly number[];
+    yaw: number;
+    pitch: number;
+  }[] {
+    return this.cameraBookmarkList;
+  }
+
+  private cameraBookmarkList: {
+    name: string;
+    position: readonly number[];
+    yaw: number;
+    pitch: number;
+  }[] = [];
+
+  addCameraBookmark(
+    name: string,
+    position: readonly number[],
+    yaw: number,
+    pitch: number,
+  ): boolean {
+    const trimmed = name.trim();
+    if (!trimmed || this.cameraBookmarkList.some((b) => b.name === trimmed)) return false;
+    this.cameraBookmarkList = [
+      ...this.cameraBookmarkList,
+      { name: trimmed, position: [...position], yaw, pitch },
+    ];
+    this.dirty = true;
+    this.emit({ type: 'document' });
+    return true;
+  }
+
+  renameCameraBookmark(name: string, next: string): boolean {
+    const trimmed = next.trim();
+    const index = this.cameraBookmarkList.findIndex((b) => b.name === name);
+    if (index < 0 || !trimmed || this.cameraBookmarkList.some((b) => b.name === trimmed))
+      return false;
+    this.cameraBookmarkList = this.cameraBookmarkList.map((b) =>
+      b.name === name ? { ...b, name: trimmed } : b,
+    );
+    this.dirty = true;
+    this.emit({ type: 'document' });
+    return true;
+  }
+
+  removeCameraBookmark(name: string): boolean {
+    if (!this.cameraBookmarkList.some((b) => b.name === name)) return false;
+    this.cameraBookmarkList = this.cameraBookmarkList.filter((b) => b.name !== name);
+    this.dirty = true;
+    this.emit({ type: 'document' });
+    return true;
+  }
+
+  private loadCameraBookmarks(value: unknown): void {
+    if (!Array.isArray(value)) return;
+    this.cameraBookmarkList = value
+      .filter(
+        (b): b is { name: string; position: number[]; yaw: number; pitch: number } =>
+          typeof b === 'object' &&
+          b !== null &&
+          typeof (b as { name?: unknown }).name === 'string' &&
+          Array.isArray((b as { position?: unknown }).position) &&
+          (b as { position: unknown[] }).position.length === 3 &&
+          typeof (b as { yaw?: unknown }).yaw === 'number' &&
+          typeof (b as { pitch?: unknown }).pitch === 'number',
+      )
+      .map((b) => ({ name: b.name, position: [...b.position], yaw: b.yaw, pitch: b.pitch }));
   }
 
   /** Injected by main.ts: runs one compile step in a worker. */
@@ -1976,6 +3011,40 @@ export class EditorApp {
 
   /** The parsed leak path of the last compile, or null when there is none. */
   leakPath: readonly [number, number, number][] | null = null;
+  /** The portal polygons of the last compile, drawn when toggled on (T5.46). */
+  portalPolygons: readonly (readonly [number, number, number][])[] = [];
+  portalsVisible = false;
+  /** The measure tool's two world points, null while measuring is off (T5.50). */
+  measurePoints:
+    readonly [readonly [number, number, number], readonly [number, number, number]] | null = null;
+  /** Sets the measure endpoints and reports the distance in units (T5.50). */
+  measure(a: readonly [number, number, number], b: readonly [number, number, number]): number {
+    this.measurePoints = [a, b];
+    this.emit({ type: 'document' });
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    this.log('info', `Measure: ${d.toFixed(1)} units (${Math.round(d / 8)} units in eighths).`);
+    return d;
+  }
+  /** Clears the measure overlay (T5.50). */
+  clearMeasure(): void {
+    this.measurePoints = null;
+    this.emit({ type: 'document' });
+  }
+
+  /** The current map problems for the Problems tab (T5.47). */
+  mapProblems(): MapProblem[] {
+    const doc = this.bus.document;
+    if (!doc) return [];
+    const names = new Set(this.textureDims.keys());
+    return checkMapProblems(doc, (name) => names.has(name));
+  }
+
+  /** Toggles the portal overlay and reports the new state (T5.46). */
+  togglePortals(): boolean {
+    this.portalsVisible = !this.portalsVisible;
+    this.emit({ type: 'document' });
+    return this.portalsVisible;
+  }
   private leakIndex = 0;
 
   /** The next leak point for the camera stepping command (N), advancing each time. */
@@ -2057,6 +3126,11 @@ export class EditorApp {
       );
       if (result.leaked) {
         this.leakPath = result.pts ? parsePts(new TextDecoder().decode(result.pts)) : null;
+        try {
+          this.portalPolygons = result.prt ? parsePrt(new TextDecoder().decode(result.prt)) : [];
+        } catch {
+          this.portalPolygons = [];
+        }
         this.log(
           'error',
           `The map leaks; the path is drawn in the views. N steps the camera along it.`,
@@ -2097,11 +3171,35 @@ export class EditorApp {
       (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') ?? 'untitled') + '.joole.json';
     const saved = await this.saveProjectText(name, this.projectText());
     if (saved) {
+      this.map = typeof saved === 'string' ? saved : name;
       this.dirty = false;
+      this.lastSavedAtValue = Date.now();
+      this.lastSavedAtValue = Date.now();
+      this.recordRecent(this.map);
       void this.autosaveStore?.clearAutosave();
-      this.log('ok', `Project saved as ${name}.`);
+      this.log('ok', `Project saved as ${this.map}.`);
     }
-    return saved;
+    return saved !== false;
+  }
+
+  /**
+   * Save As (T5.3): saves under the given name and adopts it as the
+   * document's name. The `.joole.json` extension is added when missing.
+   */
+  async saveProjectAs(name: string): Promise<boolean> {
+    if (!this.saveProjectText) return false;
+    const trimmed = name.trim().replace(/[/\\]/g, '');
+    if (!trimmed) return false;
+    const fileName = /\.joole\.json$/i.test(trimmed) ? trimmed : `${trimmed}.joole.json`;
+    const saved = await this.saveProjectText(fileName, this.projectText());
+    if (saved) {
+      this.map = typeof saved === 'string' ? saved : fileName;
+      this.dirty = false;
+      this.recordRecent(this.map);
+      void this.autosaveStore?.clearAutosave();
+      this.log('ok', `Project saved as ${this.map}.`);
+    }
+    return saved !== false;
   }
 
   /** The surface-attribute bit tables for the properties panel. */
@@ -2310,6 +3408,13 @@ export class EditorApp {
    * simply do not apply. Continuous editing of one field on the same target
    * set coalesces into a single undo step through the mergeKey.
    */
+  /** Steps one texture property by a delta as one undoable command (T5.30). */
+  stepTextureProperty(field: keyof TexturePropertyValues, delta: number): boolean {
+    const values = this.textureProperties();
+    if (!values) return false;
+    return this.applyTexturePropertyLive(field, values[field] + delta);
+  }
+
   applyTexturePropertyLive(field: keyof TexturePropertyValues, rawValue: number): boolean {
     if (!Number.isFinite(rawValue)) return false;
     const faces = this.textureTargets();
@@ -2495,7 +3600,7 @@ export class EditorApp {
     const result = this.exportMapText();
     for (const warning of result.warnings) this.log('warning', warning);
     const name = (this.map?.replace(/\.(map|qle|bsp|joole\.json)$/i, '') ?? 'untitled') + '.map';
-    return this.saveMapText(name, result.text);
+    return (await this.saveMapText(name, result.text)) !== false;
   }
 
   async openProjectText(name: string, text: string): Promise<boolean> {
@@ -2505,11 +3610,18 @@ export class EditorApp {
       if (Array.isArray(editorField?.modEntityDefs)) {
         this.setModEntityDefs(editorField.modEntityDefs.filter((t) => typeof t === 'string'));
       }
+      this.loadCameraBookmarks(
+        (editorField as { cameraBookmarks?: unknown } | undefined)?.cameraBookmarks,
+      );
+      // T5.28: layer definitions ride in the same editor object.
+      this.layerRows = parseLayers(editorField as Record<string, unknown> | undefined);
       this.bus.reset(doc);
       this.selectionManager.clear();
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
+      this.recordRecent(name);
       this.emit({ type: 'document' });
       this.log('ok', `Opened project ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -2553,6 +3665,7 @@ export class EditorApp {
   /** The renderer's lazy texture loader, over the open VFS, worker and cache. */
   /** The parsed frame-0 wireframe of a model path, once loaded. */
   readonly modelWireframes = new Map<string, Md2Wireframe | null>();
+  private readonly modelMeshes = new Map<string, Md2Mesh | null>();
 
   /**
    * Loads an md2 model through the virtual filesystem and parses its frame-0
@@ -2568,15 +3681,41 @@ export class EditorApp {
     }
     try {
       const bytes = await hit.read();
-      const wire = parseMd2(
-        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
-      );
+      const buffer = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer;
+      const wire = parseMd2(buffer);
       this.modelWireframes.set(path, wire);
+      try {
+        this.modelMeshes.set(path, parseMd2Mesh(buffer));
+      } catch {
+        this.modelMeshes.set(path, null);
+      }
       return wire;
     } catch {
       this.modelWireframes.set(path, null);
       return null;
     }
+  }
+
+  /** The textured mesh of a class model, triggering the lazy load (T5.42). */
+  entityModelMesh(node: { readonly kind: string; readonly props?: [string, string][] }): {
+    mesh: Md2Mesh;
+    skin: string;
+  } | null {
+    const classname = node.props?.find(([k]) => k === 'classname')?.[1];
+    if (!classname) return null;
+    const model = CLASS_MODELS[classname];
+    if (!model) return null;
+    const mesh = this.modelMeshes.get(model);
+    if (!mesh) {
+      void this.loadModel(model).then((loaded) => {
+        if (loaded) this.emit({ type: 'document' });
+      });
+      return null;
+    }
+    return { mesh, skin: mesh.skins[0] ?? '' };
   }
 
   /**
@@ -2675,12 +3814,17 @@ export class EditorApp {
    * default only custom resources are written: anything resolving from a
    * stock source is skipped, unless includeStock overrides it (D5).
    */
-  async exportResources(options: { includeStock: boolean; includeBsp: boolean }): Promise<boolean> {
+  async exportResources(options: {
+    includeStock: boolean;
+    includeBsp: boolean;
+    format?: 'zip' | 'pak';
+  }): Promise<boolean> {
     if (!this.vfs) {
       this.log('error', 'No game data is open.');
       return false;
     }
-    if (!this.deflate) {
+    const format = options.format ?? 'zip';
+    if (format === 'zip' && !this.deflate) {
       this.log('error', 'ZIP compression is unavailable.');
       return false;
     }
@@ -2761,10 +3905,14 @@ export class EditorApp {
       this.log('warning', 'Nothing to export: no custom resources resolved.');
       return false;
     }
-    const zip = await writeZip(entries, this.deflate);
+    // T5.36: the pak format is uncompressed, the zip stays the default (D6).
+    const archive =
+      format === 'pak'
+        ? writePak(entries.map((entry) => ({ name: entry.path, bytes: entry.data })))
+        : await writeZip(entries, this.deflate!);
     const mapBase = (this.map ?? 'map').replace(/\.(map|bsp|qle|joole\.json)$/i, '');
-    const fileName = `${mapBase}-resources.zip`;
-    const saved = this.saveBinaryFile ? await this.saveBinaryFile(fileName, zip) : false;
+    const fileName = `${mapBase}-resources.${format}`;
+    const saved = this.saveBinaryFile ? await this.saveBinaryFile(fileName, archive) : false;
     if (!saved) {
       return false;
     }

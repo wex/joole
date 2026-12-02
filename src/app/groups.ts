@@ -6,7 +6,7 @@ import {
   replaceNodePatch,
   applyPatch,
 } from '@core/doc/index';
-import type { GroupNode, Id, MapDocument, Patch } from '@core/types/index';
+import type { GroupNode, Id, MapDocument, MapNode, Patch } from '@core/types/index';
 
 /**
  * The patch that groups nodes under a new group below their common parent.
@@ -66,15 +66,25 @@ export function setGroupFlagPatch(
   flag: 'hidden' | 'locked',
   value: boolean,
 ): Patch {
-  const group = doc.nodes.get(groupId);
-  if (!group || group.kind !== 'group') throw new Error(`node ${groupId} is not a group`);
-  const next: GroupNode = { ...group };
+  return setNodeFlagPatch(doc, groupId, flag, value);
+}
+
+/** Sets or clears the hidden/locked flag of any node kind (T5.22). */
+export function setNodeFlagPatch(
+  doc: Readonly<MapDocument>,
+  id: Id,
+  flag: 'hidden' | 'locked',
+  value: boolean,
+): Patch {
+  const node = doc.nodes.get(id);
+  if (!node) throw new Error(`node ${id} does not exist`);
+  const next = { ...node } as MapNode;
   if (value) {
     next[flag] = true;
   } else {
     delete next[flag];
   }
-  return replaceNodePatch(doc, groupId, next);
+  return replaceNodePatch(doc, id, next);
 }
 
 /**
@@ -85,12 +95,14 @@ export function effectiveGroupState(
   doc: Readonly<MapDocument>,
   id: Id,
 ): { hidden: boolean; locked: boolean } {
+  // T5.22: every node kind carries the flags, not only groups — the chain
+  // walk reads the node itself and every ancestor.
   let hidden = false;
   let locked = false;
   let at: Id | undefined = id;
   while (at !== undefined) {
     const node = doc.nodes.get(at);
-    if (node?.kind === 'group') {
+    if (node) {
       if (node.hidden) hidden = true;
       if (node.locked) locked = true;
     }

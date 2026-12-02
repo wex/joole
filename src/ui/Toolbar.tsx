@@ -2,6 +2,7 @@ import { createSignal, For, onSettled, Show } from 'solid-js';
 import { SPHERE_SIDE_PRESETS, type PrimitiveKind } from '@core/geom/index';
 import { Icon } from './Icon';
 import { toolInfo } from '@app/toolInfo';
+import { effectiveBindings, formatChord } from '@app/commands';
 import styles from './Toolbar.module.css';
 
 export type ToolbarTool =
@@ -14,20 +15,28 @@ export type ToolbarTool =
   | 'texture'
   | 'entity'
   | 'rotate'
-  | 'scale';
+  | 'scale'
+  | 'measure';
 
 export interface ToolbarProps {
+  /** Key-binding overrides per command id, for menu shortcut labels (T5.1). */
+  readonly keyOverrides?: Record<string, string>;
   readonly gridSize: number;
   readonly scale: number;
   readonly theme: 'dark' | 'light';
   readonly activeTool: ToolbarTool;
   readonly brushPrimitive: PrimitiveKind;
   readonly brushSides: number;
+  readonly recentFiles?: readonly string[];
+  readonly onOpenRecent?: (name: string) => void;
+  readonly onNewMap: () => void;
+  readonly onCloseMap: () => void;
   readonly onOpenGameData: () => void;
   readonly onExportResources: () => void;
   readonly onOpenMap: () => void;
   readonly onOpenSettings: () => void;
   readonly onExportMap: () => void;
+  readonly onSaveAs: () => void;
   readonly onSaveProject: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
@@ -40,6 +49,7 @@ export interface ToolbarProps {
   readonly groupPick: () => boolean;
   readonly onCsgSubtract: () => void;
   readonly onCsgIntersect: () => void;
+  readonly onCsgMerge: () => void;
   readonly onHollow: (direction: 'inward' | 'outward') => void;
   readonly onFlip: (axis: 0 | 1 | 2) => void;
   readonly onMirror: (axis: 0 | 1 | 2) => void;
@@ -90,6 +100,12 @@ const tools = [
 const primitives: PrimitiveKind[] = ['box', 'wedge', 'cylinder', 'cone', 'sphere'];
 
 export function Toolbar(props: ToolbarProps) {
+  // The effective menu shortcut label of a command, or empty when unbound
+  // (T5.1): menus mirror rebinds because the registry is the single source.
+  const sc = (id: string) => {
+    const chord = effectiveBindings(props.keyOverrides ?? {}).get(id);
+    return chord ? formatChord(chord) : '';
+  };
   const [fileOpen, setFileOpen] = createSignal(false);
   const [editOpen, setEditOpen] = createSignal(false);
   const [fileMenuAt, setFileMenuAt] = createSignal({ left: 0, top: 0 });
@@ -178,6 +194,26 @@ export function Toolbar(props: ToolbarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-testid="menu-new-map"
+                onClick={() => choose(props.onNewMap)}
+              >
+                New
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-close-map"
+                onClick={() => choose(props.onCloseMap)}
+              >
+                Close
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
                 data-testid="menu-game-data"
                 onClick={() => choose(props.onOpenGameData)}
               >
@@ -187,6 +223,34 @@ export function Toolbar(props: ToolbarProps) {
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onOpenMap)}>
                 Open Map…
+              </button>
+            </li>
+            <Show when={(props.recentFiles ?? []).length > 0}>
+              <li role="separator" class={styles.separator} aria-hidden="true" />
+              <For each={(props.recentFiles ?? []).slice(0, 8)}>
+                {(name) => (
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid={`menu-recent-${name}`}
+                      onClick={() => choose(() => props.onOpenRecent?.(name))}
+                    >
+                      {name}
+                    </button>
+                  </li>
+                )}
+              </For>
+              <li role="separator" class={styles.separator} aria-hidden="true" />
+            </Show>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-save-as"
+                onClick={() => choose(props.onSaveAs)}
+              >
+                Save As… <span class={styles.shortcut}>{sc('save-as')}</span>
               </button>
             </li>
             <li role="none">
@@ -206,7 +270,7 @@ export function Toolbar(props: ToolbarProps) {
             </li>
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onOpenSettings)}>
-                Settings… <span class={styles.shortcut}>Ctrl+,</span>
+                Settings… <span class={styles.shortcut}>{sc('settings')}</span>
               </button>
             </li>
           </ul>
@@ -243,7 +307,7 @@ export function Toolbar(props: ToolbarProps) {
                 disabled={!props.canUndo}
                 onClick={() => choose(props.onUndo)}
               >
-                Undo <span class={styles.shortcut}>Ctrl+Z</span>
+                Undo {sc('undo') ? <span class={styles.shortcut}>{sc('undo')}</span> : null}
               </button>
             </li>
             <li role="none">
@@ -253,22 +317,23 @@ export function Toolbar(props: ToolbarProps) {
                 disabled={!props.canRedo}
                 onClick={() => choose(props.onRedo)}
               >
-                Redo <span class={styles.shortcut}>Ctrl+Shift+Z</span>
+                Redo {sc('redo') ? <span class={styles.shortcut}>{sc('redo')}</span> : null}
               </button>
             </li>
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onDelete)}>
-                Delete <span class={styles.shortcut}>Del</span>
+                Delete {sc('delete') ? <span class={styles.shortcut}>{sc('delete')}</span> : null}
               </button>
             </li>
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onGroup)}>
-                Group <span class={styles.shortcut}>Ctrl+G</span>
+                Group {sc('group') ? <span class={styles.shortcut}>{sc('group')}</span> : null}
               </button>
             </li>
             <li role="none">
               <button type="button" role="menuitem" onClick={() => choose(props.onUngroup)}>
-                Ungroup <span class={styles.shortcut}>Shift+G</span>
+                Ungroup{' '}
+                {sc('ungroup') ? <span class={styles.shortcut}>{sc('ungroup')}</span> : null}
               </button>
             </li>
             <li role="none">
@@ -287,6 +352,9 @@ export function Toolbar(props: ToolbarProps) {
               </button>
             </li>
             <li role="none">
+              <button type="button" role="menuitem" onClick={() => choose(props.onCsgMerge)}>
+                CSG Merge (convex)
+              </button>
               <button type="button" role="menuitem" onClick={() => choose(props.onCsgIntersect)}>
                 CSG Intersect
               </button>

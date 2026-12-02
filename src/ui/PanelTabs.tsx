@@ -3,11 +3,13 @@ import type { ViewId } from '@render/index';
 import { Icon } from './Icon';
 import styles from './PanelTabs.module.css';
 
-export type BottomTab = 'tree' | 'prefabs' | 'log';
+export type BottomTab = 'tree' | 'layers' | 'prefabs' | 'problems' | 'log';
 
 const contentTabs: readonly { id: BottomTab; label: string }[] = [
   { id: 'tree', label: 'Tree' },
+  { id: 'layers', label: 'Layers' },
   { id: 'prefabs', label: 'Prefabs' },
+  { id: 'problems', label: 'Problems' },
   { id: 'log', label: 'Log' },
 ];
 const viewTabs: readonly { id: ViewId; label: string; key: string }[] = [
