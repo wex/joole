@@ -1479,6 +1479,21 @@ export function EditorShell(props: EditorShellProps) {
           // fills about half of the view.
           frameSelection();
           return;
+        case 'focus-origin':
+          focusOrigin();
+          return;
+        case 'zoom-in':
+        case 'zoom-out': {
+          // T5.9: keyboard zoom for the view under the pointer, in steps of
+          // 1.25× around the view centre.
+          const view = hoveredView ?? activeView();
+          const camera = orthoCamera(view);
+          if (camera) {
+            const factor = command === 'zoom-in' ? 1.25 : 0.8;
+            controller.setCamera(view, { ...camera, zoom: camera.zoom * factor });
+          }
+          return;
+        }
         default: {
           if (command.startsWith('tool-') && !pointerLocked) {
             const tool =
