@@ -71,6 +71,10 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Centre the views on a scope when entering it (T5.25). */
+  readonly scopeAutoCentre: boolean;
+  /** Hide instead of dim everything outside the scope (T5.25). */
+  readonly scopeHideOutside: boolean;
   /** Tree ordering: document order, or sorted by name/position (T5.24). */
   readonly treeSort: 'document' | 'name' | 'x' | 'y' | 'z';
   /** Grid lines on/off (T5.15). */
@@ -132,6 +136,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  scopeAutoCentre: false,
+  scopeHideOutside: false,
   treeSort: 'document',
   gridVisible: true,
   gridMajorEvery: 8,
@@ -158,6 +164,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  scopeAutoCentre: (value) => typeof value === 'boolean',
+  scopeHideOutside: (value) => typeof value === 'boolean',
   treeSort: (value) =>
     value === 'document' || value === 'name' || value === 'x' || value === 'y' || value === 'z',
   gridVisible: (value) => typeof value === 'boolean',

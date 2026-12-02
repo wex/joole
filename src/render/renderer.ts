@@ -327,6 +327,13 @@ export class Renderer {
   }
 
   /** Dims everything outside the entered scope (null clears the scope). */
+  /** T5.25: hide instead of dim everything outside the scope. */
+  setScopeHidden(value: boolean): void {
+    if (!this.doc) return;
+    this.cache.setScopeHidden(this.doc, value);
+    this.invalidate();
+  }
+
   setScope(scopeId: string | null): void {
     if (!this.doc) return;
     this.cache.setScope(this.doc, scopeId);

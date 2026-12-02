@@ -599,6 +599,7 @@ if (typeof settings.undoLevels === 'number') app.setUndoLevels(settings.undoLeve
 app.snapEnabled = settings.snapEnabled;
 app.setSnapSize(settings.snapSize);
 renderer.setGridOptions(settings.gridVisible, settings.gridMajorEvery);
+if (settings.scopeHideOutside) renderer.setScopeHidden(true);
 if (typeof settings.renderStyle === 'string')
   renderer.setMode3d(settings.renderStyle as 'wireframe' | 'flat' | 'textured');
 renderer.setHandleSize(settings.handleSize);
@@ -762,6 +763,8 @@ mountEditorShell(
       colors: settings.colors,
       gridVisible: settings.gridVisible,
       gridMajorEvery: settings.gridMajorEvery,
+      scopeAutoCentre: settings.scopeAutoCentre,
+      scopeHideOutside: settings.scopeHideOutside,
       treeSort: settings.treeSort,
       snapSize: settings.snapSize,
       snapEnabled: settings.snapEnabled,

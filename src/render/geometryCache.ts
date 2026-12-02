@@ -342,6 +342,17 @@ export class GeometryCache {
    */
   private scopeId: Id | null = null;
   private scopeMembers = new Set<Id>();
+  private scopeHidden = false;
+
+  /** T5.25: hide instead of dim everything outside the scope. */
+  setScopeHidden(doc: Readonly<MapDocument>, value: boolean): void {
+    if (this.scopeHidden === value) return;
+    this.scopeHidden = value;
+    // The addNode decision changes for every out-of-scope node, so resync.
+    this.setDocument(doc);
+    this.refreshStates();
+    this.rebuildOverlay();
+  }
 
   /** Sets the entered scope: nodes outside it are dimmed. null shows everything. */
   setScope(doc: Readonly<MapDocument>, scopeId: Id | null): void {
@@ -356,6 +367,10 @@ export class GeometryCache {
         }
       };
       walk(scopeId);
+    }
+    if (this.scopeHidden) {
+      // Node visibility depends on membership, so the sync must re-evaluate.
+      this.setDocument(doc);
     }
     this.refreshStates();
     this.rebuildOverlay();
@@ -807,6 +822,8 @@ export class GeometryCache {
 
   /** A node hidden itself or inside a hidden chain is not drawn (T5.22). */
   private isHidden(doc: Readonly<MapDocument>, id: Id): boolean {
+    // T5.25: with hide-outside on, everything outside the scope is undrawn.
+    if (this.scopeHidden && this.scopeId !== null && !this.scopeMembers.has(id)) return true;
     let at: Id | undefined = id;
     while (at !== undefined) {
       const node = doc.nodes.get(at);

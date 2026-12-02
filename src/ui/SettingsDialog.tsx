@@ -33,6 +33,8 @@ export interface SettingsDialogValues {
   readonly rotationSnap: number;
   readonly gridVisible: boolean;
   readonly gridMajorEvery: number;
+  readonly scopeAutoCentre: boolean;
+  readonly scopeHideOutside: boolean;
   readonly snapSize: number;
   readonly snapEnabled: boolean;
   readonly showCoordinates: boolean;
@@ -714,6 +716,26 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   if (Number.isInteger(value) && value >= 1 && value <= 64)
                     props.onChange({ gridMajorEvery: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Centre on scope entry</span>
+              <input
+                type="checkbox"
+                checked={props.values.scopeAutoCentre}
+                onChange={(event) =>
+                  props.onChange({ scopeAutoCentre: event.currentTarget.checked })
+                }
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Hide outside the scope</span>
+              <input
+                type="checkbox"
+                checked={props.values.scopeHideOutside}
+                onChange={(event) =>
+                  props.onChange({ scopeHideOutside: event.currentTarget.checked })
+                }
               />
             </label>
             <label class={styles.row}>

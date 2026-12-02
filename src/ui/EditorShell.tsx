@@ -70,6 +70,8 @@ export interface EditorShellProps {
   readonly settings?: {
     readonly gridVisible?: boolean;
     readonly gridMajorEvery?: number;
+    readonly scopeAutoCentre?: boolean;
+    readonly scopeHideOutside?: boolean;
     readonly treeSort?: 'document' | 'name' | 'x' | 'y' | 'z';
     readonly snapSize?: number;
     readonly snapEnabled?: boolean;
@@ -298,6 +300,12 @@ export function EditorShell(props: EditorShellProps) {
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [gridVisible, setGridVisible] = createSignal(initialSettings?.gridVisible ?? true);
   const [gridMajorEvery, setGridMajorEvery] = createSignal(initialSettings?.gridMajorEvery ?? 8);
+  const [scopeAutoCentre, setScopeAutoCentre] = createSignal(
+    initialSettings?.scopeAutoCentre ?? false,
+  );
+  const [scopeHideOutside, setScopeHideOutside] = createSignal(
+    initialSettings?.scopeHideOutside ?? false,
+  );
   const [treeSort, setTreeSort] = createSignal<'document' | 'name' | 'x' | 'y' | 'z'>(
     initialSettings?.treeSort ?? 'document',
   );
@@ -443,6 +451,12 @@ export function EditorShell(props: EditorShellProps) {
       setActiveLayoutId(
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
+    }
+    if (typeof partial['scopeAutoCentre'] === 'boolean')
+      setScopeAutoCentre(partial['scopeAutoCentre']);
+    if (typeof partial['scopeHideOutside'] === 'boolean') {
+      setScopeHideOutside(partial['scopeHideOutside']);
+      renderer.setScopeHidden(partial['scopeHideOutside']);
     }
     if (
       partial['treeSort'] === 'document' ||
@@ -1555,6 +1569,18 @@ export function EditorShell(props: EditorShellProps) {
           return;
         case 'unhide-all':
           app.unhideAll();
+          return;
+        case 'scope-enter': {
+          const group = [...app.selection].find(
+            (id) => app.document.nodes.get(id)?.kind === 'group',
+          );
+          if (group && app.enterScope(group)) {
+            if (scopeAutoCentre()) focusOrigin();
+          }
+          return;
+        }
+        case 'scope-exit':
+          app.exitScope();
           return;
         case 'zoom-in':
         case 'zoom-out': {
@@ -2706,6 +2732,8 @@ export function EditorShell(props: EditorShellProps) {
             rotationSnap: rotationSnap(),
             gridVisible: gridVisible(),
             gridMajorEvery: gridMajorEvery(),
+            scopeAutoCentre: scopeAutoCentre(),
+            scopeHideOutside: scopeHideOutside(),
             snapSize: snapSize(),
             snapEnabled: snapEnabled(),
             showCoordinates: showCoordinates(),
