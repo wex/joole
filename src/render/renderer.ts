@@ -330,7 +330,7 @@ export class Renderer {
   /** T5.26: display-filter predicates; null clears a category. */
   setDisplayFilter(
     face: ((tex: { flags: number; contents: number }) => boolean) | null,
-    node: ((node: import('@core/types/index').MapNode) => boolean) | null,
+    node: ((node: MapNode) => boolean) | null,
   ): void {
     if (!this.doc) return;
     this.cache.setDisplayFilter(this.doc, face, node);
