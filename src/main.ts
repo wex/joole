@@ -653,6 +653,62 @@ function updateTargetLinks(): void {
       }
     }
   }
+  // T5.41: radius circles and spotlight cones for the selected lights.
+  const circle = (cx: number, cy: number, cz: number, radius: number, axis: 0 | 1 | 2): void => {
+    const steps = 24;
+    for (let i = 0; i < steps; i++) {
+      const a0 = (i / steps) * Math.PI * 2;
+      const a1 = ((i + 1) / steps) * Math.PI * 2;
+      const p0: [number, number, number] = [cx, cy, cz];
+      const p1: [number, number, number] = [cx, cy, cz];
+      const u = axis === 0 ? 1 : 0;
+      const v = axis === 2 ? 1 : 2;
+      p0[u]! += Math.cos(a0) * radius;
+      p0[v]! += Math.sin(a0) * radius;
+      p1[u]! += Math.cos(a1) * radius;
+      p1[v]! += Math.sin(a1) * radius;
+      segments.push([p0, p1]);
+    }
+  };
+  for (const id of app.selection) {
+    const node = app.document.nodes.get(id);
+    if (node?.kind !== 'entity') continue;
+    const classname = node.props.find(([k]) => k === 'classname')?.[1] ?? '';
+    if (!classname.startsWith('light')) continue;
+    const origin = node.props
+      .find(([k]) => k === 'origin')?.[1]
+      ?.split(/\s+/)
+      .map(Number);
+    if (!origin || origin.length !== 3) continue;
+    const radius = Number(node.props.find(([k]) => k === 'light')?.[1] ?? '300') || 300;
+    for (const axis of [0, 1, 2] as const) {
+      circle(origin[0]!, origin[1]!, origin[2]!, radius, axis);
+    }
+    // Spotlights: a cone toward the target, half-angle from the _cone key.
+    const target = node.props.find(([k]) => k === 'target')?.[1];
+    if (target) {
+      for (const candidate of app.document.nodes.values()) {
+        if (candidate.kind !== 'entity') continue;
+        if (candidate.props.find(([k]) => k === 'targetname')?.[1] !== target) continue;
+        const to = candidate.props
+          .find(([k]) => k === 'origin')?.[1]
+          ?.split(/\s+/)
+          .map(Number);
+        if (!to || to.length !== 3) continue;
+        segments.push([
+          [origin[0]!, origin[1]!, origin[2]!],
+          [to[0]!, to[1]!, to[2]!],
+        ]);
+        const cone = Number(node.props.find(([k]) => k === '_cone')?.[1] ?? '10') || 10;
+        const len = Math.hypot(to[0]! - origin[0]!, to[1]! - origin[1]!, to[2]! - origin[2]!);
+        if (len > 1) {
+          const spread = Math.tan((cone / 180) * Math.PI) * len;
+          circle(to[0]!, to[1]!, to[2]!, spread, 2);
+        }
+        break;
+      }
+    }
+  }
   renderer.setTargetLinks(segments);
 }
 
@@ -661,6 +717,9 @@ function updateTargetLinks(): void {
 app.subscribe((event) => {
   if (event.type === 'game') {
     persistRegistry();
+  }
+  if (event.type === 'selection') {
+    updateTargetLinks();
   }
   if (event.type === 'document') {
     if (event.patch) {
