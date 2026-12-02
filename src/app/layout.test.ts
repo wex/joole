@@ -35,9 +35,16 @@ describe('workspace layout model', () => {
       'tree',
       'layers',
       'prefabs',
+      'problems',
     ]);
     expect(layout.viewport).toBe('front');
     expect(layout.bottomActiveTab).toBe('log');
+  });
+
+  it('includes the Problems tab in the tab list (T6.6a)', () => {
+    expect(DEFAULT_WORKSPACE_LAYOUT.bottomTabs.map((panel) => panel.id)).toContain('problems');
+    const layout = normalizeWorkspaceLayout({ bottomTabs: [{ id: 'tree', visible: true }] });
+    expect(layout.bottomTabs.map((panel) => panel.id)).toContain('problems');
   });
 
   it('repairs a visible dock with no visible panels and an active hidden tab', () => {
@@ -52,6 +59,7 @@ describe('workspace layout model', () => {
         { id: 'tree', visible: false },
         { id: 'layers', visible: false },
         { id: 'prefabs', visible: false },
+        { id: 'problems', visible: false },
         { id: 'log', visible: false },
       ],
       bottomActiveTab: 'log',
@@ -75,6 +83,7 @@ describe('workspace layout model', () => {
         { id: 'tree', visible: false },
         { id: 'layers', visible: false },
         { id: 'prefabs', visible: false },
+        { id: 'problems', visible: false },
         { id: 'log', visible: false },
       ],
     });
@@ -91,6 +100,7 @@ describe('workspace layout model', () => {
       'layers',
       'tree',
       'prefabs',
+      'problems',
       'log',
     ]);
   });
