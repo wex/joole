@@ -26,7 +26,7 @@ import {
   type PrimitiveKind,
 } from '@core/geom/index';
 import { applyPatch, createId, mergePatches } from '@core/doc/index';
-import { addNodePatch } from '@core/doc/commands';
+import { addNodePatch, replaceNodePatch } from '@core/doc/commands';
 import { DEFAULT_TEXTURE } from '@game/q2/index';
 import { createTransformCommand } from './transformCommands';
 import { sizeAxes } from './sizeInput';
@@ -40,9 +40,11 @@ import {
 } from './displayFilter';
 import { clipPlaneFromPoints } from '@core/geom/csg';
 import { planeMirrorPatch } from './mirrorCommands';
-import { moveVertices } from '@core/geom/vertexEdit';
+import { moveVertices, removeVertex as removeVertexEdit } from '@core/geom/vertexEdit';
 import { createPointEntityPatch, entityOrigin } from './entities';
 import { extractWireframe } from '@core/geom/brush';
+import { POINT_EPS } from '@core/geom/constants';
+import { distance } from '@core/geom/vec3';
 import { snap, snapAxes, snapDepthExtent, snapGrid, snapWith } from './snap';
 
 export type ToolView = PickAxis | '3d';
@@ -850,6 +852,8 @@ type VertexDrag = {
   applied: Vec3;
   /** The edited brush's AABB after the last valid step, for the size overlay. */
   measure: { min: Vec3; max: Vec3 } | null;
+  /** Vertices of the other visible brushes captured at drag start, for vertex snapping (T5.49). */
+  snapTargets?: readonly Vec3[];
 };
 
 /** Splits a segment into dash-length pieces for the invalid-edit preview. */
@@ -1007,6 +1011,33 @@ export class VertexTool {
     });
   }
 
+  /**
+   * The vertex-snap candidates for a drag (T5.49): corners of every visible
+   * brush except the positions being moved. Collected once at drag start —
+   * the other brushes do not change during the gesture.
+   */
+  private collectSnapTargets(dragged: Id, moving: readonly Vec3[]): Vec3[] {
+    const targets: Vec3[] = [];
+    const filter = this.displayFilterAt();
+    for (const node of this.getDocument().nodes.values()) {
+      if (node.kind !== 'brush') continue;
+      // The same gates as picking: group-hidden or -locked, layer-hidden or
+      // -locked and fully display-filtered brushes are invisible, and
+      // snapping onto geometry the user cannot see would be a surprise.
+      const group = effectiveGroupState(this.getDocument(), node.id);
+      if (group.hidden || group.locked) continue;
+      const layer = this.layerStateAt(node.id);
+      if (layer.hidden || layer.locked) continue;
+      if (brushFullyFiltered(node, filter)) continue;
+      const analysis = analyzeBrush(node);
+      for (const v of extractWireframe(analysis.polygons).vertices) {
+        if (node.id === dragged && moving.some((p) => distance(p, v) <= POINT_EPS)) continue;
+        targets.push(v);
+      }
+    }
+    return targets;
+  }
+
   private pickHandle(
     event: ToolPointerEvent,
   ): { brush: Id; positions: Vec3[]; kind: VertexSubmode } | null {
@@ -1038,6 +1069,30 @@ export class VertexTool {
     if (event.type === 'down') {
       const handle = this.pickHandle(event);
       if (!handle) return { commands: [], handles: this.handleDots() };
+      // Ctrl+click removes the vertex (T5.49): the plane-first meaning is
+      // dropping the faces that degenerate without it, validated convex.
+      if (event.ctrl && handle.kind === 'vertex') {
+        const target = this.brushAt(handle.brush);
+        if (!target) return { commands: [] };
+        const removed = removeVertexEdit(target, handle.positions[0]!);
+        if (!removed.ok) {
+          const point = handlePoint(handle);
+          return {
+            commands: [],
+            invalid: dashedSegment(point, [point[0] + 1, point[1] + 1, point[2]]),
+            handles: this.handleDots(),
+          };
+        }
+        return {
+          commands: [
+            {
+              label: 'Remove vertex',
+              run: (doc) => replaceNodePatch(doc, handle.brush, removed.value),
+            },
+          ],
+          handles: this.handleDots(null, removed.value),
+        };
+      }
       // The reference point (T1.11): the vertex itself in vertex mode, the
       // edge endpoint or face vertex nearest the cursor otherwise. It is the
       // point that lands on grid lines.
@@ -1065,6 +1120,7 @@ export class VertexTool {
         down: [...event.point] as Vec3,
         applied: [0, 0, 0],
         measure: null,
+        snapTargets: this.collectSnapTargets(handle.brush, handle.positions),
       };
       return { commands: [], editing: new Set([handle.brush]), handles: this.handleDots() };
     }
@@ -1095,6 +1151,28 @@ export class VertexTool {
       for (const axis of axes) {
         const raw = this.drag.reference[axis]! + (event.point[axis]! - this.drag.down[axis]!);
         total[axis] = snapWith(raw, policy) - this.drag.reference[axis]!;
+      }
+      // Vertex snapping (T5.49): when the snapped target lands within the hit
+      // tolerance of an existing vertex, it lands on the vertex exactly. The
+      // vertex snap wins over the grid; Alt suppresses both through the policy.
+      if (policy > 0 && this.drag.snapTargets?.length) {
+        let nearest: Vec3 | null = null;
+        let nearestD = Infinity;
+        for (const target of this.drag.snapTargets) {
+          const d = Math.hypot(
+            target[axes[0]]! - (this.drag.reference[axes[0]]! + total[axes[0]]!),
+            target[axes[1]]! - (this.drag.reference[axes[1]]! + total[axes[1]]!),
+          );
+          if (d < nearestD) {
+            nearestD = d;
+            nearest = target;
+          }
+        }
+        if (nearest && nearestD <= event.tolerance) {
+          for (const axis of axes) {
+            total[axis] = nearest[axis]! - this.drag.reference[axis]!;
+          }
+        }
       }
       const cursor: Vec3 = [...event.point] as Vec3;
       for (const axis of axes) {

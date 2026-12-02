@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, addNodePatch, applyPatch, buildDocument } from '@core/doc/index';
 import { analyzeBrush, extractWireframe, validateBrush } from '@core/geom/index';
+import { moveVertices } from '@core/geom/vertexEdit';
 import type { BrushNode, Command, EntityNode, MapDocument } from '@core/types/index';
 import { makeBox } from '../core/geom/__tests__/helpers';
 import { convertBrushesToEntityPatch, createPointEntityPatch, entityProp } from './entities';
@@ -593,6 +594,104 @@ describe('VertexTool event scripts', () => {
       () => new Set(['target']),
     );
   }
+
+  it('vertex snapping lands a dragged vertex exactly on another brush vertex (T5.49)', () => {
+    let doc = vertexDocument();
+    // A second brush whose corner sits off-grid near the drag path, in the
+    // inward direction — outward vertex moves cannot extend a plane-first brush.
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('other', [50, 50, 0], [114, 114, 64])),
+    );
+    const tool = makeVertexTool(doc);
+    // Grab the target's [64,64,z] corner region: nearest corner to (62,62).
+    // Drag toward the other brush's [50,50] corner: the grid target (48,48) is
+    // within tolerance of it, so the vertex must land exactly on 50,50.
+    tool.pointer(down(62, 62));
+    const moved = tool.pointer(move(46, 46));
+    expect(moved.commands.length).toBeGreaterThan(0);
+    let edited = doc;
+    for (const command of moved.commands) edited = applyPatch(edited, command.run(edited));
+    const analysis = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const verts = extractWireframe(analysis.polygons).vertices;
+    // The grabbed corner was near [64,64,*]: after the snap one vertex sits
+    // exactly on x=50, y=50 — off the grid-8 lines the drag would otherwise follow.
+    expect(verts.some((v) => Math.abs(v[0] - 50) < 1e-6 && Math.abs(v[1] - 50) < 1e-6)).toBe(true);
+  });
+
+  it('ctrl+click removes a vertex through an undoable command (T5.49)', () => {
+    // Truncate the [0,0,0] corner first so removal has a plane to drop.
+    const base = brush('target', [0, 0, 0], [64, 64, 64]);
+    const truncatedBase = moveVertices(base, [[0, 0, 0]], [8, 8, 8]);
+    if (!truncatedBase.ok) throw new Error('truncation setup failed');
+    let doc = createEmptyDocument();
+    doc = applyPatch(doc, addNodePatch(doc, doc.worldspawn, truncatedBase.value));
+    const tool = makeVertexTool(doc);
+    const edited = doc;
+    // Ctrl+click the moved vertex: it sits near (10-ish, 10-ish) in xy.
+    const before = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const corner = extractWireframe(before.polygons).vertices.find(
+      (v) => v[0] > 2 && v[0] < 32 && v[1] > 2 && v[1] < 32,
+    );
+    expect(corner).toBeDefined();
+    const removal = tool.pointer({ ...down(corner![0], corner![1]), ctrl: true });
+    expect(removal.commands).toHaveLength(1);
+    let removedDoc = edited;
+    for (const command of removal.commands)
+      removedDoc = applyPatch(removedDoc, command.run(removedDoc));
+    const after = analyzeBrush(removedDoc.nodes.get('target') as BrushNode);
+    expect(validateBrush(after).valid).toBe(true);
+    expect(after.volume).toBeGreaterThan(before.volume);
+  });
+
+  it('ctrl+click on a plain cube vertex is rejected as a degenerate edit (T5.49)', () => {
+    const doc = vertexDocument();
+    const tool = makeVertexTool(doc);
+    const removal = tool.pointer({ ...down(2, 2), ctrl: true });
+    expect(removal.commands).toHaveLength(0);
+    expect(removal.invalid?.length).toBeGreaterThan(0);
+  });
+
+  it('vertex snapping ignores vertices of hidden brushes (T5.49)', () => {
+    let doc = vertexDocument();
+    doc = applyPatch(
+      doc,
+      addNodePatch(doc, doc.worldspawn, brush('other', [50, 50, 0], [114, 114, 64])),
+    );
+    const tool = new VertexTool(
+      () => doc,
+      () => 8,
+      () => new Set(['target']),
+      undefined,
+      undefined,
+      undefined,
+      (id) => ({ hidden: id === 'other', locked: false }),
+    );
+    tool.pointer(down(62, 62));
+    const moved = tool.pointer(move(46, 46));
+    if (moved.commands.length === 0) return;
+    let edited = doc;
+    for (const command of moved.commands) edited = applyPatch(edited, command.run(edited));
+    const analysis = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const verts = extractWireframe(analysis.polygons).vertices;
+    // The hidden brush no longer attracts: the drag lands on the grid (48,48)
+    // instead of the hidden vertex at (50,50).
+    expect(verts.some((v) => Math.abs(v[0] - 50) < 1e-6 && Math.abs(v[1] - 50) < 1e-6)).toBe(false);
+  });
+
+  it('vertex snapping does not engage far from any vertex (T5.49)', () => {
+    const doc = vertexDocument();
+    const tool = makeVertexTool(doc);
+    tool.pointer(down(2, 2));
+    const moved = tool.pointer(move(20, 20));
+    if (moved.commands.length === 0) return;
+    let edited = doc;
+    for (const command of moved.commands) edited = applyPatch(edited, command.run(edited));
+    const analysis = analyzeBrush(edited.nodes.get('target') as BrushNode);
+    const verts = extractWireframe(analysis.polygons).vertices;
+    // Grid-only: x and y of every moved vertex stay multiples of 8.
+    expect(verts.every((v) => v[0] % 8 === 0 && v[1] % 8 === 0)).toBe(true);
+  });
 
   it('dragging near a corner moves the vertex with an undoable command', () => {
     const doc = vertexDocument();

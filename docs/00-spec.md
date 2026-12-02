@@ -256,6 +256,23 @@ The `.map` writer turns numbers into text like this: integers without decimals, 
 
 **Sources and layers (rewritten for T4.2).** Game data is an ordered list of sources — at most one game folder, plus pack files and directories — whose list order is the priority order, highest first (owner decision D3, 01.12.2026). Inside a game folder's `baseq2` or any directory-like layer, q2pro's rules hold within the layer: packages sorted so that `.pak` and `.pkz` files whose names start with `pak` come first in numerical order and the rest alphabetically, the lookup running in reverse so the package sorted last is searched first, and loose files after the packages (`ext/q2pro/src/common/files.c`, `pakcmp`; verified 24.11.2026). The composition into one flat list is the editor's own rule, not the engine's. Stock data is everything resolving from a game folder's `baseq2` plus separately added packs named `pak0`–`pak9` (owner decision D9). Mod directories found next to `baseq2` are offered as optional sources (D7); loading mod entity definitions is a Phase X matter. The texture browser shows each texture's source name.
 
+### 09.12.2026 — Vertex insertion is impossible in the plane-first model (T5.49)
+
+The T5.49 work order asked for adding a vertex on an edge or face after
+Qoole's model. Investigated in depth: Qoole implements insertion on its mesh
+polygons (`ext/qoole/source/Objects/Geometry.cpp`, `GPolygon::AddVertex`), but
+a joole brush is a half-space intersection whose corner graph is derived from
+plane triples. A vertex inserted exactly on an edge or face changes no plane,
+so the representation cannot remember it, and dragging it cannot produce the
+local fold a mesh editor creates: reconstruction yields only coplanar no-ops,
+contradictory half-spaces or planes that shave the solid globally rather than
+locally. Verified experimentally — every meaningful drag direction of an
+inserted vertex was rejected or degenerate. The insertion requirement is
+therefore impossible without a mesh-based brush representation and is removed
+from the phase-5 scope. Vertex removal (dropping the planes that degenerate
+without the vertex) and vertex snapping are representationally sound and are
+implemented instead.
+
 ### 08.12.2026 — CONTENTS_MONSTER and CONTENTS_DEADMONSTER stay out of the brush UI (T5.33)
 
 Verified in the sources: `common/qfiles.h` marks `CONTENTS_MONSTER` as

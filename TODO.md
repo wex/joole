@@ -196,10 +196,10 @@ List of items to implement or fix:
     - [ ] Package export: zip or `.pak` with the `.bsp` and custom assets
     - [L] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
   - From other editors: medium
-    - [ ] Convex merge of brushes
-    - [ ] Vertex tool additions: add or remove a vertex, split an edge, snap to existing vertices
-    - [ ] Parametric generators: arch, stairs, spiral, room-from-box
-    - [ ] Measure tool and persistent dimension labels on the selection
+    - [x] Convex merge of brushes (T5.48, phase 5)
+    - [x] Vertex tool additions: remove a vertex, snap to existing vertices (T5.49, phase 5 — insertion/splitting impossible in the plane-first model, see spec decision 09.12.2026)
+    - [x] Parametric generators: arch, stairs, spiral, room-from-box (T5.50, phase 5)
+    - [x] Measure tool (T5.50, phase 5; persistent dimension labels remain open)
     - [ ] Entity link lines in 3D, with arrowheads and jump-to-target
     - [ ] Light radius and spotlight cone preview; skinned md2 models in 3D
     - [ ] Sky preview from the worldspawn `sky` key

@@ -439,6 +439,8 @@ The Vertex/edge tool edits the derived geometry of selected brushes without chan
 - Every handle is a fixed-size square dot: yellow when idle, red when hovered or dragged. Vertices sit on the corners, edge dots sit at the edge midpoints and face dots at the face centres. The dots show in the 3D view too, but dragging works in the orthographic views. **Settings → Handle size** makes the dots larger or smaller; the area you can click grows with them.
 - Drag a handle in an orthographic view. The grabbed point snaps onto the grid, so a vertex that started off the grid joins it with the first step. A small cross marks the snapped target and the brush's current size shows in the view's title bar while you drag.
 - Connected planes are recomputed so the brush remains convex.
+- A dragged vertex also snaps onto existing vertices of any visible brush when it comes within a few units of one; the vertex snap wins over the grid, and like the grid it is suppressed while you hold Alt.
+- Ctrl+click a vertex dot to remove the vertex. Removal drops the faces that degenerate without it — small faces left by earlier truncations — so the neighbouring surfaces extend into the corner again. A removal that would change nothing is refused, because in this plane-based representation vertices that carry no plane of their own do not exist.
 
 Edits are validated. A move that would create invalid or non-convex geometry is not applied; the rejected movement is shown as a dashed orange line. This is feedback, not a partial edit.
 

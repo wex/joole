@@ -55,7 +55,6 @@ export function moveVertices(
 ): Result<BrushNode, VertexEditError> {
   const analysis = analyzeBrush(brush);
   if (!validateBrush(analysis).valid) return { ok: false, error: 'invalid-target' };
-
   const movedIndex = (point: Vec3): number =>
     positions.findIndex((pos) => distance(pos, point) <= POINT_EPS);
   const movedPos = new Map<number, Vec3>();
@@ -139,4 +138,59 @@ export function moveVertices(
   };
   if (!validateBrush(analyzeBrush(next)).valid) return { ok: false, error: 'rejected' };
   return { ok: true, value: next };
+}
+
+/**
+ * Removes the derived vertex at `position` from every polygon loop and drops
+ * the planes of faces whose loops degenerate below three points (T5.49). The
+ * plane-first consequence: a removal that drops no plane cannot change the
+ * solid, because the surviving loop points stay coplanar with their faces —
+ * it is reported as a degenerate edit instead of pretending a mesh operation
+ * the representation cannot hold. Dropping a small face plane extends the
+ * neighbouring faces into its region, which is exactly the un-bevel the user
+ * expects; the result is validated as a convex brush either way.
+ */
+export function removeVertex(brush: BrushNode, position: Vec3): Result<BrushNode, VertexEditError> {
+  const analysis = analyzeBrush(brush);
+  if (!validateBrush(analysis).valid) return { ok: false, error: 'invalid-target' };
+  const wire = extractWireframePositions(analysis.polygons);
+  if (!wire.some((v) => distance(v, position) <= POINT_EPS)) {
+    return { ok: false, error: 'invalid-target' };
+  }
+
+  const faces: { points: [Vec3, Vec3, Vec3]; tex: FaceTexture }[] = [];
+  let dropped = 0;
+  for (let i = 0; i < brush.faces.length; i++) {
+    const face = brush.faces[i]!;
+    const loop = analysis.polygons[i];
+    if (!loop || !loop.some((p) => distance(p, position) <= POINT_EPS)) {
+      faces.push({ points: face.points, tex: face.tex });
+      continue;
+    }
+    const remaining = loop.filter((p) => distance(p, position) > POINT_EPS).length;
+    if (remaining < 3) {
+      dropped++;
+      continue;
+    }
+    faces.push({ points: face.points, tex: face.tex });
+  }
+  if (dropped === 0) return { ok: false, error: 'degenerate-edit' };
+  const merged = mergePlanes(faces);
+  const next: BrushNode = {
+    ...brush,
+    faces: merged.map((face) => ({ points: face.points, tex: face.tex })),
+  };
+  if (!validateBrush(analyzeBrush(next)).valid) return { ok: false, error: 'rejected' };
+  return { ok: true, value: next };
+}
+
+function extractWireframePositions(polygons: readonly (readonly Vec3[] | null)[]): Vec3[] {
+  const out: Vec3[] = [];
+  for (const polygon of polygons) {
+    if (!polygon) continue;
+    for (const p of polygon) {
+      if (!out.some((q) => distance(q, p) <= POINT_EPS)) out.push([...p] as Vec3);
+    }
+  }
+  return out;
 }
