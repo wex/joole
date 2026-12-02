@@ -516,6 +516,12 @@ export class EditorApp {
     return this.pickMapFile !== undefined;
   }
 
+  /** Clears the log (T5.44). */
+  clearLog(): void {
+    this.entries = [];
+    this.emit({ type: 'log' });
+  }
+
   logEntries(): readonly LogEntry[] {
     return this.entries;
   }

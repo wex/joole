@@ -2870,7 +2870,16 @@ export function EditorShell(props: EditorShellProps) {
                   <LayersPanel app={app} version={panelVersion} />
                 </Show>
                 <Show when={bottomTab() === 'log'}>
-                  <LogPanel entries={entries()} />
+                  <LogPanel
+                    entries={entries()}
+                    onCopy={() => {
+                      const text = entries()
+                        .map((entry) => `${entry.level}: ${entry.text}`)
+                        .join('\n');
+                      void navigator.clipboard?.writeText(text);
+                    }}
+                    onClear={() => app.clearLog()}
+                  />
                 </Show>
               </Show>
             </section>
