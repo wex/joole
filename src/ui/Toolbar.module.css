@@ -14,6 +14,13 @@
   color: var(--ink);
 }
 
+/* The registry menus make the row wider than a 1280-px window. An oversized
+   toolbar scrolls horizontally (T39.1); the items must not shrink, or their
+   centred contents overflow the box and swallow the neighbours' clicks. */
+.toolbar > * {
+  flex-shrink: 0;
+}
+
 .menuHolder {
   position: relative;
   display: flex;
