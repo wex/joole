@@ -71,6 +71,8 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Tree ordering: document order, or sorted by name/position (T5.24). */
+  readonly treeSort: 'document' | 'name' | 'x' | 'y' | 'z';
   /** Grid lines on/off (T5.15). */
   readonly gridVisible: boolean;
   /** A thick grid line every N lines (T5.15). */
@@ -130,6 +132,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  treeSort: 'document',
   gridVisible: true,
   gridMajorEvery: 8,
   snapSize: 0,
@@ -155,6 +158,8 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  treeSort: (value) =>
+    value === 'document' || value === 'name' || value === 'x' || value === 'y' || value === 'z',
   gridVisible: (value) => typeof value === 'boolean',
   gridMajorEvery: (value) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 64,

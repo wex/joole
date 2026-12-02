@@ -1781,6 +1781,14 @@ export class EditorApp {
     return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
   }
 
+  /** The bounding box of one node, descending into containers (T5.24). */
+  nodeBounds(id: string): { min: Vec3; max: Vec3 } | null {
+    const box = selectionBounds(this.document, new Set(subtreeIds(this.document, id)), (node) =>
+      this.entityVisualBounds(node),
+    );
+    return box ? { min: [...box.min] as Vec3, max: [...box.max] as Vec3 } : null;
+  }
+
   /** The bounding box of everything inside the current scope (T5.8). */
   scopeBounds(): { min: Vec3; max: Vec3 } | null {
     if (!this.scopeId) return null;

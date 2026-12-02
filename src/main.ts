@@ -762,6 +762,7 @@ mountEditorShell(
       colors: settings.colors,
       gridVisible: settings.gridVisible,
       gridMajorEvery: settings.gridMajorEvery,
+      treeSort: settings.treeSort,
       snapSize: settings.snapSize,
       snapEnabled: settings.snapEnabled,
       showCoordinates: settings.showCoordinates,

@@ -6,6 +6,9 @@ import styles from './TreeView.module.css';
 export interface TreeViewProps {
   readonly app: EditorApp;
   readonly version: () => number;
+  /** T5.24: ordering of sibling rows — the document order is never changed. */
+  readonly sort?: () => 'document' | 'name' | 'x' | 'y' | 'z';
+  readonly onSortChange?: (sort: 'document' | 'name' | 'x' | 'y' | 'z') => void;
 }
 
 interface Row {
@@ -18,6 +21,27 @@ interface Row {
 export function TreeView(props: TreeViewProps) {
   const app = untrack(() => props.app);
 
+  // T5.24: sibling ordering as a view option — the document is untouched.
+  const sortedChildren = (node: MapNode): readonly Id[] => {
+    if (node.kind === 'brush') return [];
+    const mode = props.sort?.() ?? 'document';
+    if (mode === 'document') return node.children;
+    const key = (id: Id): [number, string] => {
+      const child = app.document.nodes.get(id);
+      if (!child) return [0, ''];
+      if (mode === 'name') return [0, (child.name ?? '').toLowerCase()];
+      const axis = mode === 'x' ? 0 : mode === 'y' ? 1 : 2;
+      const box = app.nodeBounds(id);
+      return [box ? (box.min[axis]! + box.max[axis]!) / 2 : 0, child.name ?? ''];
+    };
+    return [...node.children].sort((a, b) => {
+      const [av, an] = key(a);
+      const [bv, bn] = key(b);
+      if (mode === 'name') return an.localeCompare(bn) || a.localeCompare(b);
+      return av - bv || a.localeCompare(b);
+    });
+  };
+
   const rows = (): Row[] => {
     props.version();
     const out: Row[] = [];
@@ -27,7 +51,7 @@ export function TreeView(props: TreeViewProps) {
       if (!node) return;
       out.push({ id, depth, node });
       if (node.kind === 'entity' || node.kind === 'group') {
-        for (const child of node.children) walk(child, depth + 1);
+        for (const child of sortedChildren(node)) walk(child, depth + 1);
       }
     };
     walk(doc.worldspawn, 0);
@@ -54,6 +78,22 @@ export function TreeView(props: TreeViewProps) {
   return (
     <div class={styles.tree} data-testid="tree-view" role="tree">
       <div class={styles.actions}>
+        <button
+          type="button"
+          class={styles.actionButton}
+          title="Tree ordering — document, then by name or position"
+          data-testid="tree-sort"
+          onClick={() => {
+            const order = ['document', 'name', 'x', 'y', 'z'] as const;
+            const current = props.sort?.() ?? 'document';
+            const next = order[(order.indexOf(current) + 1) % order.length]!;
+            props.onSortChange?.(next);
+          }}
+        >
+          {(props.sort?.() ?? 'document') === 'document'
+            ? 'A↕'
+            : (props.sort?.() ?? '').toUpperCase()}
+        </button>
         <button
           type="button"
           class={styles.actionButton}
