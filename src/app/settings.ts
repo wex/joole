@@ -36,6 +36,8 @@ export interface EditorSettings {
   readonly rotationSnap: number;
   /** Point-entity wireframes render in the views (T375.7). */
   readonly showEntities: boolean;
+  /** Named user-curated texture lists, shown as browser filters (T5.31). */
+  readonly textureLists: readonly { readonly name: string; readonly textures: readonly string[] }[];
   /** Texture bookmark slots 1–8; an empty string is an empty slot (T375.6). */
   readonly textureBookmarks: readonly string[];
   /** Fly-mode movement speed in units per second (T375.10). */
@@ -126,6 +128,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   hollowThickness: 8,
   rotationSnap: 15,
   showEntities: true,
+  textureLists: [],
   textureBookmarks: ['', '', '', '', '', '', '', ''],
   flySpeed: 256,
   animatedTextures: true,
@@ -217,6 +220,16 @@ const checks: Record<string, (value: unknown) => boolean> = {
   hollowThickness: num(1, 64),
   rotationSnap: num(0, 180),
   showEntities: (value) => typeof value === 'boolean',
+  textureLists: (value) =>
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as { name?: unknown }).name === 'string' &&
+        Array.isArray((entry as { textures?: unknown }).textures) &&
+        (entry as { textures: unknown[] }).textures.every((tex) => typeof tex === 'string'),
+    ),
   textureBookmarks: (value) =>
     Array.isArray(value) && value.length <= 8 && value.every((entry) => typeof entry === 'string'),
   flySpeed: num(16, 4096),

@@ -17,6 +17,13 @@ export interface TextureBrowserProps {
   readonly bookmarks?: () => readonly string[];
   /** Assigns or clears a bookmark slot: name or '' (T375.6). */
   readonly onBookmarkAssign?: (slot: number, name: string) => void;
+  /** T5.31: named texture lists and the active filter. */
+  readonly lists?: () => readonly { readonly name: string; readonly textures: readonly string[] }[];
+  readonly activeList?: () => string;
+  readonly onListFilter?: (name: string) => void;
+  readonly onAddToList?: (listName: string, texture: string) => void;
+  readonly onExportLists?: () => void;
+  readonly onImportLists?: () => void;
   /** Loads and converts a texture, returning its rgba bitmap and size. */
   readonly load: (
     name: string,
@@ -92,7 +99,18 @@ export function TextureBrowser(props: TextureBrowserProps) {
   const cellWidth = () => thumbPixels() + cellPaddingX;
   const cellHeight = () => thumbPixels() + cellLabelHeight;
   const columns = () => Math.max(1, Math.floor(viewport().width / cellWidth()));
-  const rows = () => Math.ceil(filtered().length / columns());
+  // T5.31: the active list filter narrows the search-filtered entries.
+  const listFiltered = () => {
+    const active = props.activeList?.() ?? '';
+    const items = filtered();
+    if (!active) return items;
+    const list = props.lists?.().find((row) => row.name === active);
+    if (!list) return items;
+    const members = new Set(list.textures);
+    return items.filter((entry) => members.has(entry.name));
+  };
+
+  const rows = () => Math.ceil(listFiltered().length / columns());
   const gridHeight = () => rows() * cellHeight();
   const firstRow = () => Math.max(0, Math.floor(scrollTop() / cellHeight()) - overscanRows);
   const lastRow = () =>
@@ -100,7 +118,7 @@ export function TextureBrowser(props: TextureBrowserProps) {
 
   const visible = () => {
     const out: { entry: TextureEntry; index: number }[] = [];
-    const items = filtered();
+    const items = listFiltered();
     for (let row = firstRow(); row < lastRow(); row++) {
       for (let col = 0; col < columns(); col++) {
         const index = row * columns() + col;
@@ -194,6 +212,36 @@ export function TextureBrowser(props: TextureBrowserProps) {
             )}
           </For>
         </select>
+        <select
+          class={styles.listFilter}
+          aria-label="Texture list filter"
+          data-testid="texture-list-filter"
+          value={props.activeList?.() ?? ''}
+          onChange={(event) => props.onListFilter?.(event.currentTarget.value)}
+        >
+          <option value="">All lists</option>
+          <For each={props.lists?.() ?? []}>
+            {(list) => <option value={list.name}>{list.name}</option>}
+          </For>
+        </select>
+        <button
+          type="button"
+          class={styles.headerButton}
+          title="Export bookmarks and lists to a JSON file"
+          data-testid="texture-lists-export"
+          onClick={() => props.onExportLists?.()}
+        >
+          Export
+        </button>
+        <button
+          type="button"
+          class={styles.headerButton}
+          title="Import bookmarks and lists from a JSON file"
+          data-testid="texture-lists-import"
+          onClick={() => props.onImportLists?.()}
+        >
+          Import
+        </button>
         <input
           type="search"
           aria-label="Search textures"
@@ -321,6 +369,18 @@ export function TextureBrowser(props: TextureBrowserProps) {
               }}
             >
               Apply
+            </button>
+            <button
+              type="button"
+              class={styles.menuItem}
+              data-testid="texture-menu-add-to-list"
+              onClick={() => {
+                const listName = window.prompt('Add to list (new or existing):');
+                if (listName) props.onAddToList?.(listName, m().entry.name);
+                setMenu(null);
+              }}
+            >
+              Add to list…
             </button>
             <button
               type="button"

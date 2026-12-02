@@ -746,6 +746,7 @@ mountEditorShell(
       hollowThickness: settings.hollowThickness,
       rotationSnap: settings.rotationSnap,
       showEntities: settings.showEntities,
+      textureLists: settings.textureLists,
       textureBookmarks: settings.textureBookmarks,
       flySpeed: settings.flySpeed,
       animatedTextures: settings.animatedTextures,

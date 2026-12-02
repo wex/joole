@@ -96,6 +96,10 @@ export interface EditorShellProps {
     readonly hollowThickness: number;
     readonly rotationSnap: number;
     readonly showEntities: boolean;
+    readonly textureLists?: readonly {
+      readonly name: string;
+      readonly textures: readonly string[];
+    }[];
     readonly textureBookmarks?: readonly string[];
     readonly flySpeed?: number;
     readonly animatedTextures?: boolean;
@@ -343,6 +347,10 @@ export function EditorShell(props: EditorShellProps) {
       down: 'control',
     },
   );
+  const [textureLists, setTextureLists] = createSignal<
+    readonly { readonly name: string; readonly textures: readonly string[] }[]
+  >(initialSettings?.textureLists ?? []);
+  const [activeTextureList, setActiveTextureList] = createSignal('');
   const [textureBookmarks, setTextureBookmarks] = createSignal<readonly string[]>(
     initialSettings?.textureBookmarks ?? ['', '', '', '', '', '', '', ''],
   );
@@ -403,6 +411,7 @@ export function EditorShell(props: EditorShellProps) {
       setShowEntities(partial['showEntities']);
       renderer.setShowEntities(partial['showEntities']);
     }
+    if (Array.isArray(partial['textureLists'])) setTextureLists(partial['textureLists'] as never);
     if (Array.isArray(partial['textureBookmarks'])) {
       setTextureBookmarks(partial['textureBookmarks']);
     }
@@ -2136,6 +2145,71 @@ export function EditorShell(props: EditorShellProps) {
               applySettingsChange({ textureBookmarks: next });
             }}
             load={(name) => app.loadTexture(name)}
+            lists={textureLists}
+            activeList={activeTextureList}
+            onListFilter={(name) => setActiveTextureList(name)}
+            onAddToList={(listName, texture) => {
+              const lists = [...textureLists()];
+              const existing = lists.findIndex((row) => row.name === listName);
+              if (existing >= 0) {
+                const row = lists[existing]!;
+                if (!row.textures.includes(texture)) {
+                  lists[existing] = { ...row, textures: [...row.textures, texture] };
+                }
+              } else {
+                lists.push({ name: listName, textures: [texture] });
+              }
+              applySettingsChange({ textureLists: lists });
+            }}
+            onExportLists={() => {
+              // T5.31: bookmarks and lists in one JSON file, as a download.
+              const json = JSON.stringify(
+                { version: 1, bookmarks: textureBookmarks(), lists: textureLists() },
+                null,
+                2,
+              );
+              const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+              const anchor = document.createElement('a');
+              anchor.href = url;
+              anchor.download = 'joole-textures.json';
+              anchor.click();
+              URL.revokeObjectURL(url);
+            }}
+            onImportLists={() => {
+              const input = document.createElement('input');
+              input.type = 'file';
+              input.accept = '.json,application/json';
+              input.onchange = async () => {
+                const file = input.files?.[0];
+                if (!file) return;
+                try {
+                  const parsed = JSON.parse(await file.text()) as {
+                    bookmarks?: unknown;
+                    lists?: unknown;
+                  };
+                  if (Array.isArray(parsed.bookmarks)) {
+                    applySettingsChange({
+                      textureBookmarks: parsed.bookmarks.filter(
+                        (b): b is string => typeof b === 'string',
+                      ),
+                    });
+                  }
+                  if (Array.isArray(parsed.lists)) {
+                    const lists = parsed.lists.filter(
+                      (row): row is { name: string; textures: string[] } =>
+                        typeof row === 'object' &&
+                        row !== null &&
+                        typeof (row as { name?: unknown }).name === 'string' &&
+                        Array.isArray((row as { textures?: unknown }).textures),
+                    );
+                    applySettingsChange({ textureLists: lists });
+                  }
+                } catch {
+                  // A broken file is simply not imported.
+                }
+              };
+              input.click();
+            }}
           />
         </Show>
       </DockSection>

@@ -197,3 +197,27 @@
   padding: 12px 16px;
   font-size: 12px;
 }
+
+.filterLabel {
+  display: flex;
+  align-items: center;
+}
+
+.listFilter {
+  background: var(--panel, #2b2b2b);
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  padding: 1px 4px;
+}
+
+.headerButton {
+  background: none;
+  border: 1px solid var(--border, #555);
+  border-radius: 3px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 1px 8px;
+}
