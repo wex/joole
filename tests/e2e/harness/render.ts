@@ -61,6 +61,21 @@ let doc: MapDocument = parseMap(mapText);
 renderer.setDocument(doc);
 renderer.setToolFaces((params.get('toolfaces') as ToolFaceMode | null) ?? 'dim');
 renderer.setMode3d((params.get('mode') as Mode3d | null) ?? 'textured');
+if (params.get('mode') === 'lit') {
+  // A fixed preview light above the ramp, so the lit baseline is stable.
+  renderer.setPreviewLights({
+    lights: [
+      {
+        kind: 'point',
+        origin: [128, 128, 192],
+        color: [1, 1, 1],
+        intensity: 300,
+        normal: [0, 0, -1],
+        stopdot: 0,
+      },
+    ],
+  });
+}
 renderer.setMaximized((params.get('max') as ViewId | null) ?? null);
 const select = params.get('select');
 if (select) {

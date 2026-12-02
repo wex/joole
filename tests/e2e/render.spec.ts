@@ -25,6 +25,8 @@ const cases = [
   ['3d-textured', 'mode=textured&max=3d'],
   ['3d-flat', 'mode=flat&max=3d'],
   ['3d-wireframe', 'mode=wireframe&max=3d'],
+  ['3d-lit', 'mode=lit&max=3d'],
+  ['views-lit', 'mode=lit'],
   ['top', 'max=top'],
   ['front', 'max=front'],
   ['side', 'max=side'],

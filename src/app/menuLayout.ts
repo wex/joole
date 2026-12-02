@@ -95,7 +95,7 @@ export const MENUS: readonly MenuSpec[] = [
     title: 'View',
     groups: [
       ['zoom-in', 'zoom-out', 'frame-selection', 'focus-origin', 'grid-down', 'grid-up'],
-      ['render-wireframe', 'render-flat', 'render-textured'],
+      ['render-wireframe', 'render-flat', 'render-textured', 'render-lit'],
       [
         'filter-clip',
         'filter-hintskip',

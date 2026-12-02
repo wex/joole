@@ -719,6 +719,14 @@ The **starter library** ships with the editor: `library/archway`, `library/doorf
 
 Prefab insertion is undoable. Because prefabs use `.map` text, they can contain full-precision brush geometry. In the current implementation prefab saving serializes brushes only; point entities, entity containers and group structure are not included.
 
+## Lighting preview
+
+The fourth 3D render style, **Lit** (the View menu, the style radio group, or cycling the 3D title button), shows an approximate live lighting preview: every face is tessellated on a world-aligned grid and every grid vertex is lit by the map's `light` and `light_spot` entities — including spotlight cones and targets — and by faces whose texture carries the LIGHT surface flag with a value.
+
+The preview is **not** the compiled result: there are no shadows, no bounced light and no coloured style logic, and the sampling is per vertex rather than per luxel. It exists so light placement, intensity and colour read correctly while editing without a compile round-trip.
+
+Three settings in _Settings → Views_ tune it: **Lit grid** (the tessellation size, default 64 units — smaller is smoother and slower), **Lit ambient** (light added everywhere) and **Lit brightness** (the scale of the direct light; the default suits the 300 of a default light).
+
 ## Compiling and testing a map
 
 ### Compile options

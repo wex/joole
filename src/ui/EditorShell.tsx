@@ -46,6 +46,7 @@ import { GeneratorDialog, GENERATOR_DEFINITIONS } from './GeneratorDialog';
 import type { GeneratorDefinition } from '../app/generators';
 import { SettingsWindow } from './SettingsWindow';
 import { ImportTexturesWindow } from './ImportTexturesWindow';
+import { extractPreviewLights } from '@app/lightPreview';
 import { parseWindowRect, type WindowRect } from '@app/windowGeometry';
 import { ToolHint } from './ToolHint';
 import {
@@ -186,6 +187,13 @@ export function EditorShell(props: EditorShellProps) {
   const [textureList, setTextureList] = createSignal(app.textureList());
   const [currentTexture, setCurrentTexture] = createSignal(app.currentTextureName);
   const [gridSize, setGridSize] = createSignal(app.gridSize);
+  // T6.20: the lit preview controls, mutable because the settings window
+  // writes them through applySettingsChange.
+  const litControls = {
+    grid: initialSettings?.litGrid ?? 64,
+    ambient: initialSettings?.litAmbient ?? 0.06,
+    brightness: initialSettings?.litBrightness ?? 0.004,
+  };
   const [recentFiles, setRecentFiles] = createSignal<readonly string[]>(app.recentFileNames);
   const [canUndo, setCanUndo] = createSignal(app.canUndo);
   const [canRedo, setCanRedo] = createSignal(app.canRedo);
@@ -303,7 +311,7 @@ export function EditorShell(props: EditorShellProps) {
   // Bumped on selection and document changes so the dimension labels follow.
   const [selectionTick, setSelectionTick] = createSignal(0);
   const [lock3dView, setLock3dView] = createSignal(initialSettings?.lock3dView ?? false);
-  const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured'>(
+  const [renderStyle, setRenderStyle] = createSignal<'wireframe' | 'flat' | 'textured' | 'lit'>(
     initialSettings?.renderStyle ?? 'textured',
   );
   const [undoLevels, setUndoLevelsSignal] = createSignal(initialSettings?.undoLevels ?? 0);
@@ -381,6 +389,25 @@ export function EditorShell(props: EditorShellProps) {
   const saveWindowGeometry = (id: string, rect: WindowRect) => {
     windowRects = { ...windowRects, [id]: rect };
     applySettingsChange({ windows: windowRects });
+  };
+
+  // T6.18/T6.19: the light list of the document plus the preview controls,
+  // pushed into the renderer whenever the document, the game data or the
+  // settings change. The extraction is cheap — one pass over the entities
+  // and a flag lookup per face texture. main.ts calls the same push on
+  // document and game events through the exposed setter below.
+  const pushPreviewLights = () => {
+    const textures = new Map<string, { flags: number; value: number }>();
+    for (const name of app.textureAttributes.keys()) {
+      const a = app.textureAttributes.get(name)!;
+      textures.set(name, { flags: a.flags, value: a.value });
+    }
+    renderer.setPreviewLights({
+      lights: extractPreviewLights(app.document, textures),
+      grid: litControls.grid,
+      ambient: litControls.ambient,
+      brightness: litControls.brightness,
+    });
   };
 
   const applySettingsChange = (partial: Record<string, unknown>) => {
@@ -522,10 +549,22 @@ export function EditorShell(props: EditorShellProps) {
     if (
       partial['renderStyle'] === 'wireframe' ||
       partial['renderStyle'] === 'flat' ||
-      partial['renderStyle'] === 'textured'
+      partial['renderStyle'] === 'textured' ||
+      partial['renderStyle'] === 'lit'
     ) {
       setRenderStyle(partial['renderStyle']);
       renderer.setMode3d(partial['renderStyle']);
+    }
+    if (
+      typeof partial['litGrid'] === 'number' ||
+      typeof partial['litAmbient'] === 'number' ||
+      typeof partial['litBrightness'] === 'number'
+    ) {
+      if (typeof partial['litGrid'] === 'number') litControls.grid = partial['litGrid'];
+      if (typeof partial['litAmbient'] === 'number') litControls.ambient = partial['litAmbient'];
+      if (typeof partial['litBrightness'] === 'number')
+        litControls.brightness = partial['litBrightness'];
+      pushPreviewLights();
     }
     if (typeof partial['undoLevels'] === 'number') {
       setUndoLevelsSignal(partial['undoLevels']);
@@ -1821,6 +1860,9 @@ export function EditorShell(props: EditorShellProps) {
       'render-textured': () => {
         applySettingsChange({ renderStyle: 'textured' });
       },
+      'render-lit': () => {
+        applySettingsChange({ renderStyle: 'lit' });
+      },
       'tool-select': () => {
         activateTool('select');
       },
@@ -2468,6 +2510,8 @@ export function EditorShell(props: EditorShellProps) {
         return renderStyle() === 'flat';
       case 'render-textured':
         return renderStyle() === 'textured';
+      case 'render-lit':
+        return renderStyle() === 'lit';
       case 'filter-clip':
         return app.displayFilter.clip;
       case 'filter-hintskip':
@@ -2794,16 +2838,22 @@ export function EditorShell(props: EditorShellProps) {
                         type="button"
                         data-viewport-overlay
                         class={styles.renderStyle}
-                        title="3D render style — click to cycle wireframe, flat, textured"
+                        title="3D render style — click to cycle wireframe, flat, textured, lit"
                         data-testid="render-style"
                         onClick={(event) => {
                           event.stopPropagation();
-                          const order = ['wireframe', 'flat', 'textured'] as const;
+                          const order = ['wireframe', 'flat', 'textured', 'lit'] as const;
                           const next = order[(order.indexOf(renderStyle()) + 1) % order.length]!;
                           applySettingsChange({ renderStyle: next });
                         }}
                       >
-                        {renderStyle() === 'wireframe' ? 'W' : renderStyle() === 'flat' ? 'F' : 'T'}
+                        {renderStyle() === 'wireframe'
+                          ? 'W'
+                          : renderStyle() === 'flat'
+                            ? 'F'
+                            : renderStyle() === 'textured'
+                              ? 'T'
+                              : 'L'}
                       </button>
                     </Show>
                     <span class={styles.titleSpacer} />

@@ -4,6 +4,7 @@ import '../docs/design-system/tokens.css';
 import '@ui/global.css';
 import { nanoid } from 'nanoid';
 import { EditorApp } from '@app/index';
+import { extractPreviewLights } from '@app/lightPreview';
 import { sanitizeEntityColor } from '@app/entityColors';
 import { parseSettings, updateSettings } from '@app/settings';
 import { parseRegistry, serializeRegistry, type SourceRegistry } from '@app/sourceRegistry';
@@ -763,6 +764,24 @@ async function boot(): Promise<void> {
     renderer.setTargetLinks(segments);
   }
 
+  // T6.19: the preview lights follow the document and the game data. The
+  // settings-controlled grid/ambient/brightness ride along in the same
+  // push so document edits keep the user's tuning.
+  const pushPreviewLights = () => {
+    // The wal attributes load lazily: asking for them starts the read, and
+    // the 'game' event it emits re-pushes the lights when they arrive.
+    for (const name of app.texturesInUse()) {
+      app.walDefaultAttribs(name);
+    }
+    const textures = new Map<string, { flags: number; value: number }>();
+    for (const [name, a] of app.textureAttributes) {
+      textures.set(name, { flags: a.flags, value: a.value });
+    }
+    // Only the lights are pushed here; the grid/ambient/brightness controls
+    // belong to the shell, which pushes them on settings changes.
+    renderer.setPreviewLights({ lights: extractPreviewLights(app.document, textures) });
+  };
+
   // The renderer is subscribed before the UI, so the UI's document event can
   // frame cameras after the geometry cache has been updated.
   app.subscribe((event) => {
@@ -805,6 +824,7 @@ async function boot(): Promise<void> {
       }
       renderer.setPortalLines(portalSegments);
       renderer.setFaceHighlight(app.faceHighlightPolygons());
+      pushPreviewLights();
     } else if (event.type === 'selection') {
       renderer.setSelection(app.selection);
       const overlay = app.groupOverlay();
@@ -815,6 +835,7 @@ async function boot(): Promise<void> {
       renderer.setGroupOverlay(overlay.segments, overlay.hover);
     } else if (event.type === 'game') {
       renderer.reloadTextures();
+      pushPreviewLights();
     } else if (event.type === 'grid') {
       renderer.setGridSize(app.gridSize);
       queueSettingsSave({ gridSize: app.gridSize });

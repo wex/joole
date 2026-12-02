@@ -3463,6 +3463,11 @@ export class EditorApp {
     return null;
   }
 
+  /** Every wal attribute cached so far (T6.18): the light extraction reads these synchronously. */
+  get textureAttributes(): ReadonlyMap<string, { flags: number; contents: number; value: number }> {
+    return this.walAttribs;
+  }
+
   /** Toggles one surface or contents bit on the target faces, undoably. */
   toggleSurfaceBit(field: 'flags' | 'contents', bit: number): boolean {
     const faces = this.textureTargets();
