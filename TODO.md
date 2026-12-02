@@ -133,19 +133,14 @@ List of items to implement or fix:
     - [x] Save As: save the project under a new name (T5.3, phase 5)
     - [x] Recent files list in the File menu (`projectStore.ts` already writes `recent.json`, nothing reads it) (T5.4, phase 5)
     - [x] Unsaved-changes prompt before the document is replaced (qoole: Unsaved Query) — verify the current behavior first (T5.2, phase 5)
-    - [L] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
-    - [L] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
   - Views and navigation
     - [x] 3D render style switch: wireframe / flat / textured (the renderer has `setMode3d`, the UI never calls it; qoole: F5–F7) (T5.7, phase 5)
-    - [L] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
     - [x] Focus Origin: centre all views on the origin or the current scope (qoole: Home) (T5.8, phase 5)
     - [x] Keyboard view control: arrow keys scroll the view, keys zoom in and out (T5.9, phase 5)
-    - [L] Extra view windows beyond the four-view grid (qoole: View → New View)
     - [x] 3D crosshair marking the edit focus point (T5.10, phase 5)
     - [x] Invert mouse for fly mode and orbit (T5.10, phase 5)
     - [x] Brush info / coord info toggles and real vs scope-relative coordinates (T5.11, phase 5)
     - [x] Camera bookmarks (qoole 2.50: Add camera) (T5.12, phase 5)
-    - [L] Screenshot of a view
   - Grid and snapping
     - [x] Snap on/off toggle (T5.13, phase 5)
     - [x] Alt suppresses grid snap during move, scale and vertex/edge/face drags (joole: rotation only) (T5.13, phase 5)
@@ -194,19 +189,30 @@ List of items to implement or fix:
     - [x] Rebindable shortcuts for every command, plus a command palette (T5.1, phase 5)
     - [x] Arrow-key nudge of the selection by one grid step (T5.18, phase 5)
     - [x] Package export: zip or `.pak` with the `.bsp` and custom assets (T5.36, phase 5)
-    - [L] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
   - From other editors: medium
     - [x] Convex merge of brushes (T5.48, phase 5)
     - [x] Vertex tool additions: remove a vertex, snap to existing vertices (T5.49, phase 5 — insertion/splitting impossible in the plane-first model, see spec decision 09.12.2026)
     - [x] Parametric generators: arch, stairs, spiral, room-from-box (T5.50, phase 5)
     - [x] Measure tool (T5.50, phase 5)
-    - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist
     - [x] Entity link lines in 3D, with arrowheads and jump-to-target (T5.40, phase 5)
     - [x] Light radius and spotlight cone preview (T5.41, phase 5)
-    - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
     - [x] Sky preview from the worldspawn `sky` key (T5.42, phase 5)
     - [x] Portal file (`.prt`) viewer (T5.46, phase 5)
     - [x] Layers / visgroups independent of the group tree (T5.28, phase 5 — view tinting deferred: the colour is stored and shown in the panel swatch)
+
+- Phase 6: Deferred features (moved out of the phase-5 scope at the end of milestone H)
+  - Files and documents
+    - [L] Multiple open documents, including a separate prefab document type (qoole: MDI, New Prefab)
+    - [L] Load a leak file manually (qoole: Compile → Display Leaks); joole only shows the pointfile of its own compile
+  - Views and navigation
+    - [L] Linked views: all views share one focus point, with Lock 2D Views / Lock 3D View toggles
+    - [L] Extra view windows beyond the four-view grid (qoole: View → New View)
+    - [L] Screenshot of a view
+  - From other editors: high value
+    - [L] Custom texture import: PNG/TGA/PCX converted to `.wal` with palette quantisation
+  - From other editors: medium
+    - [ ] Persistent dimension labels on the selection — the optional half of T5.50; the `MeasureOverlay` labels already exist
+    - [ ] Skinned md2 models in 3D — the textured-model draw path is the deferred half of T5.42 (pcx skin decoding, batch injection)
     - [L] Valve 220 texture format import — excluded by the spec today, needs a scope decision
     - [L] Modern compilers (ericw-tools Q2 support) as an alternative to the id tools
   - From other editors: longer term

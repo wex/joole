@@ -20,7 +20,7 @@ Every `- [ ]` item of `TODO.md` Phase 5. Section 5 maps each item to exactly one
 
 ### Marked later (`[L]`) — not in this plan
 
-Implemented later; they stay in the Phase-5 list of `TODO.md` but are not planned here.
+Implemented later; they were not planned here. During the phase they stayed in the Phase-5 list of `TODO.md`; at the end of milestone H they moved to the new Phase 6 list together with the documented deferrals.
 
 - Multiple open documents, including a prefab document type
 - Load a leak file manually
