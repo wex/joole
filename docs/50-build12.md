@@ -169,7 +169,7 @@ Each package lists the `TODO.md` items it closes. Sizes are relative: **S** fits
 | T5.25 | S    | **Scope commands — DONE.** Scope up/down from the keyboard, optional auto-centre on entry, and a setting to hide instead of dim everything outside the scope.                                                                                                                | T5.8         |
 | T5.26 | M    | **Display filters — DONE.** Hide by category: clip, hint/skip, detail, liquids, sky, triggers, point entities by class. A view-state predicate applied in the geometry cache and in picking; never stored in the document.                                                   | T5.22        |
 | T5.27 | S    | **Selection and file info — DONE.** Object count, bounds position and dimensions, brush and entity counts for the selection; file name and last-saved time in the file status section.                                                                                       | T5.1         |
-| T5.28 | L    | **Layers.** Named layers independent of the group tree, with per-layer hide/lock and colour. Stored in the project; the `.map` export rule is decided when the package starts.                                                                                               | T5.22, T5.26 |
+| T5.28 | L    | **Layers — DONE (view tinting deferred: colour is stored and shown in the panel swatch).** Named layers independent of the group tree, with per-layer hide/lock and colour. Stored in the project; the `.map` export rule is decided when the package starts.                | T5.22, T5.26 |
 
 **Tests:** command tests for rename and per-node flags including undo; filter predicate unit tests per category; E2E for the tree context menu.
 

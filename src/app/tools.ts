@@ -825,6 +825,10 @@ export class VertexTool {
     /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
     private readonly snapEnabled: () => boolean = () => true,
     private readonly displayFilterAt: () => DisplayFilter = () => noDisplayFilter,
+    private readonly layerStateAt: (id: Id) => { hidden: boolean; locked: boolean } = () => ({
+      hidden: false,
+      locked: false,
+    }),
   ) {}
 
   toggleVertexEdge(): void {
@@ -1177,6 +1181,10 @@ export class SelectTool {
     /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
     private readonly snapEnabled: () => boolean = () => true,
     private readonly displayFilterAt: () => DisplayFilter = () => noDisplayFilter,
+    private readonly layerStateAt: (id: Id) => { hidden: boolean; locked: boolean } = () => ({
+      hidden: false,
+      locked: false,
+    }),
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -1193,6 +1201,9 @@ export class SelectTool {
     // in every mode.
     const state = effectiveGroupState(this.doc, id);
     if (state.hidden || state.locked) return null;
+    // T5.28: layer-hidden or layer-locked nodes are unpickable too.
+    const layer = this.layerStateAt(id);
+    if (layer.hidden || layer.locked) return null;
     // T5.26: nodes hidden by the display filters are unpickable — a brush
     // when every face is filtered, an entity by its class category.
     const filter = this.displayFilterAt();

@@ -1,7 +1,7 @@
 /** Bounded workspace-layout model: arrangement only, no docking or floating windows. */
 
 export type RightSectionId = 'properties' | 'textures';
-export type LayoutBottomTab = 'tree' | 'prefabs' | 'log';
+export type LayoutBottomTab = 'tree' | 'layers' | 'prefabs' | 'log';
 export type LayoutViewport = 'quad' | '3d' | 'top' | 'front' | 'side';
 
 export interface LayoutPanel<T extends string> {
@@ -25,7 +25,7 @@ export interface WorkspaceLayout {
 }
 
 export const RIGHT_SECTION_IDS = ['properties', 'textures'] as const;
-export const BOTTOM_TAB_IDS = ['tree', 'prefabs', 'log'] as const;
+export const BOTTOM_TAB_IDS = ['tree', 'layers', 'prefabs', 'log'] as const;
 export const LAYOUT_VIEWPORTS = ['quad', '3d', 'top', 'front', 'side'] as const;
 
 export const DEFAULT_WORKSPACE_LAYOUT: WorkspaceLayout = {
@@ -37,6 +37,7 @@ export const DEFAULT_WORKSPACE_LAYOUT: WorkspaceLayout = {
   bottomDockVisible: true,
   bottomTabs: [
     { id: 'tree', visible: true },
+    { id: 'layers', visible: true },
     { id: 'prefabs', visible: true },
     { id: 'log', visible: true },
   ],

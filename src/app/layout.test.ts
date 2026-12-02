@@ -30,7 +30,12 @@ describe('workspace layout model', () => {
       viewport: 'front',
     });
     expect(layout.rightSections.map((panel) => panel.id)).toEqual(['textures', 'properties']);
-    expect(layout.bottomTabs.map((panel) => panel.id)).toEqual(['log', 'tree', 'prefabs']);
+    expect(layout.bottomTabs.map((panel) => panel.id)).toEqual([
+      'log',
+      'tree',
+      'layers',
+      'prefabs',
+    ]);
     expect(layout.viewport).toBe('front');
     expect(layout.bottomActiveTab).toBe('log');
   });
@@ -45,6 +50,7 @@ describe('workspace layout model', () => {
       bottomDockVisible: true,
       bottomTabs: [
         { id: 'tree', visible: false },
+        { id: 'layers', visible: false },
         { id: 'prefabs', visible: false },
         { id: 'log', visible: false },
       ],
@@ -67,6 +73,7 @@ describe('workspace layout model', () => {
       bottomDockVisible: false,
       bottomTabs: [
         { id: 'tree', visible: false },
+        { id: 'layers', visible: false },
         { id: 'prefabs', visible: false },
         { id: 'log', visible: false },
       ],
@@ -80,7 +87,12 @@ describe('workspace layout model', () => {
     expect(swapped.rightSections.map((panel) => panel.id)).toEqual(['textures', 'properties']);
     expect(moveLayoutPanel(swapped, 'rightSections', 'textures', -1)).toEqual(swapped);
     const bottom = moveLayoutPanel(DEFAULT_WORKSPACE_LAYOUT, 'bottomTabs', 'tree', 1);
-    expect(bottom.bottomTabs.map((panel) => panel.id)).toEqual(['prefabs', 'tree', 'log']);
+    expect(bottom.bottomTabs.map((panel) => panel.id)).toEqual([
+      'layers',
+      'tree',
+      'prefabs',
+      'log',
+    ]);
   });
 
   it('hiding the last visible panel in a visible dock is repaired', () => {
@@ -90,6 +102,7 @@ describe('workspace layout model', () => {
       ...DEFAULT_WORKSPACE_LAYOUT,
       bottomTabs: [
         { id: 'tree', visible: true },
+        { id: 'layers', visible: false },
         { id: 'prefabs', visible: false },
         { id: 'log', visible: false },
       ],

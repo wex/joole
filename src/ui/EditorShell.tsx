@@ -27,6 +27,7 @@ import { COLOR_TOKENS } from '@app/colors';
 import { countNewErrors, newestLogId } from '@app/logErrors';
 import { PanelTabs, type BottomTab } from './PanelTabs';
 import { brushFullyFiltered, entityFiltered, faceFiltered } from '../app/displayFilter';
+import { LayersPanel } from './LayersPanel';
 import { TreeView } from './TreeView';
 import { PrefabBrowser } from './PrefabBrowser';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -1349,15 +1350,22 @@ export function EditorShell(props: EditorShellProps) {
       const syncDisplayFilter = () => {
         const filter = app.displayFilter;
         const active = Object.values(filter).some(Boolean);
-        renderer.setDisplayFilter(
-          active ? (tex) => faceFiltered(tex, filter) : null,
-          active
-            ? (node) =>
-                entityFiltered(node, filter) ||
-                (node.kind === 'brush' && brushFullyFiltered(node, filter))
-            : null,
-        );
+        renderer.setDisplayFilter(active ? (tex) => faceFiltered(tex, filter) : null, (node) => {
+          // T5.28: layer-hidden nodes drop out regardless of the category
+          // filters; layer-locked stays pickable-visible but unpickable.
+          if (app.layerStateOf(node.id).hidden) return true;
+          if (!active) return false;
+          return (
+            entityFiltered(node, filter) ||
+            (node.kind === 'brush' && brushFullyFiltered(node, filter))
+          );
+        });
       };
+
+      app.subscribe((event: { type: string }) => {
+        if (event.type === 'layers') syncDisplayFilter();
+      });
+      syncDisplayFilter();
 
       const focusOrigin = () => {
         // T5.8: inside a scope the views centre on the scope's contents; at
@@ -2731,6 +2739,9 @@ export function EditorShell(props: EditorShellProps) {
                 </Show>
                 <Show when={bottomTab() === 'prefabs'}>
                   <PrefabBrowser app={app} version={panelVersion} />
+                </Show>
+                <Show when={bottomTab() === 'layers'}>
+                  <LayersPanel app={app} version={panelVersion} />
                 </Show>
                 <Show when={bottomTab() === 'log'}>
                   <LogPanel entries={entries()} />

@@ -26,6 +26,7 @@ import {
 import q2defText from '../game/q2/q2.def?raw';
 import { addRecentFile, removeRecentFile } from './recentFiles';
 import { noDisplayFilter, type DisplayFilter } from './displayFilter';
+import { layerState, parseLayers, type LayerRow } from './layers';
 import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
@@ -247,6 +248,7 @@ export interface EditorAppOptions {
 export type EditorEvent =
   | { readonly type: 'document'; readonly patch?: Patch }
   | { readonly type: 'game' }
+  | { readonly type: 'layers' }
   | { readonly type: 'log' }
   | { readonly type: 'grid' }
   | { readonly type: 'selection' }
@@ -389,6 +391,7 @@ export class EditorApp {
       () => this.rotationSnapDegrees,
       () => this.snapEnabled,
       () => this.displayFilterValue,
+      (id) => this.layerStateOf(id),
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -411,6 +414,7 @@ export class EditorApp {
       () => this.handleSizePx,
       () => this.snapEnabled,
       () => this.displayFilterValue,
+      (id) => this.layerStateOf(id),
     );
     this.textureTool = new TextureTool(
       () => this.document,
@@ -864,6 +868,107 @@ export class EditorApp {
       this.log('warning', `Reparent failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /** T5.28: layers — definitions live in the project's editor data. */
+  private layerRows: LayerRow[] = [];
+
+  get layers(): readonly LayerRow[] {
+    return this.layerRows;
+  }
+
+  layerStateOf(id: string): { hidden: boolean; locked: boolean } {
+    const node = this.document.nodes.get(id);
+    if (!node) return { hidden: false, locked: false };
+    return layerState(node, this.layerRows);
+  }
+
+  /** Whether a node is hidden or locked by its layer (T5.28). */
+  nodeLayerState(id: string): { hidden: boolean; locked: boolean } {
+    return this.layerStateOf(id);
+  }
+
+  addLayer(name: string, color?: string): string {
+    const id = createId();
+    this.layerRows = [
+      ...this.layerRows,
+      { id, name: name || `Layer ${this.layerRows.length + 1}`, ...(color ? { color } : {}) },
+    ];
+    this.emit({ type: 'layers' });
+    return id;
+  }
+
+  removeLayer(id: string): boolean {
+    const before = this.layerRows.length;
+    this.layerRows = this.layerRows.filter((row) => row.id !== id);
+    if (this.layerRows.length === before) return false;
+    // Membership strips with the layer, as one undoable patch series.
+    this.executeCommand({
+      label: 'Remove layer',
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const node of doc.nodes.values()) {
+          if ((node as { layer?: string }).layer !== id) continue;
+          const next = { ...node } as typeof node;
+          delete (next as { layer?: string }).layer;
+          const effective = replaceNodePatch(working, node.id, next);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('layer has no members');
+        return patch;
+      },
+    });
+    this.emit({ type: 'layers' });
+    return true;
+  }
+
+  setLayerFlag(id: string, flag: 'hidden' | 'locked', value: boolean): void {
+    this.layerRows = this.layerRows.map((row) => {
+      if (row.id !== id) return row;
+      const next = { ...row };
+      if (value) next[flag] = true;
+      else delete next[flag];
+      return next;
+    });
+    this.emit({ type: 'layers' });
+  }
+
+  renameLayerColor(id: string, color: string): void {
+    this.layerRows = this.layerRows.map((row) => (row.id === id ? { ...row, color } : row));
+    this.emit({ type: 'layers' });
+  }
+
+  renameLayer(id: string, name: string): void {
+    this.layerRows = this.layerRows.map((row) => (row.id === id ? { ...row, name } : row));
+    this.emit({ type: 'layers' });
+  }
+
+  /** Assigns the selection to a layer — or clears membership with null. */
+  assignSelectionToLayer(layerId: string | null): boolean {
+    const ids = [...this.selection].filter((id) => id !== this.document.worldspawn);
+    if (ids.length === 0) return false;
+    this.executeCommand({
+      label: layerId ? 'Assign to layer' : 'Clear layer',
+      run(doc) {
+        let patch: Patch | null = null;
+        let working = doc;
+        for (const id of ids) {
+          const node = working.nodes.get(id);
+          if (!node) continue;
+          const next = { ...node } as typeof node;
+          if (layerId) (next as { layer?: string }).layer = layerId;
+          else delete (next as { layer?: string }).layer;
+          const effective = replaceNodePatch(working, id, next);
+          patch = patch ? mergePatches(patch, effective) : effective;
+          working = applyPatch(working, effective);
+        }
+        if (!patch) throw new Error('nothing to assign');
+        return patch;
+      },
+    });
+    return true;
   }
 
   /** T5.27: selection counts and bounds for the status bar. */
@@ -1480,6 +1585,7 @@ export class EditorApp {
    * here, because the editor always holds exactly one document.
    */
   newDocument(): void {
+    this.layerRows = [];
     const doc = createInitialDocument();
     this.bus.reset(doc);
     this.selectionManager.clear();
@@ -1516,6 +1622,9 @@ export class EditorApp {
   async openMapText(name: string, text: string): Promise<boolean> {
     try {
       const doc = parseMap(text);
+      // A plain .map has no layer data — membership attributes would be
+      // stripped on export anyway, so reset the definitions.
+      this.layerRows = [];
       this.bus.reset(doc);
       this.selectionManager.clear();
       this.selectTool.syncDocument(doc);
@@ -1627,7 +1736,8 @@ export class EditorApp {
     return [...this.document.nodes.keys()].filter((id) => {
       if (id === this.document.worldspawn || !this.inScope(id)) return false;
       const state = effectiveGroupState(this.document, id);
-      return !state.hidden && !state.locked;
+      const layer = this.layerStateOf(id);
+      return !state.hidden && !state.locked && !layer.hidden && !layer.locked;
     });
   }
 
@@ -2396,6 +2506,7 @@ export class EditorApp {
     return writeProject(this.document, {
       gridSize: this.gridSize,
       ...(this.modEntityDefTexts.length > 0 ? { modEntityDefs: this.modEntityDefTexts } : {}),
+      ...(this.layerRows.length > 0 ? { layers: this.layerRows.map((row) => ({ ...row })) } : {}),
       ...(this.cameraBookmarkList.length > 0
         ? {
             cameraBookmarks: this.cameraBookmarkList.map((b) => ({
@@ -3048,6 +3159,8 @@ export class EditorApp {
       this.loadCameraBookmarks(
         (editorField as { cameraBookmarks?: unknown } | undefined)?.cameraBookmarks,
       );
+      // T5.28: layer definitions ride in the same editor object.
+      this.layerRows = parseLayers(editorField as Record<string, unknown> | undefined);
       this.bus.reset(doc);
       this.selectionManager.clear();
       this.selectTool.syncDocument(doc);

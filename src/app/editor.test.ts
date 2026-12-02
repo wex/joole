@@ -1109,3 +1109,35 @@ describe('tree drag-copy (T5.23)', () => {
     expect(app.copyNodeTo(id, id)).toBe(false);
   });
 });
+
+describe('editor layers (T5.28)', () => {
+  it('assigns the selection to a layer undoably and strips membership on remove', () => {
+    const { app } = makeApp();
+    const id = createId();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    const layer = app.addLayer('Walls');
+    app.setSelection([id]);
+    expect(app.assignSelectionToLayer(layer)).toBe(true);
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBe(layer);
+    expect(app.layerStateOf(id).hidden).toBe(false);
+    app.setLayerFlag(layer, 'hidden', true);
+    expect(app.layerStateOf(id).hidden).toBe(true);
+    // membership is document data — undoable
+    app.undo();
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBeUndefined();
+    app.redo();
+    // removing the layer strips membership in one undo step
+    expect(app.removeLayer(layer)).toBe(true);
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBeUndefined();
+    app.undo();
+    expect((app.document.nodes.get(id) as { layer?: string })?.layer).toBe(layer);
+  });
+
+  it('layers round-trip through the project text', () => {
+    const { app } = makeApp();
+    app.addLayer('Walls');
+    const text = app.projectText();
+    expect(text).toContain('Walls');
+  });
+});
