@@ -45,3 +45,16 @@ describe('settingsSchema (T6.8)', () => {
     expect(searchSettings('hollow').some((e) => e.key === 'hollowThickness')).toBe(true);
   });
 });
+
+it('every schema key has a value in the settings window (T6.6h)', async () => {
+  // The window values are assembled in EditorShell; this parses the keys
+  // out of the JSX so a schema addition cannot silently render as 0 again.
+  const source = await import('node:fs/promises').then((fs) =>
+    fs.readFile(new URL('../ui/EditorShell.tsx', import.meta.url), 'utf8'),
+  );
+  const block = source.slice(source.indexOf('<SettingsWindow'));
+  const values = block.slice(block.indexOf('values={{'), block.indexOf('}}'));
+  for (const entry of SETTINGS_SCHEMA) {
+    expect(values, `${entry.key} missing from the window values`).toContain(`${entry.key}:`);
+  }
+});

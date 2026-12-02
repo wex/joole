@@ -3298,6 +3298,17 @@ export function EditorShell(props: EditorShellProps) {
             groupCsgResults: groupCsgResults(),
             handleSize: handleSize(),
             toolbarScale: toolbarScale(),
+            // T6.6h: these seven were missing, so the window showed wrong
+            // values (the Lit fields read as zero).
+            renderStyle: renderStyle(),
+            treeSort: treeSort(),
+            texturePreview: texturePreview(),
+            dimensionLabels: dimensionLabels(),
+            litGrid: litControls.grid,
+            litAmbient: litControls.ambient,
+            litBrightness: litControls.brightness,
+            lock2dViews: lock2dViews(),
+            lock3dView: lock3dView(),
           }}
           keyOverrides={keyOverrides()}
           colors={colors()}
