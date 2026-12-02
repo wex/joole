@@ -14,6 +14,7 @@ import {
   parseQuakedBlocks,
   parseMap,
   parseMd2Mesh,
+  type Md2Mesh,
   parseQle,
   qleToDocument,
   importBsp,
@@ -3551,7 +3552,7 @@ export class EditorApp {
   /** The renderer's lazy texture loader, over the open VFS, worker and cache. */
   /** The parsed frame-0 wireframe of a model path, once loaded. */
   readonly modelWireframes = new Map<string, Md2Wireframe | null>();
-  private readonly modelMeshes = new Map<string, import('@core/formats/index').Md2Mesh | null>();
+  private readonly modelMeshes = new Map<string, Md2Mesh | null>();
 
   /**
    * Loads an md2 model through the virtual filesystem and parses its frame-0
@@ -3587,7 +3588,7 @@ export class EditorApp {
 
   /** The textured mesh of a class model, triggering the lazy load (T5.42). */
   entityModelMesh(node: { readonly kind: string; readonly props?: [string, string][] }): {
-    mesh: import('@core/formats/index').Md2Mesh;
+    mesh: Md2Mesh;
     skin: string;
   } | null {
     const classname = node.props?.find(([k]) => k === 'classname')?.[1];

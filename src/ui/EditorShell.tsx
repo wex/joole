@@ -72,6 +72,9 @@ export interface EditorShellProps {
   readonly settings?: {
     readonly gridVisible?: boolean;
     readonly gridMajorEvery?: number;
+    readonly compileArgsQbsp?: string;
+    readonly compileArgsVis?: string;
+    readonly compileArgsRad?: string;
     readonly detailTint?: boolean;
     readonly scopeAutoCentre?: boolean;
     readonly scopeHideOutside?: boolean;
@@ -260,7 +263,15 @@ export function EditorShell(props: EditorShellProps) {
   const [compileStage, setCompileStage] = createSignal<string | null>(app.compileStage);
   const startCompile = () => {
     setCompileMenuOpen(false);
-    void app.compileMap({ vis: compileVis(), lighting: compileLighting() });
+    void app.compileMap({
+      vis: compileVis(),
+      lighting: compileLighting(),
+      extraArgs: {
+        qbsp3: compileArgsQbsp(),
+        qvis3: compileArgsVis(),
+        qrad3: compileArgsRad(),
+      },
+    });
   };
   const [bottomTab, setBottomTab] = createSignal<BottomTab>(
     untrack(workspaceLayout).bottomActiveTab,
@@ -307,6 +318,11 @@ export function EditorShell(props: EditorShellProps) {
   const [rotationSnap, setRotationSnap] = createSignal(initialSettings?.rotationSnap ?? 15);
   const [gridVisible, setGridVisible] = createSignal(initialSettings?.gridVisible ?? true);
   const [gridMajorEvery, setGridMajorEvery] = createSignal(initialSettings?.gridMajorEvery ?? 8);
+  const [compileArgsQbsp, setCompileArgsQbsp] = createSignal(
+    initialSettings?.compileArgsQbsp ?? '',
+  );
+  const [compileArgsVis, setCompileArgsVis] = createSignal(initialSettings?.compileArgsVis ?? '');
+  const [compileArgsRad, setCompileArgsRad] = createSignal(initialSettings?.compileArgsRad ?? '');
   const [detailTint, setDetailTint] = createSignal(initialSettings?.detailTint ?? true);
   const [scopeAutoCentre, setScopeAutoCentre] = createSignal(
     initialSettings?.scopeAutoCentre ?? false,
@@ -465,6 +481,10 @@ export function EditorShell(props: EditorShellProps) {
         typeof partial['activeLayoutId'] === 'string' ? partial['activeLayoutId'] : null,
       );
     }
+    if (typeof partial['compileArgsQbsp'] === 'string')
+      setCompileArgsQbsp(partial['compileArgsQbsp']);
+    if (typeof partial['compileArgsVis'] === 'string') setCompileArgsVis(partial['compileArgsVis']);
+    if (typeof partial['compileArgsRad'] === 'string') setCompileArgsRad(partial['compileArgsRad']);
     if (typeof partial['detailTint'] === 'boolean') {
       setDetailTint(partial['detailTint']);
       renderer.setDetailTint(partial['detailTint']);
@@ -2920,6 +2940,9 @@ export function EditorShell(props: EditorShellProps) {
             rotationSnap: rotationSnap(),
             gridVisible: gridVisible(),
             gridMajorEvery: gridMajorEvery(),
+            compileArgsQbsp: compileArgsQbsp(),
+            compileArgsVis: compileArgsVis(),
+            compileArgsRad: compileArgsRad(),
             detailTint: detailTint(),
             scopeAutoCentre: scopeAutoCentre(),
             scopeHideOutside: scopeHideOutside(),

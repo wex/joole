@@ -107,8 +107,6 @@ export function parseMd2Mesh(buffer: ArrayBuffer): Md2Mesh {
   const view = new DataView(buffer);
   if (view.byteLength < 68) throw new Error('md2 too small for the header');
   if (view.getInt32(0, true) !== MD2_IDENT) throw new Error('not an md2: bad ident');
-  const skinWidth = view.getInt32(8, true);
-  const skinHeight = view.getInt32(12, true);
   const numSkins = view.getInt32(20, true);
   const numXyz = view.getInt32(24, true);
   const numSts = view.getInt32(28, true);
@@ -117,7 +115,6 @@ export function parseMd2Mesh(buffer: ArrayBuffer): Md2Mesh {
   const ofsSts = view.getInt32(52, true);
   const ofsTris = view.getInt32(56, true);
   const ofsFrames = view.getInt32(60, true);
-  const frameSize = view.getInt32(16, true);
   if (numXyz <= 0 || numTris <= 0) throw new Error('md2 has no geometry');
 
   // Skins: 64-byte zero-terminated paths each.

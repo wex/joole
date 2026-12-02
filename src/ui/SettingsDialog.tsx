@@ -33,6 +33,9 @@ export interface SettingsDialogValues {
   readonly rotationSnap: number;
   readonly gridVisible: boolean;
   readonly gridMajorEvery: number;
+  readonly compileArgsQbsp: string;
+  readonly compileArgsVis: string;
+  readonly compileArgsRad: string;
   readonly detailTint: boolean;
   readonly scopeAutoCentre: boolean;
   readonly scopeHideOutside: boolean;
@@ -717,6 +720,33 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   if (Number.isInteger(value) && value >= 1 && value <= 64)
                     props.onChange({ gridMajorEvery: value });
                 }}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Extra qbsp3 args</span>
+              <input
+                type="text"
+                data-testid="settings-compile-args-qbsp"
+                value={props.values.compileArgsQbsp}
+                onChange={(event) => props.onChange({ compileArgsQbsp: event.currentTarget.value })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Extra qvis3 args</span>
+              <input
+                type="text"
+                data-testid="settings-compile-args-vis"
+                value={props.values.compileArgsVis}
+                onChange={(event) => props.onChange({ compileArgsVis: event.currentTarget.value })}
+              />
+            </label>
+            <label class={styles.row}>
+              <span class={styles.label}>Extra qrad3 args</span>
+              <input
+                type="text"
+                data-testid="settings-compile-args-rad"
+                value={props.values.compileArgsRad}
+                onChange={(event) => props.onChange({ compileArgsRad: event.currentTarget.value })}
               />
             </label>
             <label class={styles.row}>

@@ -73,6 +73,10 @@ export interface EditorSettings {
   readonly layouts: readonly NamedLayout[];
   /** The last applied named layout, or null for a customized/default arrangement. */
   readonly activeLayoutId: string | null;
+  /** Extra compiler arguments per tool, appended to the built ones (T5.43). */
+  readonly compileArgsQbsp: string;
+  readonly compileArgsVis: string;
+  readonly compileArgsRad: string;
   /** Tint all-detail brushes in the 2D views (T5.35). */
   readonly detailTint: boolean;
   /** Centre the views on a scope when entering it (T5.25). */
@@ -141,6 +145,9 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   layout: DEFAULT_WORKSPACE_LAYOUT,
   layouts: [],
   activeLayoutId: null,
+  compileArgsQbsp: '',
+  compileArgsVis: '',
+  compileArgsRad: '',
   detailTint: true,
   scopeAutoCentre: false,
   scopeHideOutside: false,
@@ -170,6 +177,9 @@ const checks: Record<string, (value: unknown) => boolean> = {
   rightWidth: num(224, 640),
   bottomHeight: num(96, 640),
   dockSplit: num(0.15, 0.85),
+  compileArgsQbsp: (value) => typeof value === 'string',
+  compileArgsVis: (value) => typeof value === 'string',
+  compileArgsRad: (value) => typeof value === 'string',
   detailTint: (value) => typeof value === 'boolean',
   scopeAutoCentre: (value) => typeof value === 'boolean',
   scopeHideOutside: (value) => typeof value === 'boolean',
