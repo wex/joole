@@ -1,5 +1,6 @@
 import { createEffect, For } from 'solid-js';
 import type { LogEntry, LogLevel } from '@app/index';
+import { compileHelpFor } from '@app/compileHelp';
 import styles from './LogPanel.module.css';
 
 const labels: Record<LogLevel, string> = {
@@ -51,6 +52,16 @@ export function LogPanel(props: {
             <div class={styles.row}>
               <span class={[styles.level, styles[entry.level]]}>{labels[entry.level]}:</span>
               <span>{entry.text}</span>
+              {(() => {
+                const help = compileHelpFor(entry.text);
+                if (!help) return null;
+                return (
+                  <div class={styles.help} data-testid="compile-help">
+                    <span>{help.explanation}</span>
+                    <span class={styles.helpFix}>{help.fix}</span>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </For>
