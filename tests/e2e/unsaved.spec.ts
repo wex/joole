@@ -1,0 +1,61 @@
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+const fixtureDir = path.dirname(fileURLToPath(new URL('../fixtures/room.map', import.meta.url)));
+const gameDir = path.join(fixtureDir, 'game');
+const roomMap = path.join(fixtureDir, 'room.map');
+
+async function openEditor(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator('[data-testid=editor-shell]')).toBeVisible();
+}
+
+async function openFixtureMap(page: Page): Promise<void> {
+  await page.locator('[data-testid=game-directory-input]').setInputFiles(gameDir);
+  await expect(page.locator('[data-testid=texture-browser]')).toBeVisible();
+  await page.locator('[data-testid=map-input]').setInputFiles(roomMap);
+  await expect(page.locator('[data-testid=properties-panel]')).toContainText('room.map');
+}
+
+function fileMenu(page: Page) {
+  return page.getByRole('button', { name: 'File', exact: true });
+}
+
+test('File → New discards nothing when the document is clean (T5.2)', async ({ page }) => {
+  await openEditor(page);
+  await fileMenu(page).click();
+  await page.locator('[data-testid=menu-new-map]').click();
+  // A clean document asks nothing.
+  await expect(page.locator('[data-testid=unsaved-dialog]')).toHaveCount(0);
+});
+
+test('the unsaved guard offers cancel and discard (T5.2)', async ({ page }) => {
+  await openEditor(page);
+  await openFixtureMap(page);
+  // Dirty the document: select all and delete.
+  const viewport = page.locator('[data-testid=viewport-area]');
+  const box = await viewport.boundingBox();
+  await page.mouse.click(box!.x + box!.width * 0.25, box!.y + box!.height * 0.25);
+  await page.keyboard.press('Delete');
+
+  // Cancel keeps the document.
+  await fileMenu(page).click();
+  await page.locator('[data-testid=menu-new-map]').click();
+  await expect(page.locator('[data-testid=unsaved-dialog]')).toBeVisible();
+  await page.locator('[data-testid=unsaved-cancel]').click();
+  await expect(page.locator('[data-testid=unsaved-dialog]')).toHaveCount(0);
+  await expect(page.locator('[data-testid=properties-panel]')).toContainText('room.map');
+
+  // Discard replaces the document.
+  await fileMenu(page).click();
+  await page.locator('[data-testid=menu-new-map]').click();
+  await expect(page.locator('[data-testid=unsaved-dialog]')).toBeVisible();
+  await page.locator('[data-testid=unsaved-discard]').click();
+  await expect(page.locator('[data-testid=properties-panel]')).not.toContainText('room.map');
+
+  // Closing the empty document asks nothing.
+  await fileMenu(page).click();
+  await page.locator('[data-testid=menu-close-map]').click();
+  await expect(page.locator('[data-testid=unsaved-dialog]')).toHaveCount(0);
+});

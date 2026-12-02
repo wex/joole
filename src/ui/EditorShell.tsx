@@ -30,6 +30,7 @@ import { TreeView } from './TreeView';
 import { PrefabBrowser } from './PrefabBrowser';
 import { PropertiesPanel } from './PropertiesPanel';
 import { DockSection } from './DockSection';
+import { Dialog } from './Dialog';
 import { GameDataDialog } from './GameDataDialog';
 import { ExportResourcesDialog } from './ExportResourcesDialog';
 import { CommandPalette } from './CommandPalette';
@@ -191,6 +192,16 @@ export function EditorShell(props: EditorShellProps) {
   const [gameDataOpen, setGameDataOpen] = createSignal(false);
   const [exportOpen, setExportOpen] = createSignal(false);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
+  // The unsaved-changes guard (T5.2): the pending action waiting for the
+  // user's Save / Don't Save / Cancel answer, or null.
+  const [unsavedAction, setUnsavedAction] = createSignal<(() => void) | null>(null);
+  const guardUnsaved = (action: () => void) => {
+    if (!app.hasUnsavedChanges) {
+      action();
+      return;
+    }
+    setUnsavedAction(() => action);
+  };
   // The dispatcher is created inside the viewport effect, where the
   // pointer-lock state lives; the palette and other UI call it through this
   // reference (T5.1).
@@ -1200,8 +1211,12 @@ export function EditorShell(props: EditorShellProps) {
         case 'command-palette':
           setPaletteOpen((open) => !open);
           return;
+        case 'new-map':
+        case 'close-map':
+          guardUnsaved(() => app.newDocument());
+          return;
         case 'open-map':
-          chooseMap();
+          guardUnsaved(chooseMap);
           return;
         case 'export-map':
           void app.exportMap();
@@ -1773,6 +1788,8 @@ export function EditorShell(props: EditorShellProps) {
         gridSize={gridSize()}
         scale={toolbarScale()}
         theme={theme()}
+        onNewMap={() => guardUnsaved(() => app.newDocument())}
+        onCloseMap={() => guardUnsaved(() => app.newDocument())}
         onOpenGameData={() => setGameDataOpen(true)}
         onExportResources={() => setExportOpen(true)}
         onOpenMap={chooseMap}
@@ -2306,6 +2323,52 @@ export function EditorShell(props: EditorShellProps) {
           onClose={() => setSettingsOpen(false)}
         />
       </Show>
+      <Show when={unsavedAction()}>
+        {(action) => (
+          <Dialog
+            title="Unsaved changes"
+            onClose={() => setUnsavedAction(null)}
+            testId="unsaved-dialog"
+          >
+            <p>The document has unsaved changes.</p>
+            <div class={styles.unsavedActions}>
+              <button
+                type="button"
+                data-testid="unsaved-save"
+                onClick={() => {
+                  const run = action();
+                  setUnsavedAction(null);
+                  void app.saveProject().then((saved) => {
+                    if (saved) {
+                      run();
+                    }
+                  });
+                }}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                data-testid="unsaved-discard"
+                onClick={() => {
+                  const run = action();
+                  setUnsavedAction(null);
+                  run();
+                }}
+              >
+                Don't Save
+              </button>
+              <button
+                type="button"
+                data-testid="unsaved-cancel"
+                onClick={() => setUnsavedAction(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </Dialog>
+        )}
+      </Show>
       <Show when={recoveryAvailable()}>
         <div
           class={styles.recoveryPrompt}
@@ -2315,7 +2378,7 @@ export function EditorShell(props: EditorShellProps) {
         >
           <strong>Recover unsaved work?</strong>
           <span>An autosaved project is available.</span>
-          <button type="button" onClick={() => void app.acceptRecovery()}>
+          <button type="button" onClick={() => guardUnsaved(() => void app.acceptRecovery())}>
             Recover
           </button>
           <button type="button" onClick={() => void app.discardRecovery()}>
@@ -2438,7 +2501,7 @@ export function EditorShell(props: EditorShellProps) {
           const input = event.currentTarget;
           const file = input.files?.[0];
           if (file) {
-            void app.openMapFile(file);
+            guardUnsaved(() => void app.openMapFile(file));
           }
           input.value = '';
         }}

@@ -26,6 +26,8 @@ export interface ToolbarProps {
   readonly activeTool: ToolbarTool;
   readonly brushPrimitive: PrimitiveKind;
   readonly brushSides: number;
+  readonly onNewMap: () => void;
+  readonly onCloseMap: () => void;
   readonly onOpenGameData: () => void;
   readonly onExportResources: () => void;
   readonly onOpenMap: () => void;
@@ -183,6 +185,26 @@ export function Toolbar(props: ToolbarProps) {
             role="menu"
             style={{ left: `${fileMenuAt().left}px`, top: `${fileMenuAt().top}px` }}
           >
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-new-map"
+                onClick={() => choose(props.onNewMap)}
+              >
+                New
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-close-map"
+                onClick={() => choose(props.onCloseMap)}
+              >
+                Close
+              </button>
+            </li>
             <li role="none">
               <button
                 type="button"

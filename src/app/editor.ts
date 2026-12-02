@@ -1222,6 +1222,22 @@ export class EditorApp {
   }
 
   /** The native open-file-picker path. Returns false when the user cancels. */
+  /**
+   * Returns to an empty document (T5.2): File → New and Close both end
+   * here, because the editor always holds exactly one document.
+   */
+  newDocument(): void {
+    const doc = createInitialDocument();
+    this.bus.reset(doc);
+    this.selectionManager.clear();
+    this.selectTool.syncDocument(doc);
+    this.textureTool.syncDocument(doc);
+    this.map = null;
+    this.dirty = false;
+    this.emit({ type: 'document' });
+    this.log('ok', 'New empty document.');
+  }
+
   async openMapPicker(): Promise<boolean> {
     if (!this.pickMapFile) {
       return false;
@@ -1252,6 +1268,7 @@ export class EditorApp {
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
       this.emit({ type: 'document' });
       this.log('ok', `Opened map ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -1279,6 +1296,7 @@ export class EditorApp {
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
       this.emit({ type: 'document' });
       this.log('ok', `Opened qoole scene ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;
@@ -1302,6 +1320,7 @@ export class EditorApp {
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
       this.emit({ type: 'document' });
       this.log(
         'ok',
@@ -2510,6 +2529,7 @@ export class EditorApp {
       this.selectTool.syncDocument(doc);
       this.textureTool.syncDocument(doc);
       this.map = name;
+      this.dirty = false;
       this.emit({ type: 'document' });
       this.log('ok', `Opened project ${name} (${plural(doc.nodes.size, 'node')}).`);
       return true;

@@ -82,6 +82,8 @@ export function formatChord(chord: string): string {
 
 export const COMMANDS: readonly CommandSpec[] = [
   // File
+  { id: 'new-map', title: 'New Map', category: 'file' },
+  { id: 'close-map', title: 'Close Map', category: 'file' },
   { id: 'open-map', title: 'Open Map…', category: 'file' },
   { id: 'save', title: 'Save Project', category: 'file', defaultKey: 'ctrl+s' },
   { id: 'export-map', title: 'Export .map…', category: 'file' },

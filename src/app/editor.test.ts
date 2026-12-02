@@ -880,3 +880,19 @@ describe('exportResources (T4.10)', () => {
     expect(saved).toHaveLength(0);
   });
 });
+
+describe('newDocument (T5.2)', () => {
+  it('resets to an empty document with no map name and clean undo history', () => {
+    const { app } = makeApp();
+    const box = { ...makeBox([0, 0, 0], [64, 64, 64]), id: 'box' };
+    app.executeCommand({ label: 'add', run: (doc) => addNodePatch(doc, doc.worldspawn, box) });
+    expect(app.document.nodes.size).toBeGreaterThan(1);
+    expect(app.hasUnsavedChanges).toBe(true);
+    app.newDocument();
+    expect(app.document.nodes.size).toBe(1);
+    expect(app.mapName).toBeNull();
+    expect(app.hasUnsavedChanges).toBe(false);
+    expect(app.selection.size).toBe(0);
+    expect(app.canUndo).toBe(false);
+  });
+});
