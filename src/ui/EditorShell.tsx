@@ -26,6 +26,7 @@ import { MeasureOverlay, type MeasureBox } from './MeasureOverlay';
 import { COLOR_TOKENS } from '@app/colors';
 import { countNewErrors, newestLogId } from '@app/logErrors';
 import { PanelTabs, type BottomTab } from './PanelTabs';
+import { brushFullyFiltered, entityFiltered, faceFiltered } from '../app/displayFilter';
 import { TreeView } from './TreeView';
 import { PrefabBrowser } from './PrefabBrowser';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -1317,6 +1318,21 @@ export function EditorShell(props: EditorShellProps) {
           }
         }
       };
+      // T5.26: pushes the app's display-filter state into the renderer as
+      // predicates; render/ cannot import app/, so the mapping happens here.
+      const syncDisplayFilter = () => {
+        const filter = app.displayFilter;
+        const active = Object.values(filter).some(Boolean);
+        renderer.setDisplayFilter(
+          active ? (tex) => faceFiltered(tex, filter) : null,
+          active
+            ? (node) =>
+                entityFiltered(node, filter) ||
+                (node.kind === 'brush' && brushFullyFiltered(node, filter))
+            : null,
+        );
+      };
+
       const focusOrigin = () => {
         // T5.8: inside a scope the views centre on the scope's contents; at
         // the top level they centre on the world origin. 2D views keep zoom
@@ -1582,6 +1598,27 @@ export function EditorShell(props: EditorShellProps) {
         case 'scope-exit':
           app.exitScope();
           return;
+        case 'filter-clip':
+        case 'filter-hintskip':
+        case 'filter-detail':
+        case 'filter-liquids':
+        case 'filter-sky':
+        case 'filter-triggers':
+        case 'filter-point-entities': {
+          const keyMap = {
+            'filter-clip': 'clip',
+            'filter-hintskip': 'hintSkip',
+            'filter-detail': 'detail',
+            'filter-liquids': 'liquids',
+            'filter-sky': 'sky',
+            'filter-triggers': 'triggers',
+            'filter-point-entities': 'pointEntities',
+          } as const;
+          const key = keyMap[command as keyof typeof keyMap];
+          app.toggleDisplayFilter(key);
+          syncDisplayFilter();
+          return;
+        }
         case 'zoom-in':
         case 'zoom-out': {
           // T5.9: keyboard zoom for the view under the pointer, in steps of

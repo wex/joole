@@ -343,6 +343,23 @@ export class GeometryCache {
   private scopeId: Id | null = null;
   private scopeMembers = new Set<Id>();
   private scopeHidden = false;
+  // T5.26: display-filter predicates — view state injected from above, never
+  // part of the document.
+  private filterFace: ((tex: { flags: number; contents: number }) => boolean) | null = null;
+  private filterNode: ((node: MapNode) => boolean) | null = null;
+
+  /** Sets the display-filter predicates and resyncs: visibility changes. */
+  setDisplayFilter(
+    doc: Readonly<MapDocument>,
+    face: ((tex: { flags: number; contents: number }) => boolean) | null,
+    node: ((node: MapNode) => boolean) | null,
+  ): void {
+    this.filterFace = face;
+    this.filterNode = node;
+    this.setDocument(doc);
+    this.refreshStates();
+    this.rebuildOverlay();
+  }
 
   /** T5.25: hide instead of dim everything outside the scope. */
   setScopeHidden(doc: Readonly<MapDocument>, value: boolean): void {
@@ -838,9 +855,14 @@ export class GeometryCache {
       this.removeNode(node.id);
       return;
     }
+    // T5.26: entities hidden by the display filter are not drawn at all.
+    if (this.filterNode?.(node)) {
+      this.removeNode(node.id);
+      return;
+    }
     if (node.kind === 'brush') {
       const index = this.takeIndex();
-      const mesh = buildBrushMesh(node, index);
+      const mesh = buildBrushMesh(node, index, this.filterFace ?? undefined);
       for (const part of mesh.parts) {
         this.batch(part.key, part.cls, part.texture).store.write(
           node.id,

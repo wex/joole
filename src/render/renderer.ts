@@ -327,6 +327,16 @@ export class Renderer {
   }
 
   /** Dims everything outside the entered scope (null clears the scope). */
+  /** T5.26: display-filter predicates; null clears a category. */
+  setDisplayFilter(
+    face: ((tex: { flags: number; contents: number }) => boolean) | null,
+    node: ((node: import('@core/types/index').MapNode) => boolean) | null,
+  ): void {
+    if (!this.doc) return;
+    this.cache.setDisplayFilter(this.doc, face, node);
+    this.invalidate();
+  }
+
   /** T5.25: hide instead of dim everything outside the scope. */
   setScopeHidden(value: boolean): void {
     if (!this.doc) return;

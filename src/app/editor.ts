@@ -25,6 +25,7 @@ import {
 } from '@core/formats/index';
 import q2defText from '../game/q2/q2.def?raw';
 import { addRecentFile, removeRecentFile } from './recentFiles';
+import { noDisplayFilter, type DisplayFilter } from './displayFilter';
 import { convertBrushesToEntityPatch, entityProp } from './entities';
 import { createTransformCommand } from './transformCommands';
 import { PREFAB_LIBRARY } from './prefabLibrary';
@@ -387,6 +388,7 @@ export class EditorApp {
       (node) => this.entityVisualBounds(node),
       () => this.rotationSnapDegrees,
       () => this.snapEnabled,
+      () => this.displayFilterValue,
     );
     this.brushTool = new BrushTool(
       () => this.document,
@@ -408,6 +410,7 @@ export class EditorApp {
       () => this.selection,
       () => this.handleSizePx,
       () => this.snapEnabled,
+      () => this.displayFilterValue,
     );
     this.textureTool = new TextureTool(
       () => this.document,
@@ -861,6 +864,23 @@ export class EditorApp {
       this.log('warning', `Reparent failed: ${errorText(error)}`);
       return false;
     }
+  }
+
+  /** T5.26: display filters — view state, never in the document. */
+  private displayFilterValue = { ...noDisplayFilter };
+
+  get displayFilter(): DisplayFilter {
+    return this.displayFilterValue;
+  }
+
+  /** Toggles one display-filter category; the shell resyncs the renderer. */
+  toggleDisplayFilter(key: keyof DisplayFilter): boolean {
+    this.displayFilterValue = {
+      ...this.displayFilterValue,
+      [key]: !this.displayFilterValue[key],
+    };
+    this.emit({ type: 'document' });
+    return this.displayFilterValue[key];
   }
 
   /** Hidden/locked inherited state of a node. */

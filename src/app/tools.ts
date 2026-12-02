@@ -32,6 +32,12 @@ import { createTransformCommand } from './transformCommands';
 import { sizeAxes } from './sizeInput';
 import { clipSelectionPatch } from './csg';
 import { outermostGroupInScope, effectiveGroupState } from './groups';
+import {
+  brushFullyFiltered,
+  entityFiltered,
+  noDisplayFilter,
+  type DisplayFilter,
+} from './displayFilter';
 import { clipPlaneFromPoints } from '@core/geom/csg';
 import { planeMirrorPatch } from './mirrorCommands';
 import { moveVertices } from '@core/geom/vertexEdit';
@@ -818,6 +824,7 @@ export class VertexTool {
     private readonly handleSize: () => number = () => DEFAULT_HANDLE_SIZE,
     /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
     private readonly snapEnabled: () => boolean = () => true,
+    private readonly displayFilterAt: () => DisplayFilter = () => noDisplayFilter,
   ) {}
 
   toggleVertexEdge(): void {
@@ -1169,6 +1176,7 @@ export class SelectTool {
     private readonly rotationSnap: () => number = () => 15,
     /** Persistent snapping on/off (T5.13); Alt suppresses per event either way. */
     private readonly snapEnabled: () => boolean = () => true,
+    private readonly displayFilterAt: () => DisplayFilter = () => noDisplayFilter,
   ) {
     this.gridSize = typeof gridSize === 'function' ? gridSize : () => gridSize;
     this.doc = getDocument();
@@ -1185,6 +1193,12 @@ export class SelectTool {
     // in every mode.
     const state = effectiveGroupState(this.doc, id);
     if (state.hidden || state.locked) return null;
+    // T5.26: nodes hidden by the display filters are unpickable — a brush
+    // when every face is filtered, an entity by its class category.
+    const filter = this.displayFilterAt();
+    const node = this.doc.nodes.get(id);
+    if (node?.kind === 'brush' && brushFullyFiltered(node, filter)) return null;
+    if (node && entityFiltered(node, filter)) return null;
     if (!this.groupPick()) return id;
     const resolved = outermostGroupInScope(this.doc, id, this.scope());
     if (resolved === 'locked') return null;
